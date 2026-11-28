@@ -173,7 +173,7 @@ Single source of truth for items that surfaced during a review or implementation
 - **Where:** Cross-repo coordination point; primary lives at `descriptor-mnemonic/design/FOLLOWUPS.md` `md-codec-decode-with-correction-supports-non-chunked-md1`. ms-codec's `decode_with_correction` is single-chunk by codex32-spec design (HRP `ms` is always single-string `BCH(93,80,8)`), so the constraint asymmetry is structural — md1 is the only HRP family where chunked vs non-chunked is a wire-format distinction.
 - **What:** Tracking entry only — when md-codec's `decode_with_correction` gains non-chunked-form coverage, document the cross-codec parity (or explicit non-parity) here so consumers of the ms-codec wrapper understand the structural difference. No ms-codec API change required.
 - **Why deferred:** ms-codec scope is unaffected; tracked for cross-codec API surface consistency only.
-- **Status:** open
+- **Status:** `resolved` (verified shipped 2026-11-28 incomplete-CLI survey: the primary is RESOLVED in md-codec-v0.35.0, descriptor-mnemonic `design/FOLLOWUPS.md:313`).
 - **Tier:** `cross-repo`
 - **Companion:** `bg002h/descriptor-mnemonic` `design/FOLLOWUPS.md` `md-codec-decode-with-correction-supports-non-chunked-md1` (primary).
 
@@ -708,7 +708,7 @@ can never be mistaken for BIP-48.
   H1's merge. The man page needs nothing: `cmd/gen_man.rs` walks
   `clap::CommandFactory`, and `ms gen-man` already emits `ms-hashlock.1`
   (verified; `tests/gen_man.rs` 5 passed).
-- **Status:** open. **Tier:** `cross-repo` (RELEASE_PROCESS item 6).
+- **Status:** `resolved` (verified shipped 2026-11-28 incomplete-CLI survey: the `ms hashlock` section is toolkit `docs/manual/src/40-cli-reference/43-ms.md:379`). **Tier:** `cross-repo` (RELEASE_PROCESS item 6).
 
 ### `ms-inspect-prints-a-preimage-with-no-output-class-advisory` — `ms inspect` puts the preimage on stdout and says nothing, while `ms decode` on the same string fires the advisory (repo: **mnemonic-secret**; owning phase: **0.18.0 release**)
 
@@ -871,16 +871,16 @@ can never be mistaken for BIP-48.
 - **Surfaced:** 2026-10-31 Claude API bug hunt (`design/agent-reports/bughunt-2026-10-31-ms.md`), triage `bughunt-triage-ms.md`, grades `bughunt-grade-ms.md` (`4755eb9`); round 2: triage `bughunt-triage2-ms.md` (`5399625`), grades `bughunt-grade2-ms.md`. FIX: `design/FIX_bughunt_ms.md` (small-fix track).
 - **Grade:** Important ×6 (#1 an unreadable backup from a public API; #4 a silently ignored flag; #5 and T2 a wrong OK verdict; #7 a refusal that names the wrong problem on `ms repair`; the toolkit manual's BCH primer promising erasure correction no tool has), plus #3 (Minor) closed by #7's fix.
 - **Companion:** `mnemonic-toolkit` branch `docs/bughunt-ms-manual` (manual 43-ms.md and 65-bch-codex-primer.md, and `design/FOLLOWUPS.md::toolkit-ms-codec-bump-bughunt-ms-fixes`).
-- **Build impact (1):** `shares.rs` ZERO path returns `encode()`'s result: `owed-to-build`.
-- **Build impact (2):** `decode.rs` `parse_ms1_symbols` refuses a non-alphabet character as `InvalidChar` (as typed; non-ASCII never a member): `owed-to-build`.
-- **Build impact (3):** `combine.rs` honours `--to entropy` / `--to ms1` for a preimage, with the text-mode preimage warning on `--to entropy`: `owed-to-build`.
-- **Build impact (4):** `inspect.rs` FAIL verdicts: reason `share-index-secret` for index `s` (#5) and `mnem-unknown-language` for an unknown mnem language code (T2): `owed-to-build`.
-- **Build impact (5):** the four spec replacements (SPEC_ms_v0_2_kofn.md lines 51 and 86, SPEC_ms_hashlock.md line 502, SPEC_ms_mnem_wordlist_language.md line 49): `owed-to-build`.
-- **Build impact (6):** the RED rows of FIX §6 (tightened, new, ignored), in `bughunt.rs` and `bughunt_t.rs`: `owed-to-build`.
-- **Build impact (7):** the deferred-minor, needs-triage and planned-feature entries of FIX §9.2, §9.3 and §9.5: `owed-to-build`.
-- **Build impact (8):** toolkit manual companion PR (FIX §5: 43-ms.md and the BCH primer) and its FOLLOWUPS entry: `owed-to-build`.
-- **Build impact (9):** toolkit consumption recorded, no toolkit code change (FIX §8 item 9): `owed-to-build`.
-- **Status:** `open`; owed to the build.
+- **Build impact (1):** `shares.rs` ZERO path returns `encode()`'s result: `closed@7c1b499`.
+- **Build impact (2):** `decode.rs` `parse_ms1_symbols` refuses a non-alphabet character as `InvalidChar` (as typed; non-ASCII never a member): `closed@f92706d`.
+- **Build impact (3):** `combine.rs` honours `--to entropy` / `--to ms1` for a preimage, with the text-mode preimage warning on `--to entropy`: `closed@80a016a`.
+- **Build impact (4):** `inspect.rs` FAIL verdicts: reason `share-index-secret` for index `s` (#5) and `mnem-unknown-language` for an unknown mnem language code (T2): `closed@d97f575`.
+- **Build impact (5):** the four spec replacements (SPEC_ms_v0_2_kofn.md lines 51 and 86, SPEC_ms_hashlock.md line 502, SPEC_ms_mnem_wordlist_language.md line 49): `closed@4c058ae`.
+- **Build impact (6):** the RED rows of FIX §6 (tightened, new, ignored), in `bughunt.rs` and `bughunt_t.rs`: `closed@700ce9b`.
+- **Build impact (7):** the deferred-minor, needs-triage and planned-feature entries of FIX §9.2, §9.3 and §9.5: `closed@7b6169b`.
+- **Build impact (8):** toolkit manual companion PR (FIX §5: 43-ms.md and the BCH primer) and its FOLLOWUPS entry: `closed` (toolkit `451ca5f8`; on toolkit master: `toolkit-ms-codec-bump-bughunt-ms-fixes` in its FOLLOWUPS, and 65-bch-codex-primer.md says no repair tool decodes erasures).
+- **Build impact (9):** toolkit consumption recorded, no toolkit code change (FIX §8 item 9): `closed` (toolkit `451ca5f8`, the same FOLLOWUPS entry).
+- **Status:** `resolved c166e97` (PR 15; released as ms-codec 0.10.1 + ms-cli 0.20.2, `62b4d9d`) (verified shipped 2026-11-28 incomplete-CLI survey: `inspect.rs:108,262` `share-index-secret` / `mnem-unknown-language`; `combine.rs:169-217` preimage `--to` and its warning; per-item commits as `design/agent-reports/build-bughunt-ms.md` lists them).
 - **Tier:** `cross-repo`
 
 ### `ms-mlock-unpin-not-refcounted` — dropping one mlock pin unlocks a page another live pin still covers (repo: **mnemonic-secret**, mirrored in **mnemonic-toolkit**; owning phase: **none — ownerless residue; latent until two pins share a page**)
@@ -1292,7 +1292,7 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 - **Where:** `crates/ms-cli/src/cmd/split.rs` (`run`, `write_shares`), `crates/ms-cli/src/out.rs` (`refuse_existing_out`, `write_artifact_create_new`).
 - **What:** `--out FILE` over an existing file exited 0 and replaced the old set; a new set does not combine with the old one (`id mismatch among shares`). Now exit 64 before the secret is read, and the create is `create_new`. Rows: `tests/split_out_refuses_existing.rs`, the unit test in `cmd/split.rs`.
 - **Companion:** mnemonic-toolkit `design/FOLLOWUPS.md::ms-split-out-refuses-existing-manual` (`43-ms.md`, `67-split.md`); mnemonic-gui `design/FOLLOWUPS.md::ms-split-out-help-mirror` (`src/schema/ms.rs` split `--out` help).
-- **Status:** `open`
+- **Status:** `resolved 97d5170` (PR 27) (verified shipped 2026-11-28 incomplete-CLI survey: `split.rs:203,293`, `out.rs:97-146` `refuse_existing_out` / `write_artifact_create_new`; rows `tests/split_out_refuses_existing.rs`).
 - **Tier:** `cross-repo`
 
 ### `ms-split-out-review-minors` — Minors and Nits of the `split --out` refusal review (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
