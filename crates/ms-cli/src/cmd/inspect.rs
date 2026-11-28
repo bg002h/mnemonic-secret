@@ -284,7 +284,7 @@ fn reason_text(tag: &'static str) -> &'static str {
         "share-index-secret" => {
             "share-index 's' is the secret itself, not a distributed share; ms combine refuses it"
         }
-        "reserved-tag-not-emitted" => "tag is reserved-not-emitted in v0.1; deferred to v0.2+",
+        "reserved-tag-not-emitted" => "tag is planned but not yet supported by this ms (seed and xprv cards)",
         "unknown-tag" => "tag not in the accept set (entr, hash)",
         "tag-kind-mismatch" => "the id names a different kind than the prefix byte carries",
         "non-zero-prefix" => "prefix byte is not a recognised kind (0x00=entr, 0x02=mnem, 0x03=preimage)",

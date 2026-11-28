@@ -110,10 +110,10 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
             &mut stderr,
         )?,
         Err(ms_codec::Error::ReservedTagNotEmittedInV01 { got }) => {
-            // Exit 3 path: print the success-shaped "valid future format" message.
+            // Exit 3 path: a planned card kind this ms cannot read; nothing was checked.
             // emit_future_format always returns Err(FutureFormat), so propagate
             // via `?`; the Ok arm is unreachable but the compiler can't prove that.
-            emit_future_format(&got, args.json)?;
+            emit_future_format(&got)?;
             return Ok(0);
         }
         Err(e) => return Err(e.into()),
@@ -181,22 +181,12 @@ fn emit_simple_ok(word_count: usize, str_len: usize, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn emit_future_format(tag: &[u8; 4], json: bool) -> Result<()> {
-    let tag_str = std::str::from_utf8(tag).unwrap_or("<non-utf8>");
-    // Text mode: print success-shaped OK line. JSON mode: do NOT print here —
-    // main.rs's ExitCode dispatch invokes emit_error which prints the error
-    // envelope; printing a success line here would yield two outputs on stdout.
-    if !json {
-        println!("OK: valid future format (v0.2+, tag {})", tag_str);
-    }
-    // Either way, return Err(FutureFormat) so main.rs lands exit 3. In JSON
-    // mode the error envelope (with kind="FutureFormat", exit_code=3) becomes
-    // the sole stdout output; text-mode users see the OK line above + (since
-    // ExitCode != 0) any stderr emit_error would write — but main.rs's
-    // emit_error writes to stdout in --json mode and to stderr in text mode,
-    // so text mode emits "error: ..." stderr alongside the OK stdout line.
-    // That's intentionally redundant — exit-3 is "OK semantically" but the
-    // err-path-with-stderr-display flags it for users who only watch stderr.
+fn emit_future_format(tag: &[u8; 4]) -> Result<()> {
+    // A reserved tag (seed, xprv) is a planned card kind this ms cannot read
+    // yet, so nothing was verified. Print nothing on stdout; main.rs's
+    // emit_error writes the refusal (stderr in text mode, the envelope in
+    // --json mode) and the run exits 3, never 0 (Brian, 2026-11-28: "warn and
+    // don't exit 0").
     Err(CliError::FutureFormat { tag: *tag })
 }
 

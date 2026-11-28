@@ -106,7 +106,7 @@ impl CliError {
             ),
             CliError::FormatViolation { message, .. } => message.clone(),
             CliError::FutureFormat { tag } => format!(
-                "tag {:?} reserved-not-emitted in v0.1; deferred to v0.2+",
+                "tag {:?} is planned but not yet supported by this ms (no seed or xprv card can be read yet); nothing was checked",
                 std::str::from_utf8(tag).unwrap_or("<non-utf8>")
             ),
             CliError::VerifyPhraseMismatch => {

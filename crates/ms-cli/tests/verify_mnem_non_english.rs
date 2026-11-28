@@ -146,9 +146,10 @@ fn reserved_tag_still_exits_3() {
     let o = ms(&["verify", &s]);
     assert_eq!(code(&o), 3, "reserved tag must exit 3; stderr: {}", err(&o));
     assert!(
-        out(&o).contains("OK: valid future format (v0.2+, tag seed)"),
-        "exit-3 future-format message: {}",
-        out(&o)
+        out(&o).is_empty() && err(&o).contains("is planned but not yet supported"),
+        "exit-3 future-format: stdout {:?}, stderr {:?}",
+        out(&o),
+        err(&o)
     );
 }
 
