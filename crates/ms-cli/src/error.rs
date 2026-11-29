@@ -106,7 +106,7 @@ impl CliError {
             ),
             CliError::FormatViolation { message, .. } => message.clone(),
             CliError::FutureFormat { tag } => format!(
-                "tag {:?} is planned but not yet supported by this ms (no seed or xprv card can be read yet); nothing was checked",
+                "tag {:?} is planned but not yet supported by this ms; only its checksum was checked, not the secret it holds",
                 std::str::from_utf8(tag).unwrap_or("<non-utf8>")
             ),
             CliError::VerifyPhraseMismatch => {

@@ -6,7 +6,7 @@
 use assert_cmd::Command;
 use ms_codec::codex32::{Codex32String, Fe};
 
-const LINE: &str = "error: tag \"seed\" is planned but not yet supported by this ms (no seed or xprv card can be read yet); nothing was checked";
+const LINE: &str = "error: tag \"seed\" is planned but not yet supported by this ms; only its checksum was checked, not the secret it holds";
 
 fn reserved_tag_ms1() -> String {
     let mut data = vec![0x00u8];
