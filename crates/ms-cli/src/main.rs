@@ -255,7 +255,6 @@ fn main() -> ExitCode {
     };
 
     let json_mode = is_json_mode(&cli.command);
-    let verify_mode = matches!(cli.command, Command::Verify(_));
 
     let result: Result<u8> = match cli.command {
         Command::Derive(args) => cmd::derive::run(args),
@@ -275,7 +274,7 @@ fn main() -> ExitCode {
     let (code, success) = match result {
         Ok(code) => (code, true),
         Err(e) => {
-            emit_error(&e, json_mode, verify_mode);
+            emit_error(&e, json_mode);
             (e.exit_code(), false)
         }
     };
@@ -305,20 +304,7 @@ fn is_json_mode(cmd: &Command) -> bool {
     }
 }
 
-fn emit_error(e: &CliError, json_mode: bool, verify_mode: bool) {
-    // Special case: FutureFormat is a "success-shaped" exit-3 path used by
-    // verify. In text mode, cmd::verify::emit_future_format already wrote the
-    // "OK: valid future format" line to stdout; emitting an "error: ..."
-    // message to stderr here would contradict that. Skip the stderr write.
-    // Only verify prints that line: decode, derive, hashlock and repair print
-    // nothing, so for them the error line is the only output (E4,
-    // `ms-future-format-silent-exit-3`).
-    // In JSON mode we DO want the error envelope (cmd handler suppressed its
-    // own stdout output specifically so this path produces the envelope).
-    if matches!(e, CliError::FutureFormat { .. }) && !json_mode && verify_mode {
-        return;
-    }
-
+fn emit_error(e: &CliError, json_mode: bool) {
     if json_mode && !e.stderr_only() {
         // JSON-mode errors go to stdout (one stream) per SPEC §6.3.
         let envelope = ErrorEnvelopeJson {

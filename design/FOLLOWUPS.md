@@ -57,6 +57,14 @@ Single source of truth for items that surfaced during a review or implementation
 
 ## Open items
 
+### `ms-seed-xprv-payload-framing-plan` — plan the seed (64-byte BIP-32 master seed) and xprv payloads (kept, not retired)
+
+- **Surfaced:** 2026-11-28 incomplete-CLI survey (`/mnt/project-files/incomplete-cli-2026-11-28/md-mk-ms.md` finding 8). The `seed` and `xprv` tags have been reserved-not-emitted since v0.1 because their payloads overflowed BIP-93's length brackets with the prefix byte (`ms1-v01-payload-bracket-overflow-prefix-byte-incompatibility`). The README promises them, but no open item planned the framing, and the original blocker may no longer hold now that codex32 is vendored and forked in `crates/ms-codec/src/codex32/`.
+- **What:** design the framing (long-code bracket or a non-BIP-93 layout), then encode/decode/verify/inspect/repair for both kinds; the toolkit's `@N.xprv` slot (refused today) depends on it.
+- **Ruling:** Brian, 2026-11-28: "I don't want to retire either. If they don't work right, warn and don't exit 0." First step taken the same day: `ms verify` on a reserved-tag card no longer prints `OK: valid future format` on stdout; like every other verb it prints only the refusal on stderr and exits 3.
+- **Status:** OPEN (planning; no design yet).
+- **Tier:** `feature`.
+
 ### `ms-codec-0-9-0-phrase-rule-two-consumers` — cross-repo: `ms-codec` 0.9.0's phrase rule / `qr_text` has two waiting consumers
 
 - **Surfaced:** 2026-09-05/06, H6 Task 1 (this repo's release step). `ms-codec` 0.9.0 moves the hashlock PHRASE admission rule (`validate_phrase`, `PhraseRefusal`, `looks_like_ms1`, `HASHLOCK_PHRASE_MAX_CHARS`) in from `ms-cli` and adds `qr_text` (see `MIGRATION.md` "v0.8 → v0.9"); this repo's release is Task 1 of `mnemonic-engrave/design/IMPLEMENTATION_PLAN_hashlock_H6_preimage_plates.md`.

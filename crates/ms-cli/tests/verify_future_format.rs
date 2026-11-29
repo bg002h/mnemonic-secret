@@ -1,4 +1,5 @@
-//! Verify on string with reserved-not-emitted tag → exit 3.
+//! Verify on string with a reserved (planned, unsupported) tag → exit 3, no
+//! success line on stdout.
 
 use assert_cmd::Command;
 use ms_codec::codex32::{Codex32String, Fe};
@@ -19,7 +20,6 @@ fn verify_reserved_seed_tag_exits_3() {
         .assert()
         .failure()
         .code(3)
-        .stdout(predicate::str::contains(
-            "OK: valid future format (v0.2+, tag seed)",
-        ));
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("is planned but not yet supported"));
 }

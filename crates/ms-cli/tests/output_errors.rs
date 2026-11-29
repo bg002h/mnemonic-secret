@@ -28,15 +28,6 @@ const SHARE_A: &str = "ms12fj8uqtju0yavfp4glm0acyu6cvquey82qm0j3ar9f2fpxt";
 const SHARE_B: &str = "ms12fj8upvkrzw5jthgunaz5dwr2djqr6w7mqh6qvjfrcsxywt";
 const FULL: &str = "ms: cannot write the output: No space left on device (os error 28)";
 
-fn reserved_tag_ms1() -> String {
-    use ms_codec::codex32::{Codex32String, Fe};
-    let mut data = vec![0x00u8];
-    data.extend_from_slice(&[0xAAu8; 16]);
-    Codex32String::from_seed("ms", 0, "seed", Fe::S, &data)
-        .unwrap()
-        .to_string()
-}
-
 fn ms() -> Command {
     Command::new(env!("CARGO_BIN_EXE_ms"))
 }
@@ -220,11 +211,8 @@ fn full_stdout_keeps_a_failing_code() {
         "fixture: a phrase mismatch exits 4"
     );
     full_case(&a, 4);
-    // A reserved-tag (future format) ms1: verify's text OK line is lost, the 3 stays.
-    let a = s(&["verify", A, &reserved_tag_ms1()]);
-    let o = ms().args(&a).output().unwrap();
-    assert_eq!(o.status.code(), Some(3), "fixture: a future format exits 3");
-    full_case(&a, 3);
+    // A reserved-tag (future format) ms1 prints nothing on stdout since
+    // 2026-11-28, so it is no longer a lost-stdout case.
     // A usage error in --json mode prints its envelope on stdout: 64 stays.
     let a = s(&["hashlock", "--random", "--json"]);
     let o = ms().args(&a).output().unwrap();
