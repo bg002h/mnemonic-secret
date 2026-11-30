@@ -26,7 +26,7 @@ on:
     # Third repo with this gap. descriptor-mnemonic's went red on a dependency
     # pin and the failure sat unacted-on for two days, because the only moment
     # it could speak was after the fact (F-226).
-    branches: [master]
+    branches: [master, 'ci/**']
     paths:
       - 'Cargo.lock'
       - 'Cargo.toml'
