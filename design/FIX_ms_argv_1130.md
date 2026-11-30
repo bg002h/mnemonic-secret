@@ -20,13 +20,17 @@ reference only: `/scratch/cache/ms-fix-argv-1130-runs/proto.diff`, sha256
 `0ebdfec1faf363f86c9af0a4d2b0a113a3b1e0697ab423bff0d4c698af5d9f7d`). Base suite: `905 tests run: 905 passed,
 22 skipped`. Prototype: `905 tests run: 895 passed, 10 failed, 22 skipped` (section 5).
 
-**Three questions are open (section 9).** Rows that depend on them are marked. The build waits for the answers.
+**Rulings folded (2026-11-30, second pass).** Q1, Q2 and Q3 of the first draft are closed by the architect's report
+(`coordinator/agent-reports/architect-argv-batch5-1130.md`, section B; table in section 9). Everything below states the
+ruled text. **One point stays open (Q4, section 9, the runnable `--in`/`--out` command lines in `cmd/encode.rs`); the
+build waits for its answer.** The architect's four ms rows are added (23 -> 27 rows).
 
 ## 1. Summary
 
 Today the guard refuses (exit 8, nothing read) any argv token shaped like an ms1 string, whether it is a positional,
 the value of `--ms1`, or anything else. Under `--allow-argv-secret` it admits the token silently. After the fix an
-ms1-shaped token is accepted on every verb, with or without the override: it is handed to the verb's ms1 reader, the
+ms1-shaped token is accepted on every verb, with or without the override (an ms1-shaped `--in`/`--out` value is used as the path, with the
+same warning, and every ms message that shows it names it by position and length): it is handed to the verb's ms1 reader, the
 verb gives its normal output and exit code, and stderr first gets one warning per such token that never echoes it,
 then the private-channel lines and the purge block once per call. A token the verb has no reader for gets the same
 warning with a different last sentence, and the verb answers it as it already does under the override (exit 64 from
@@ -41,8 +45,13 @@ existing predicate, `argv_guard.rs:156`, delegating to `ms_codec::hashlock::look
 - the value of `--phrase`, `--hex`, `--passphrase` or `--hashlock-phrase` (the next token, or the part after the
   first `=` of `--flag=value`): those keep the flag-keyed verdict of today (refused, 8, without the override; admitted
   silently with it). This mirrors the toolkit's "a value the flag-keyed guard judged secret keeps that verdict";
-- the token `--allow-argv-secret` itself;
-- the value of `--in` / `--out`: **open, Q1** (today: refused, 8, without the override; a path under it, bh-ms-C1).
+- the token `--allow-argv-secret` itself.
+
+**The value of `--in` / `--out` is an ms1 token too (ruled Q1(b), architect B).** Today it is refused 8 without the
+override and a path under it (bh-ms-C1). After the fix, `--in <ms1>`, `--in=<ms1>`, `--out <ms1>` and `--out=<ms1>`
+(before any `--`) are judged by the same predicate, warned (always "not taken": no `--in`/`--out` is an ms1 reader),
+and **used as the path as given, with or without the override**. N is the token's argv index (for the `=` spelling, the
+index of the one token) and L the character count of the whole token, as for every ms1 token.
 
 `--ms1 <v>` and `--ms1=<v>` whose value is ms1-shaped are ms1 tokens (the toolkit's "a table value holding one
 (`--ms1 <ms1>` ...) is judged by item 4"). A `--ms1` value that is not ms1-shaped (for example `ms1qqqqqqqq`, fewer
@@ -51,7 +60,9 @@ still honours no `--`: a token after `--` is judged (row `argv_ms1_after_dashdas
 
 **W2. Accepted, with or without the override.** Every ms1 token is replaced by `-` in the argv handed to clap (for
 `--ms1=<v>`, the two tokens `--ms1` `-`, as `substitute` does today) and its exact bytes go into the admitted side
-channel: a `--ms1` value under `--ms1`, everything else under `<positional>` in argv order. This is today's override
+channel: a `--ms1` value under `--ms1`, everything else under `<positional>` in argv order. **Exception (Q1(b)):** an
+ms1-shaped `--in`/`--out` value is neither replaced nor put in the admitted map: clap receives it as given, and it is a
+path (today's override branch, `argv_guard.rs:338-351`, now taken without the override too). This is today's override
 path (`substitute`, `argv_guard.rs:321`; read back by `parse.rs:69/78/99` and `combine.rs:107`), now taken for ms1
 tokens without the override as well. `--allow-argv-secret` no longer changes anything for an ms1 token (toolkit item
 6); it still governs every other kind. Exit 8 is never returned because of an ms1 token.
@@ -62,8 +73,14 @@ binds to the verb's ms1 argument comes from that token: the positional `[MS1]` o
 binding with `ArgMatches::indices_of` against the token's argv index). Every other ms1 token is *not taken*: a verb
 with no ms1 reader (`encode`, `split`, `vectors`, `gui-schema`, `gen-man`, `help`, no verb at all), `repair` given a
 positional, a second positional on a one-positional verb, a value of a non-secret flag (`derive --account <ms1>`), or
-any call where clap returns an error (including `--help` and `--version`). In a call the guard still refuses for
-another token: **open, Q2**.
+the value of `--in`/`--out` (a path), or any call where clap returns an error (including `--help` and `--version`)
+or where the guard itself ends the call before the verb reads (the call-level refusal below, or the guard's
+flag-shaped-value usage error, exit 64). **A call the guard still refuses for another token (ruled Q2(a), architect
+B, the shared rule "NEW (all three)")**, for example `ms verify <ms1> --phrase "<12 words>"`: every ms1 token in it is
+*not taken* (it is not handed over). The flag-keyed scan skips ms1 tokens, so the refusal names the other token
+(`ms: argument 4 on ARGV ... is a BIP-39 mnemonic.`). stderr prints one not-taken warning per ms1 token in argv order,
+the header, the channel lines at eight spaces, an empty line, and then today's refusal for the other token
+**unchanged**, which carries the call's one purge block; W4's own purge block is not printed. Exit 8 (exit spec R2).
 
 **W4. What stderr shows, in this order, before any other output of the call** (before clap's error or help, before
 the verb's own notes). One line per ms1 token, in argv order, N = its argv index (0 is `ms`, as in every `ms` argv
@@ -91,6 +108,16 @@ The channel lines are today's ms1 lines, per verb (measured in today's refusals)
 - every other verb: ``ms <verb> --help      # `ms <verb>` has no channel for an ms1 string``; with no allowlisted
   verb the verb word is `encode`, as `refusal` does today (`unwrap_or("encode")`, argv_guard.rs:609).
 
+When the call ends at a refusal that carries its own purge block (Q2 above), the order is: warnings, header, channel
+lines, empty line, that refusal, and no second purge block.
+
+**A value the message must show (Q1(b)).** Every ms message that would print an `--in` or `--out` value that was warned
+prints instead `the --in value (argument N, L characters)` (`the --out value ...` likewise): no backticks, N and L as
+in the warning. The read error becomes `error: failed to read the --in value (argument N, L characters): <io error>`
+(`parse.rs:128`, now with the warning's N and L); the same name replaces the value in every other message that shows
+it (sites in section 3). The name carries nothing secret. `--out <ms1>` creates a file whose name is the share
+(engrave I-5 and the toolkit's "every token" rule accept this; it is a secret finding below, not a refusal).
+
 Nothing is printed after the purge block by the guard; the verb's own stderr follows directly. A line read from `-`
 or `--in` is never warned about (it is not in argv); unchanged.
 
@@ -107,6 +134,13 @@ check, exit 64); the non-dumpable hardening; the predicate `looks_like_ms1` and 
   :460 (must skip ms1 tokens per W1), `material_class` :130 (the ms1 branch :133), `looks_like_ms1` :156,
   `argv_candidates` :119, `argv_surface` :220, `private_channels` :519, `refusal` :607, `ADMITTED` :249 / `admitted`
   :259 (`OnceLock`: one `set` per process, so the ms1 tokens and the override's tokens go into one map).
+- Messages that show an `--in`/`--out` value today (all become the named form of W4 when the value was warned; `p` is
+  the path): `parse.rs:75` (empty input, `--in {p}`), `:91` (two sources), `:128` (read failure, ruled), `combine.rs:85`
+  and `:98` (two sources; no shares), `out.rs:67` and `:76` (write failure), `:89` (`--out` is stdout), `:100`
+  (exists), `repair.rs:281` (`--out` not written), `hashlock.rs:540` and `:607/:608` (card line `written to {p}`),
+  `split.rs`/`encode.rs` write paths that reuse `out.rs`. The builder greps `.display()` and every `--out`/`--in`
+  interpolation in `crates/ms-cli/src`, and the rows assert the value is on neither stream. **Two sites print the value
+  inside a command the holder is to run (`cmd/encode.rs:365-366`, `:381`): open, Q4.**
 - Admitted readers (unchanged code, now also fed without the override): `crates/ms-cli/src/parse.rs:69`
   (`reads_stdin`), `:78` (`empty`), `:99` (`read_raw`); the ms1 channels `cmd/decode.rs:64`, `cmd/inspect.rs:61`,
   `cmd/verify.rs:72`, `cmd/derive.rs:438`, `cmd/hashlock.rs:178` and `:333`, `cmd/combine.rs:107`,
@@ -149,6 +183,10 @@ for a grouped token, any 5-character group of it after the HRP).
 | argv_ms1_vectors_not_taken | `vectors S` | TODAY-8(2, vectors), channel line ``ms vectors --help      # `ms vectors` has no channel for an ms1 string`` | rc 64; stderr Wn(2, 50), CH(vectors), then `error: unexpected argument '-' found`, empty line, `Usage: ms vectors [OPTIONS]`, empty line, `For more information, try '--help'.` |
 | argv_ms1_flag_value_not_taken | `derive --account S` | TODAY-8(3, derive) | rc 64; stderr Wn(3, 50), CH(derive), then `error: invalid value '-' for '--account <ACCOUNT>': invalid digit found in string`, empty line, `For more information, try '--help'.` |
 | argv_ms1_help_not_taken | `decode S --help` | TODAY-8(2, decode) | rc 0; stdout = the stdout of `ms decode --help`; stderr Wn(2, 50), CH(decode), nothing else |
+| argv_ms1_in_value_not_taken | `decode --in S` (cwd without a file named S) | TODAY-8(3, decode) | rc 32; stdout empty; stderr Wn(3, 50), CH(decode), then `error: failed to read the --in value (argument 3, 50 characters): No such file or directory (os error 2)`, nothing else (architect B) |
+| argv_ms1_in_value_override_no_echo | `decode --allow-argv-secret --in S` | rc 32, `error: failed to read --in S: No such file or directory (os error 2)` (echoes the share) | rc 32; stderr Wn(4, 50), CH(decode), then the same named-value line with argument 4; the value on neither stream |
+| argv_ms1_out_value_used_as_path | `encode --hex - --out S`, stdin `00000000000000000000000000000000`, temp cwd | TODAY-8(5, encode), no file | rc 0; stderr Wn(5, 50), CH(encode) and encode's own stderr lines; a file named `S` exists (mode 0600) |
+| argv_ms1_with_refused_phrase | `verify S --phrase "<12 words>"` | TODAY-8(2, verify), the ms1 named | rc 8; stderr Wn(2, 50), header, `ms verify` ms1 channel lines at 8 spaces, an empty line, then `ms: argument 4 on ARGV (arguments count from 0, and 0 is `ms` itself) is a BIP-39 mnemonic.` and today's rest of that refusal, its purge block once; no `warning: argument` line beyond the one |
 
 Control rows (the same output before and after; they pin W1's exceptions and W5):
 
@@ -160,13 +198,17 @@ Control rows (the same output before and after; they pin W1's exceptions and W5)
 | argv_ms1_c4_stdin_line_not_warned | `decode -` with `S` and a newline on stdin | rc 0, the decode stdout; stderr only the `note:` and stdout-private lines |
 | argv_ms1_c5_quoted_phrase_still_refused | `encode "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"` | rc 8, first line ``ms: argument 2 on ARGV (arguments count from 0, and 0 is `ms` itself) is a BIP-39 mnemonic.`` |
 
-Rows pending an answer (not written until answered): `decode --in S` (Q1; today rc 8, TODAY-8(3, decode); under the
-override today rc 32, `error: failed to read --in S: No such file or directory (os error 2)`, which echoes the
-value) and `verify S --phrase "<12 words>"` (Q2; today TODAY-8(2, verify), the ms1 named first).
+Every row above, run on the unmodified base `f4b93cf` (the debug build `ms 0.21.0`, run by
+`/scratch/cache/fold-ms-argv-b-runs/rows.sh`, output kept in `base-rows.txt` there): the 22 RED rows exit 8 (or 32 for
+`argv_ms1_in_value_override_no_echo`, 0 for `argv_ms1_override_now_warned`) with no `warning: argument` line; the 5
+control rows give the control column. Expected RED on the base: 22 of 27 fail, the 5 controls pass; GREEN: 27 pass.
 
 ## 5. Tests that change
 
-Measured with the prototype (the note above section 1): these ten fail and nothing else does. Each asserts today's exit 8 or
+Measured with the prototype (the note above section 1, which implemented Q1(a); under the ruled Q1(b) the builder
+re-runs the suite on the first GREEN build and appends any further test it finds to this list in its report): these ten
+fail and nothing else does. Read, not run: `tests/bh1119_argv_substitute.rs::argv_sub_in_ms1_shaped_name_reads_named_file`
+asserts the exit code and the first stdout line only, so it is expected to keep passing. Each asserts today's exit 8 or
 today's refusal text for an ms1 token, and is rewritten to the W1-W4 behaviour (an ms1 row moves from "refused, 8,
 leaks nothing" to "accepted or answered, warned, leaks nothing"; the no-leak assertions stay):
 
@@ -187,7 +229,7 @@ leaks nothing" to "accepted or answered, warned, leaks nothing"; the no-leak ass
 
 New: `crates/ms-cli/tests/ms_argv_accept_warn.rs`, one `#[test]` per row of section 4 (both tables), named exactly
 as the row, built with `assert_cmd` as `allow_argv_secret.rs` is. The builder runs it on the base first and records
-that exactly the 18 RED functions fail and the 5 control functions pass. Unit rows in `argv_guard.rs` `mod tests`
+that exactly the 22 RED functions fail and the 5 control functions pass. Unit rows in `argv_guard.rs` `mod tests`
 that assert on `refusal` for an ms1 stay valid only if they still call `refusal` directly; the prototype left all of
 them passing.
 
@@ -197,7 +239,8 @@ In this repository (proposed texts; the CHANGELOG line is holder-visible and goe
 - `CHANGELOG.md` `## ms-cli [Unreleased]`, new `### Changed` bullet: "**An ms1 string or share on the command line is
   accepted with a warning, no longer refused** (Brian, 2026-11-29). It is used as given, with the verb's normal output
   and exit code; stderr says which argument it was and how long, never its value, names the private channel and
-  prints the history purge block. `--allow-argv-secret` is no longer needed for it. Phrases, hex, passphrases and
+  prints the history purge block. An ms1-shaped `--in` or `--out` value is used as the path, and ms names it by
+  position and length in its messages instead of echoing it. `--allow-argv-secret` is no longer needed for it. Phrases, hex, passphrases and
   hashlock phrases on the command line are still refused (8)."
 - `CHANGELOG.md:36` (0.21.0 entry, `8` row) is history; unchanged.
 - `design/SPEC_ms_cli_v0_1.md:457` (exit-code table, row 8): "a secret on argv" becomes "a secret on argv other than
@@ -207,54 +250,74 @@ In this repository (proposed texts; the CHANGELOG line is holder-visible and goe
 - `README.md`: no line states the ms1 refusal (grep `argv` in README.md: no hit); unchanged.
 - `argv_guard.rs` module and item doc comments that say an ms1 is refused (L1-L52, L145-L156): builder updates.
 
-In `mnemonic-toolkit` (lockstep PR, the manual mirrors `ms-cli`): `docs/manual/src/40-cli-reference/43-ms.md` at
-`6295452d`: L16-L40 (section `#ms-argv-guard`, "Secret material never goes on argv"), and the table cells L134, L136,
-L180, L188, L289, L291, L325, L327, L371, L373 (each says an ms1 on argv "is refused" or that `--allow-argv-secret`
-"admit[s] the ms1 string"). Their new wording is **open, Q3**. Transcripts that need the new ms build are waived until
-W4. mnemonic-gui: no change unless Q3 changes a `--help` line (the gui mirrors `ms gui-schema`).
+In `mnemonic-toolkit` (NOT in this repository; the toolkit PR that moves ms-cli to 0.22.0, W4 R6, carries them; the
+manual mirrors `ms-cli`): `docs/manual/src/40-cli-reference/43-ms.md`. Ruled Q3, texts given by the architect (B):
+- L18-26: replace the first sentence with `Since ms-cli 0.17.0, \`ms\` refuses to start when a BIP-39 phrase or raw hex
+  entropy sits on its command line, whether positional or after a flag.` and append after `...purge the line from
+  history.`: `Since ms-cli 0.22.0 an ms1 string or share on the command line is used as given instead: the verb gives its
+  normal result and exit code, and stderr first warns, by position and length only, that it is now in your shell
+  history, then names the private channel and prints the same recipe.`
+- L38-40: `**\`--allow-argv-secret\`** (accepted by every verb that reads a secret) proceeds anyway for a phrase or hex; an
+  ms1 string needs no override. Use it only where argv is safe — a single-user air-gapped box, or an amnesic Tails
+  session.`
+- L134: `the ms1 string; \`-\` or omitted reads it from stdin (on argv it is used with a warning — see
+  [above](#ms-argv-guard))`; L325 and L371 the same without the link.
+- L136, L327, L787: `accepted; an ms1 string on argv needs no override`.
+- L180: `...(each of those on stdin via \`-\`; on argv the hex and the phrase are refused and an ms1 string is used with a
+  warning — see [above](#ms-argv-guard))...`; L188: `admit hex or a phrase on argv (an ms1 string needs no
+  override)`.
+- L289: `... On argv they are used with a warning (see [above](#ms-argv-guard))`; L291: `accepted; shares on argv need no
+  override`; L373: `admit a phrase on argv (an ms1 string needs no override)`.
+- L784 (missed by the first draft): `... A literal ms1 here is used with a warning (see [above](#ms-argv-guard))`;
+  L799 (missed): `refused: \`--out\` naming stdout.`
+Transcripts that need the new ms build are waived until W4. `--help` text: unchanged (ruled Q3; every ms `--help` line
+says `8 refused (a secret on argv)`, still true for phrase and hex). mnemonic-gui: no change.
 
 ## 7. Coverage map (rule -> rows)
 
 | rule | rows |
 |---|---|
-| W1 | argv_ms1_repair_flag_equals_accepted_warned, argv_ms1_grouped_spelling_accepted_warned, argv_ms1_uppercase_spelling_accepted_warned, argv_ms1_after_dashdash_accepted_warned; controls c1, c2, c3 |
+| W1 | argv_ms1_in_value_not_taken, argv_ms1_in_value_override_no_echo, argv_ms1_out_value_used_as_path, argv_ms1_repair_flag_equals_accepted_warned, argv_ms1_grouped_spelling_accepted_warned, argv_ms1_uppercase_spelling_accepted_warned, argv_ms1_after_dashdash_accepted_warned; controls c1, c2, c3 |
 | W2 | every RED row (exit never 8, value never on stdout or stderr); argv_ms1_override_now_warned |
 | W3 taken | argv_ms1_decode/inspect/verify/derive_accepted_warned, argv_ms1_hashlock_taken_verb_answers, argv_ms1_combine_one_warning_per_share, argv_ms1_repair_flag_space/equals_accepted_warned |
-| W3 not taken | argv_ms1_encode_not_taken, argv_ms1_second_positional_not_taken, argv_ms1_repair_positional_not_taken, argv_ms1_vectors_not_taken, argv_ms1_flag_value_not_taken, argv_ms1_help_not_taken |
-| W4 | every RED row (order, N, L, sentence variant, channel lines, purge block once); argv_ms1_combine_one_warning_per_share (one line per token, block once) |
+| W3 not taken | argv_ms1_with_refused_phrase (call-level refusal), argv_ms1_in_value_not_taken, argv_ms1_out_value_used_as_path, argv_ms1_encode_not_taken, argv_ms1_second_positional_not_taken, argv_ms1_repair_positional_not_taken, argv_ms1_vectors_not_taken, argv_ms1_flag_value_not_taken, argv_ms1_help_not_taken |
+| W4 | every RED row (order, N, L, sentence variant, channel lines, purge block once); argv_ms1_combine_one_warning_per_share (one line per token, block once); argv_ms1_with_refused_phrase (refusal's own block, none doubled); argv_ms1_in_value_not_taken and argv_ms1_in_value_override_no_echo (the named value) |
 | W5 | controls c1, c4, c5; the unchanged suite |
 
 ## 8. Gate
 
-`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 23
+`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 27
 --no-mutation` on the exact head, once, output to a file, then grep it (exit 3 alone is a pass); its steps are the
 `[mnemonic-secret]` section of `coordinator/scripts/build-gate.conf` (toolchain pin, fmt, clippy `-D warnings`,
-nextest `--locked`, the conf extras). Expected: 905 base tests plus the 23 new rows, all passing. Not
+nextest `--locked`, the conf extras). Expected: 905 base tests plus the 27 new rows, all passing. Not
 covered: the macOS, musl, release, miri, FreeBSD and fuzz CI legs, and the toolkit manual transcripts (waived until
 W4).
 
-## 9. Questions for Brian (open; the build waits)
+## 9. Decisions and the one open point
 
-- **Q1. An ms1-shaped value of `--in` / `--out`** (`ms decode --in <ms1>`), before `--`. The toolkit judges every
-  token including `--in` values, and names an unopenable dense path as "the `--in` value (argument N, L characters)
-  could not be opened"; ms has no such text, and under the override today ms prints
-  `error: failed to read --in <value>: No such file or directory (os error 2)` (exit 32), which echoes the share.
-  (a) Recommended: unchanged. Without the override it stays refused (8, today's text, which names `--in FILE` and
-  `-`); under the override it stays a path (bh-ms-C1). It is a file-name channel, not an ms1 reader, and a file named
-  like a share is almost surely the share typed in the wrong place. (b) The W4 warning with "not taken", then used as
-  a path, and ms's read error redacted for such a value (a new text to word).
-- **Q2. An ms1 token in a call the guard still refuses for another token** (`ms verify <ms1> --phrase "<12
-  words>"`, or a quoted phrase positional beside a share), without the override. Today the refusal names whichever
-  comes first (here the ms1, argument 2). (a) Recommended: the W4 warning lines with "not taken", the header and the
-  ms1 channel lines, an empty line, then today's refusal for the other token, unchanged (it carries the call's one
-  purge block, so W4's purge block is not printed); exit 8. (b) Today's refusal only, now naming the other token, no
-  ms1 warning. (c) The full W4 block, then the refusal without its own purge block (changes the refusal text).
-- **Q3. The words for `--allow-argv-secret` and the ms1 rows in the manual and `--help`.** The ms1 positional's help
-  (`ms1 string to decode. Use `-` or omit to read from stdin`) states no refusal and stays. `--allow-argv-secret`'s
-  help (`Proceed even though secret material is on argv.`) stays true (it still admits phrases, hex, passphrases and
-  hashlock phrases, and a short `--ms1` value). The manual cells listed in section 6 need new words, for example
-  `[MS1]`: "the ms1 string; `-` or omitted reads it from stdin (on argv it is accepted with a warning — see above)" and
-  `--allow-argv-secret`: "admit a phrase or hex on argv (an ms1 string needs no override)". Approve these, or give
-  the words.
+Closed by `coordinator/agent-reports/architect-argv-batch5-1130.md` section B (ruling cited per point; the first draft's
+STOP points are Q1-Q3):
+
+| first-draft point | closed by | ruling folded into |
+|---|---|---|
+| Q1 an ms1-shaped `--in`/`--out` value | "Q1 RULED (b), not the author's (a)": W-s not taken, channel block and purge block, used as the path; every message shows `the --in value (argument N, L characters)` (`--out` likewise); parse.rs:128 and :89 | W1, W2, W3, W4, section 3, rows `argv_ms1_in_value_not_taken`, `argv_ms1_in_value_override_no_echo`, `argv_ms1_out_value_used_as_path` |
+| Q2 an ms1 token in a call the guard still refuses | "Q2 RULED (a) = the NEW shared rule": warnings, header, lines, blank, then that refusal unchanged, no second purge block; exit 8 | W3, W4, row `argv_ms1_with_refused_phrase` |
+| Q3 manual words and `--help` | "Q3 RULED": `--help` unchanged; the 43-ms.md texts listed in section 6 | section 6 |
+| the derivation "not taken mirrors the toolkit's verb-answers-it" | the architect's `<E>` rule: "Not handed over (an option's value, no verb, a clap error, a pre-read refusal)" and rows `argv_ms1_encode_not_taken` etc. kept as measured | W3 |
+
+The `--in=<ms1>` / `--out=<ms1>` spelling (same behaviour as the space spelling today, measured on the base) takes the
+same rule, with L = the whole token (the W4 definition of L). The guard's flag-shaped-value usage error (exit 64) with an
+ms1 token in the same call takes the not-taken warning block first (W3 "pre-read refusal"; no row; derived, reviewers
+check).
+
+**Q4 (OPEN, STOP; the build waits). Runnable commands that print an `--in` or `--out` value.** `cmd/encode.rs:365-366`
+prints, when `--in FILE` holds hex entropy where a phrase was expected, the note `ms <verb> --hex - < '<FILE>'`
+(shell-quoted path), and `note_verb` (`encode.rs:381`) puts `--out='<FILE>'` into the same command. The architect's rule
+says every message that shows an ms1-shaped value shows `the --in value (argument N, L characters)`; inside a command
+the holder is to run that text is not a path and the command would not run as printed (rule "commands that RUN"). The
+rulings do not decide the replacement. Options: (a) recommended: the literal placeholder `FILE`, as every other `ms`
+remedy line already writes it (`ms decode --in FILE`), in both places, for a warned value only (an ordinary path keeps
+its quoted form); (b) drop the command line of that note for a warned value and keep the sentence; (c) print the value
+(rejected: echoes the share). Answer needed before the build.
 
 FOLLOWUPS: none appended in the PR. Proposed lines are in the agent report.
