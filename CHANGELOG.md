@@ -4,7 +4,7 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-codec [Unreleased]
+## ms-codec [0.10.2] — 2026-11-30
 
 ### Added
 - **`correct_checksum(s) -> Result<(String, Vec<CorrectionDetail>)>`** (bug hunt 2026-11-25 ms#1): the BCH
@@ -25,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   secret itself and that `ms combine` does not take it, instead of directing to `ms combine`. Text only; no API
   change (bh-ms-R11).
 
-## ms-cli [Unreleased]
+## ms-cli [0.22.0] — 2026-11-30
 
 ### Changed (breaking: exit codes)
 - **`ms` exits with the constellation's codes** (`SPEC_constellation_exit_codes.md`, mnemonic-engrave, revision 5, all decisions as recommended). 1 to 63 are sums of 1 NO, 2 INVALID, 4 UNVERIFIED, 8 REFUSED, 16 REPAIRED, 32 IO; 64 is a bad command line, 101 an internal error. The root `--help` ends with the legend, and the JSON envelope's `exit_code` is the same bit sum. What moves:
