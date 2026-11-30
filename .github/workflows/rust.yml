@@ -18,7 +18,7 @@ name: rust
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'ci/**']
   schedule:
     - cron: '30 7 * * *'
   workflow_dispatch:
