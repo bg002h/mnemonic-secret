@@ -24,7 +24,7 @@ reference only: `/scratch/cache/ms-fix-argv-1130-runs/proto.diff`, sha256
 (`coordinator/agent-reports/architect-argv-batch5-1130.md`, section B; table in section 9). Everything below states the
 ruled text. Q4 (the runnable `--in`/`--out` command lines in `cmd/encode.rs`) is RULED too (third pass, 2026-11-30, architect
 `coordinator/agent-reports/architect-argv-c-1130.md` Q-ms4); no point stays open.** The architect's four ms rows are
-added (23 -> 27 rows) and the six Q4 rows (27 -> 33 rows).
+added (23 -> 27 rows), the six Q4 rows (27 -> 33 rows) and the two no-verb / mistyped-verb rows of review rv-fix-ms-argv-c-1130 I3 (33 -> 35 rows).
 
 ## 1. Summary
 
@@ -99,15 +99,23 @@ names what reads it.` (toolkit item 4, verbatim). Then, once per call:
     an empty line
     six spaces, then the block `mnemonic_io_lib::remedy::history_purge_block("<surface>")` returns, verbatim
       (`<surface>` from `argv_surface`, argv_guard.rs:220: `ms <verb>` for an allowlisted verb, else `ms`)
-    when the verb is not allowlisted: today's breadth paragraph from `refusal` (argv_guard.rs:624-631), verbatim
+    when argv[1] is not one of `SUBCOMMANDS`: after the purge block, a newline, then exactly the line
+      `            (The first word of this invocation … exited 0.)` (12 spaces, as today's refusal prints it; the
+      sentence text is `refusal`'s, argv_guard.rs:624-631) and a newline; nothing else (no trailing spaces). When
+      the call ends at a flag-keyed refusal (Q2), that refusal's own breadth paragraph is the only one.
 
 The channel lines are today's ms1 lines, per verb (measured in today's refusals):
 - `decode`, `inspect`, `verify`, `derive`, `combine`, `hashlock`: `ms <verb> --in FILE      # read the ms1 from a
   file` and `ms <verb> -              # or pipe it on stdin`;
 - `repair`: `ms repair --in FILE      # read the ms1 from a file` and `ms repair --ms1 -        # or pipe it on
   stdin`;
-- every other verb: ``ms <verb> --help      # `ms <verb>` has no channel for an ms1 string``; with no allowlisted
-  verb the verb word is `encode`, as `refusal` does today (`unwrap_or("encode")`, argv_guard.rs:609).
+- every other allowlisted verb V (the refusal path keeps today's `none` line unchanged): the single line
+  ``        none on `ms V`, which takes no ms1 card; `ms inspect -` and `ms decode -` read one from stdin``;
+- with no allowlisted verb (argv[1] not in `SUBCOMMANDS`): the single line
+  ``        `ms inspect -` or `ms decode -` (stdin)``.
+  (Review rv-fix-ms-argv-c-1130 I1: the not-taken sentence promises that "the channel below names what reads it", so
+  the line must name a reader; both commands were run as printed, `echo S | ms inspect -` and `echo S | ms decode -`
+  rc 0. The words follow the toolkit `ms1_channel` fallback, argv_shape.rs:598-603.)
 
 When the call ends at a refusal that carries its own purge block (Q2 above), the order is: warnings, header, channel
 lines, empty line, that refusal, and no second purge block.
@@ -177,8 +185,9 @@ share-set).`` (the full refusal for `decode S` is in `/scratch/cache/ms-fix-argv
 `W(n, L)` / `Wn(n, L)` = the W4 warning line, taken / not taken. `CH(verb)` = W4's header, channel lines, empty line
 and purge block for that verb. Every "expected" stdout, exit code and verb or clap text after the W4 block was measured today on the same command
 with `--allow-argv-secret` added (`vectors` excepted: the override does not apply there, so its clap text was
-measured on `ms vectors -`). Every row also asserts that stderr and stdout do not contain the token's value (nor,
-for a grouped token, any 5-character group of it after the HRP).
+measured on `ms vectors -`). Every row asserts that stderr does not contain the token's value (nor, for a grouped token, any
+5-character group after the HRP), and that stdout does not either, except the two `repair --ms1` rows: there stdout is
+exactly `S` and a newline (repair's normal output for a clean card), and the row asserts that instead.
 
 | row (test function) | command (after `ms`) | today at `f4b93cf` | expected after the fix |
 |---|---|---|---|
@@ -194,12 +203,14 @@ for a grouped token, any 5-character group of it after the HRP).
 | argv_ms1_uppercase_spelling_accepted_warned | `decode MS10ENTRSQQQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` | TODAY-8(2, decode) | as argv_ms1_decode_accepted_warned with W(2, 50) |
 | argv_ms1_after_dashdash_accepted_warned | `decode -- S` | TODAY-8(3, decode) | as argv_ms1_decode_accepted_warned with W(3, 50) |
 | argv_ms1_override_now_warned | `decode --allow-argv-secret S` | rc 0, the decode stdout; stderr only the `note:` and stdout-private lines (no warning) | rc 0, same stdout; stderr W(3, 50), CH(decode), then the same two lines |
-| argv_ms1_encode_not_taken | `encode S` | TODAY-8(2, encode), channel line ``ms encode --help      # `ms encode` has no channel for an ms1 string`` | rc 64; stdout empty; stderr Wn(2, 50), CH(encode), then `error: unexpected argument '-' found`, empty line, `Usage: ms encode [OPTIONS] <--phrase <PHRASE>\|--hex <HEX>\|--in <FILE>>`, empty line, `For more information, try '--help'.` (clap's text, measured today on `encode --allow-argv-secret S`) |
+| argv_ms1_encode_not_taken | `encode S` | TODAY-8(2, encode), channel line ``ms encode --help      # `ms encode` has no channel for an ms1 string`` | rc 64; stdout empty; stderr Wn(2, 50), CH(encode) whose channel line is ``        none on `ms encode`, which takes no ms1 card; `ms inspect -` and `ms decode -` read one from stdin``, then `error: unexpected argument '-' found`, empty line, `Usage: ms encode [OPTIONS] <--phrase <PHRASE>\|--hex <HEX>\|--in <FILE>>`, empty line, `For more information, try '--help'.` (clap's text, measured today on `encode --allow-argv-secret S`) |
 | argv_ms1_second_positional_not_taken | `decode S S` | TODAY-8(2, decode) | rc 64; stderr Wn(2, 50), Wn(3, 50), CH(decode), then `error: unexpected argument '-' found`, empty line, `Usage: ms decode [OPTIONS] [MS1]`, empty line, `For more information, try '--help'.` |
 | argv_ms1_repair_positional_not_taken | `repair S` | TODAY-8(2, repair) | rc 64; stderr Wn(2, 50), CH(repair), then `error: unexpected argument '-' found`, empty line, `Usage: ms repair [OPTIONS] <--ms1 <MS1>\|--in <FILE>>`, empty line, `For more information, try '--help'.` |
-| argv_ms1_vectors_not_taken | `vectors S` | TODAY-8(2, vectors), channel line ``ms vectors --help      # `ms vectors` has no channel for an ms1 string`` | rc 64; stderr Wn(2, 50), CH(vectors), then `error: unexpected argument '-' found`, empty line, `Usage: ms vectors [OPTIONS]`, empty line, `For more information, try '--help'.` |
+| argv_ms1_vectors_not_taken | `vectors S` | TODAY-8(2, vectors), channel line ``ms vectors --help      # `ms vectors` has no channel for an ms1 string`` | rc 64; stderr Wn(2, 50), CH(vectors) whose channel line is ``        none on `ms vectors`, which takes no ms1 card; `ms inspect -` and `ms decode -` read one from stdin``, then `error: unexpected argument '-' found`, empty line, `Usage: ms vectors [OPTIONS]`, empty line, `For more information, try '--help'.` |
 | argv_ms1_flag_value_not_taken | `derive --account S` | TODAY-8(3, derive) | rc 64; stderr Wn(3, 50), CH(derive), then `error: invalid value '-' for '--account <ACCOUNT>': invalid digit found in string`, empty line, `For more information, try '--help'.` |
 | argv_ms1_help_not_taken | `decode S --help` | TODAY-8(2, decode) | rc 0; stdout = the stdout of `ms decode --help`; stderr Wn(2, 50), CH(decode), nothing else |
+| argv_ms1_no_verb_not_taken | `S` | rc 8 (argument 1) | rc 64; stderr Wn(1, 50), header, ``        `ms inspect -` or `ms decode -` (stdin)``, empty line, purge block (surface `ms`), the breadth line, then `error: unrecognized subcommand '-'` and clap's remaining text as measured on `ms -`; S on neither stream |
+| argv_ms1_mistyped_verb_not_taken | `encoed S` | rc 8 (argument 2) | rc 64; stderr Wn(2, 50), the same block, then `error: unrecognized subcommand 'encoed'` and clap's remaining text as measured on `ms encoed -`; S on neither stream |
 | argv_ms1_in_value_not_taken | `decode --in S` (cwd without a file named S) | TODAY-8(3, decode) | rc 32; stdout empty; stderr Wn(3, 50), CH(decode), then `error: failed to read the --in value (argument 3, 50 characters): No such file or directory (os error 2)`, nothing else (architect B) |
 | argv_ms1_in_value_override_no_echo | `decode --allow-argv-secret --in S` | rc 32, `error: failed to read --in S: No such file or directory (os error 2)` (echoes the share) | rc 32; stderr Wn(4, 50), CH(decode), then the same named-value line with argument 4; the value on neither stream |
 | argv_ms1_out_value_used_as_path | `encode --hex - --out S`, stdin `00000000000000000000000000000000`, temp cwd | TODAY-8(5, encode), no file | rc 0; stderr Wn(5, 50), CH(encode) and encode's own stderr lines; a file named `S` exists (mode 0600) |
@@ -216,10 +227,10 @@ Control rows (the same output before and after; they pin W1's exceptions and W5)
 | argv_ms1_c5_quoted_phrase_still_refused | `encode "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"` | rc 8, first line ``ms: argument 2 on ARGV (arguments count from 0, and 0 is `ms` itself) is a BIP-39 mnemonic.`` |
 
 Every row above, run on the unmodified base `f4b93cf` (the debug build `ms 0.21.0`, run by
-`/scratch/cache/fold-ms-argv-b-runs/rows.sh`, output kept in `base-rows.txt` there): the first 22 RED rows exit 8 (or 32 for
+`/scratch/cache/fold-ms-argv-b-runs/rows.sh`, output kept in `base-rows.txt` there): the first 24 RED rows exit 8 (or 32 for
 `argv_ms1_in_value_override_no_echo`, 0 for `argv_ms1_override_now_warned`) with no `warning: argument` line; the 5
-control rows give the control column. Expected RED on the base: 22 of 27 fail, the 5 controls pass; GREEN: 27 pass. With the Q4 rows below: 27 of 33 fail,
-the 6 controls pass; GREEN: 33 pass.
+control rows give the control column. Expected RED on the base: 24 of 29 fail, the 5 controls pass; GREEN: 29 pass. With the Q4 rows below: 29 of 35 fail,
+the 6 controls pass; GREEN: 35 pass.
 
 ### Q4 rows (the `--in`/`--out` note)
 
@@ -232,7 +243,7 @@ first row):
 
 | row (test function) | command (after `ms`) | today at `f4b93cf` (measured) | GREEN note line 1 tail / line 2 |
 |---|---|---|---|
-| argv_ms1_in_value_hex_note_placeholder | `encode --in S` | rc 8, guard refusal (``ms: argument 3 on ARGV ... is an ms1 string``) | `the --in value (argument 3, 50 characters) holds hex entropy, use the hex channel:` / `ms encode --hex - < FILE`; after the Wn(3, 50) block (not taken) |
+| argv_ms1_in_value_hex_note_placeholder | `encode --in S` | rc 8, guard refusal (``ms: argument 3 on ARGV ... is an ms1 string``) | `the --in value (argument 3, 50 characters) holds hex entropy, use the hex channel:` / `ms encode --hex - < FILE`; after the Wn(3, 50) block (not taken), whose channel line is the `none on `ms encode`, which takes no ms1 card; ...` line of W4 |
 | argv_ms1_in_value_hex_note_override | `encode --allow-argv-secret --in S` | rc 2, `S` printed twice (`If S holds ...`, `< 'S'`) | `(argument 4, 50 characters)` / `ms encode --hex - < FILE` |
 | argv_ms1_in_equals_hex_note_placeholder | `encode --allow-argv-secret --in=S` | rc 2, `S` printed twice | `(argument 3, 55 characters)` / `ms encode --hex - < FILE` |
 | argv_ms1_out_value_hex_note_placeholder | `encode --allow-argv-secret --in hex.txt --out Sx` | rc 2, `--out='Sx'` | `If hex.txt holds hex entropy, use the hex channel:` / `ms encode --out=OUT --hex - < 'hex.txt'` |
@@ -320,19 +331,19 @@ says `8 refused (a secret on argv)`, still true for phrase and hex). mnemonic-gu
 | rule | rows |
 |---|---|
 | W1 | argv_ms1_in_value_not_taken, argv_ms1_in_value_override_no_echo, argv_ms1_out_value_used_as_path, argv_ms1_repair_flag_equals_accepted_warned, argv_ms1_grouped_spelling_accepted_warned, argv_ms1_uppercase_spelling_accepted_warned, argv_ms1_after_dashdash_accepted_warned; controls c1, c2, c3 |
-| W2 | every RED row (exit never 8, value never on stdout or stderr); argv_ms1_override_now_warned |
+| W2 | every RED row (exit never 8, value never on stderr; never on stdout except the repair rows' card); argv_ms1_override_now_warned |
 | W3 taken | argv_ms1_decode/inspect/verify/derive_accepted_warned, argv_ms1_hashlock_taken_verb_answers, argv_ms1_combine_one_warning_per_share, argv_ms1_repair_flag_space/equals_accepted_warned |
-| W3 not taken | argv_ms1_with_refused_phrase (call-level refusal), argv_ms1_in_value_not_taken, argv_ms1_out_value_used_as_path, argv_ms1_encode_not_taken, argv_ms1_second_positional_not_taken, argv_ms1_repair_positional_not_taken, argv_ms1_vectors_not_taken, argv_ms1_flag_value_not_taken, argv_ms1_help_not_taken |
+| W3 not taken | argv_ms1_no_verb_not_taken, argv_ms1_mistyped_verb_not_taken, argv_ms1_with_refused_phrase (call-level refusal), argv_ms1_in_value_not_taken, argv_ms1_out_value_used_as_path, argv_ms1_encode_not_taken, argv_ms1_second_positional_not_taken, argv_ms1_repair_positional_not_taken, argv_ms1_vectors_not_taken, argv_ms1_flag_value_not_taken, argv_ms1_help_not_taken |
 | W4 | every RED row (order, N, L, sentence variant, channel lines, purge block once); argv_ms1_combine_one_warning_per_share (one line per token, block once); argv_ms1_with_refused_phrase (refusal's own block, none doubled); argv_ms1_in_value_not_taken and argv_ms1_in_value_override_no_echo (the named value) |
 | W4 inside a printed command (Q4) | argv_ms1_in_value_hex_note_placeholder, argv_ms1_in_value_hex_note_override, argv_ms1_in_equals_hex_note_placeholder, argv_ms1_out_value_hex_note_placeholder, argv_ms1_split_in_and_out_hex_note_placeholders; control ctl_plain_paths_keep_quoted_form |
 | W5 | controls c1, c4, c5; the unchanged suite |
 
 ## 8. Gate
 
-`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 33
+`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 35
 --no-mutation` on the exact head, once, output to a file, then grep it (exit 3 alone is a pass); its steps are the
 `[mnemonic-secret]` section of `coordinator/scripts/build-gate.conf` (toolchain pin, fmt, clippy `-D warnings`,
-nextest `--locked`, the conf extras). Expected: 905 base tests plus the 33 new rows, all passing. Not
+nextest `--locked`, the conf extras). Expected: 905 base tests plus the 35 new rows, all passing. Not
 covered: the macOS, musl, release, miri, FreeBSD and fuzz CI legs, and the toolkit manual transcripts (waived until
 W4).
 
