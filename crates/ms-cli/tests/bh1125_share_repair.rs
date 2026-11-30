@@ -143,7 +143,11 @@ fn combine_names_the_damaged_share_and_points_at_repair() {
     let s = shares("2", "3");
     let bad = damage(&s[1], 20);
     let o = ms(&["combine", "-"], &format!("{}\n{}\n", s[0], bad));
-    assert_eq!(o.status.code(), Some(1), "error kind unchanged: {o:?}");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "error kind unchanged, exit INVALID (2) under the exit-code spec: {o:?}"
+    );
     assert!(o.stdout.is_empty());
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("share 2 of 2"), "{err}");
