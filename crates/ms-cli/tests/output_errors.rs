@@ -31,15 +31,6 @@ const SHARE_A: &str = "ms12fj8uqtju0yavfp4glm0acyu6cvquey82qm0j3ar9f2fpxt";
 const SHARE_B: &str = "ms12fj8upvkrzw5jthgunaz5dwr2djqr6w7mqh6qvjfrcsxywt";
 const FULL: &str = "ms: cannot write the output: No space left on device (os error 28)";
 
-fn reserved_tag_ms1() -> String {
-    use ms_codec::codex32::{Codex32String, Fe};
-    let mut data = vec![0x00u8];
-    data.extend_from_slice(&[0xAAu8; 16]);
-    Codex32String::from_seed("ms", 0, "seed", Fe::S, &data)
-        .unwrap()
-        .to_string()
-}
-
 fn ms() -> Command {
     Command::new(env!("CARGO_BIN_EXE_ms"))
 }
@@ -137,7 +128,7 @@ fn full_stdout_exits_32_with_the_line() {
         s(&["combine", A, SHARE_A, SHARE_B, "--to", "entropy"]),
         s(&["combine", A, SHARE_A, SHARE_B, "--to", "ms1"]),
         s(&["combine", A, SHARE_A, SHARE_B, "--json"]),
-        s(&["derive", A, "--phrase", PHRASE, "--template", "bip84"]),
+        s(&["derive", A, "--phrase", PHRASE, "--origin-path", "bip84"]),
         s(&["derive", A, "--phrase", PHRASE, "--json"]),
         s(&[
             "hashlock",
@@ -173,7 +164,7 @@ fn full_stdout_is_not_a_silent_success() {
     let h = "correct horse battery staple long enough";
     let cases = [
         s(&["split", A, "-k", "2", "-n", "3", "--phrase", PHRASE]),
-        s(&["derive", A, "--phrase", PHRASE, "--template", "bip84"]),
+        s(&["derive", A, "--phrase", PHRASE, "--origin-path", "bip84"]),
         s(&["hashlock", A, "--hashlock-phrase", h, "--kind", "sha256"]),
         s(&[
             "hashlock",
@@ -222,11 +213,8 @@ fn full_stdout_adds_32_to_a_failing_code() {
         "fixture: a phrase mismatch exits 1"
     );
     full_case(&a, 33);
-    // A reserved-tag (future format) ms1 under --json: the envelope is lost, 2 + 32.
-    let a = s(&["verify", A, "--json", &reserved_tag_ms1()]);
-    let o = ms().args(&a).output().unwrap();
-    assert_eq!(o.status.code(), Some(2), "fixture: a future format exits 2");
-    full_case(&a, 34);
+    // A reserved-tag (future format) ms1 prints nothing on stdout, so it is not
+    // a lost-stdout case.
     // A usage error in --json mode prints its envelope on stdout: 64 never
     // combines, so it stays.
     let a = s(&["hashlock", "--random", "--json"]);
@@ -274,7 +262,7 @@ fn closed_reader_exits_with_the_verbs_code() {
         s(&["vectors", "--pretty"]),
         s(&["encode", A, "--phrase", PHRASE]),
         s(&["decode", A, MS1]),
-        s(&["derive", A, "--phrase", PHRASE, "--template", "bip84"]),
+        s(&["derive", A, "--phrase", PHRASE, "--origin-path", "bip84"]),
         s(&["split", A, "-k", "2", "-n", "3", "--phrase", PHRASE]),
         s(&[
             "hashlock",

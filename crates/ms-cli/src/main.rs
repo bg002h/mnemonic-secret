@@ -89,7 +89,7 @@ const EXIT_COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad chec
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Derive the master fingerprint (+ account xpub with --template) — read-only public derivation.
+    /// Derive the master fingerprint (+ account xpub with --origin-path) — read-only public derivation.
     #[command(after_help = EXIT_SEED_READER)]
     Derive(cmd::derive::DeriveArgs),
 

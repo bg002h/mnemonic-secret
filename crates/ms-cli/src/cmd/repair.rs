@@ -6,6 +6,11 @@
 //! `(Tag, Payload, Vec<CorrectionDetail>)`) and renders a per-input repair
 //! report.
 //!
+//! One share of a K-of-N set (threshold 2-9, index not `s`) is corrected
+//! through the checksum alone, without decoding a payload; a corrected share is
+//! a candidate (exit 20) like any other correction, and a share needing none is
+//! echoed (exit 0) (bug hunt 2026-11-25 ms#1; exit-code spec final review I-2).
+//!
 //! Single-chunk context: ms1 is single-chunk per codex32 spec, so the
 //! `--ms1` flag is non-repeating (cf. mk-cli's variadic `mk1_strings`).
 //! Single-HRP context (always `ms`): no `--hrp` flag and no Levenshtein
@@ -237,7 +242,17 @@ pub fn run(args: RepairArgs) -> Result<u8> {
     // with no cross-chunk hash / internal redundancy, so the correction
     // cannot self-verify. The reason BODY mirrors the toolkit engine's ms1
     // `SetVerify::Unverified` reason text (prefixed `repair: ` here) (D27/D9 parity).
-    if any_correction {
+    if any_correction && share.is_some() {
+        // Same shape as the toolkit engine's K-of-N share reason, naming
+        // ms-cli's own verb. Recombining cannot verify the correction either:
+        // K shares always interpolate to SOME secret.
+        eprintln!(
+            "repair: correction UNVERIFIED — a corrected K-of-N share cannot be \
+             self-verified; recombine it with the other shares (ms combine) and confirm \
+             the recovered seed's address/xpub against a known-good copy before use; \
+             BIP-93 recommends confirming a corrected codex32 string"
+        );
+    } else if any_correction {
         eprintln!(
             "repair: correction UNVERIFIED — a corrected seed card cannot be \
              self-verified; confirm the derived address/xpub against a known-good \

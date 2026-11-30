@@ -1,12 +1,14 @@
 //! A reserved-tag (future format) ms1 is an input this version cannot use: it
-//! exits 2, INVALID, and says why (architect crash-sweep-exit-sets Q4 E4). Under
-//! the constellation exit-code spec (R5) `verify` no longer prints an "OK" line
-//! beside a failing code: it names the problem on stderr like every other verb.
+//! exits 2, INVALID, and says why (architect crash-sweep-exit-sets Q4 E4).
+//! Every reading verb, `verify` included, prints nothing on stdout and the one
+//! error line on stderr: a card this ms cannot read was not checked, so nothing
+//! may look like success (Brian, 2026-11-28; exit-code spec R5: no "OK" line
+//! beside a failing code).
 
 use assert_cmd::Command;
 use ms_codec::codex32::{Codex32String, Fe};
 
-const LINE: &str = "error: tag \"seed\" reserved-not-emitted in v0.1; deferred to v0.2+";
+const LINE: &str = "error: tag \"seed\" is planned but not yet supported by this ms; only its checksum was checked, not the secret it holds";
 
 fn reserved_tag_ms1() -> String {
     let mut data = vec![0x00u8];
@@ -20,6 +22,7 @@ fn reserved_tag_ms1() -> String {
 fn a_reserved_tag_exits_2_with_the_error_line() {
     let mut wrong = Vec::new();
     for args in [
+        vec!["verify", "-"],
         vec!["decode", "-"],
         vec!["derive", "-"],
         vec!["hashlock", "-"],

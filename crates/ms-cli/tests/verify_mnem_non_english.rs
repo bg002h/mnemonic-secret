@@ -133,9 +133,9 @@ fn round_trip_label_shows_wire_language() {
     );
 }
 
-/// EXIT-3 NO-REGRESSION: a reserved-tag future-format string still exits 3 via
-/// `emit_future_format` (the Err-leg is preserved verbatim; the Ok-arm refactor
-/// did NOT drop it). Built like the existing `verify_future_format.rs` fixture.
+/// NO-REGRESSION: a reserved-tag future-format string still exits 2 (INVALID)
+/// through the `CliError::FutureFormat` error (the Err-leg is preserved; the
+/// Ok-arm refactor did NOT drop it). Built like the existing `verify_future_format.rs` fixture.
 #[test]
 fn reserved_tag_exits_2() {
     let mut data = vec![0x00u8];
@@ -146,11 +146,11 @@ fn reserved_tag_exits_2() {
     let o = ms(&["verify", &s]);
     assert_eq!(code(&o), 2, "reserved tag must exit 2; stderr: {}", err(&o));
     assert!(
-        !out(&o).contains("OK"),
-        "no OK line beside a failing code (exit-code spec R5): {}",
-        out(&o)
+        out(&o).is_empty() && err(&o).contains("is planned but not yet supported"),
+        "future-format: stdout {:?}, stderr {:?}",
+        out(&o),
+        err(&o)
     );
-    assert!(err(&o).contains("reserved-not-emitted"), "{}", err(&o));
 }
 
 /// Positive control: English entr ms1 (no --phrase, and with --phrase) → exit 0,
