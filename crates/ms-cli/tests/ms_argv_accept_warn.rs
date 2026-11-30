@@ -169,7 +169,11 @@ fn argv_ms1_decode_accepted_warned() {
     assert_eq!(r.out, DECODE_STDOUT);
     assert_eq!(
         r.err,
-        format!("{}{}{DECODE_NOTE}{PRIVATE_WARN}", w(2, 50), ch_reader("decode"))
+        format!(
+            "{}{}{DECODE_NOTE}{PRIVATE_WARN}",
+            w(2, 50),
+            ch_reader("decode")
+        )
     );
     assert_no_value(&r, &[S]);
 }
@@ -233,9 +237,8 @@ fn argv_ms1_combine_one_warning_per_share() {
     let r = run(&["combine", &a, &b]);
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(
-        r.out.starts_with(&format!(
-            "entropy: {ZERO_HEX}\nphrase: {PHRASE12}\n"
-        )),
+        r.out
+            .starts_with(&format!("entropy: {ZERO_HEX}\nphrase: {PHRASE12}\n")),
         "{}",
         r.out
     );
@@ -277,11 +280,19 @@ fn argv_ms1_grouped_spelling_accepted_warned() {
     assert_eq!(r.out, DECODE_STDOUT);
     assert_eq!(
         r.err,
-        format!("{}{}{DECODE_NOTE}{PRIVATE_WARN}", w(2, 59), ch_reader("decode"))
+        format!(
+            "{}{}{DECODE_NOTE}{PRIVATE_WARN}",
+            w(2, 59),
+            ch_reader("decode")
+        )
     );
     assert_no_value(&r, &[S]);
     for g in grouped.split_whitespace().skip(1) {
-        assert!(!r.err.contains(g), "stderr echoes the group {g}:\n{}", r.err);
+        assert!(
+            !r.err.contains(g),
+            "stderr echoes the group {g}:\n{}",
+            r.err
+        );
         assert!(!r.out.contains(g), "stdout echoes the group {g}");
     }
 }
@@ -294,7 +305,11 @@ fn argv_ms1_uppercase_spelling_accepted_warned() {
     assert_eq!(r.out, DECODE_STDOUT);
     assert_eq!(
         r.err,
-        format!("{}{}{DECODE_NOTE}{PRIVATE_WARN}", w(2, 50), ch_reader("decode"))
+        format!(
+            "{}{}{DECODE_NOTE}{PRIVATE_WARN}",
+            w(2, 50),
+            ch_reader("decode")
+        )
     );
     assert_no_value(&r, &[&upper, S]);
 }
@@ -306,7 +321,11 @@ fn argv_ms1_after_dashdash_accepted_warned() {
     assert_eq!(r.out, DECODE_STDOUT);
     assert_eq!(
         r.err,
-        format!("{}{}{DECODE_NOTE}{PRIVATE_WARN}", w(3, 50), ch_reader("decode"))
+        format!(
+            "{}{}{DECODE_NOTE}{PRIVATE_WARN}",
+            w(3, 50),
+            ch_reader("decode")
+        )
     );
     assert_no_value(&r, &[S]);
 }
@@ -318,7 +337,11 @@ fn argv_ms1_override_now_warned() {
     assert_eq!(r.out, DECODE_STDOUT);
     assert_eq!(
         r.err,
-        format!("{}{}{DECODE_NOTE}{PRIVATE_WARN}", w(3, 50), ch_reader("decode"))
+        format!(
+            "{}{}{DECODE_NOTE}{PRIVATE_WARN}",
+            w(3, 50),
+            ch_reader("decode")
+        )
     );
     assert_no_value(&r, &[S]);
 }
@@ -411,7 +434,10 @@ fn argv_ms1_no_verb_not_taken() {
     assert_eq!(r.code, 64, "{}", r.err);
     assert_eq!(r.out, "");
     let clap = clap_text(&["-"]);
-    assert!(clap.starts_with("error: unrecognized subcommand '-'"), "{clap}");
+    assert!(
+        clap.starts_with("error: unrecognized subcommand '-'"),
+        "{clap}"
+    );
     assert_eq!(r.err, format!("{}{}{clap}", wn(1, 50), ch_no_verb()));
     assert_no_value(&r, &[S]);
 }
@@ -465,10 +491,15 @@ fn argv_ms1_in_value_override_no_echo() {
 #[test]
 fn argv_ms1_out_value_used_as_path() {
     let d = tempfile::tempdir().unwrap();
-    let r = run_in(d.path(), &["encode", "--hex", "-", "--out", S], Some(ZERO_HEX));
+    let r = run_in(
+        d.path(),
+        &["encode", "--hex", "-", "--out", S],
+        Some(ZERO_HEX),
+    );
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(
-        r.err.starts_with(&format!("{}{}", wn(5, 50), ch_none("encode"))),
+        r.err
+            .starts_with(&format!("{}{}", wn(5, 50), ch_none("encode"))),
         "{}",
         r.err
     );
@@ -477,7 +508,10 @@ fn argv_ms1_out_value_used_as_path() {
     let p = d.path().join(S);
     assert!(p.is_file(), "the --out value is used as the path");
     use std::os::unix::fs::PermissionsExt;
-    assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(
+        std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
 }
 
 #[test]
@@ -570,8 +604,7 @@ fn q4_dir() -> tempfile::TempDir {
     d
 }
 
-const WORD_COUNT_ERR: &str =
-    "error: BIP-39 word count 1 invalid (must be 12, 15, 18, 21, or 24)\n";
+const WORD_COUNT_ERR: &str = "error: BIP-39 word count 1 invalid (must be 12, 15, 18, 21, or 24)\n";
 
 fn q4_check(r: &Run, tail1: &str, line2: &str, values: &[&str]) {
     assert_eq!(r.code, 2, "{}", r.err);
@@ -595,7 +628,8 @@ fn argv_ms1_in_value_hex_note_placeholder() {
         &[S],
     );
     assert!(
-        r.err.starts_with(&format!("{}{}", wn(3, 50), ch_none("encode"))),
+        r.err
+            .starts_with(&format!("{}{}", wn(3, 50), ch_none("encode"))),
         "{}",
         r.err
     );
@@ -604,7 +638,11 @@ fn argv_ms1_in_value_hex_note_placeholder() {
 #[test]
 fn argv_ms1_in_value_hex_note_override() {
     let d = q4_dir();
-    let r = run_in(d.path(), &["encode", "--allow-argv-secret", "--in", S], None);
+    let r = run_in(
+        d.path(),
+        &["encode", "--allow-argv-secret", "--in", S],
+        None,
+    );
     q4_check(
         &r,
         "the --in value (argument 4, 50 characters) holds hex entropy, use the hex channel:",
@@ -632,7 +670,14 @@ fn argv_ms1_out_value_hex_note_placeholder() {
     let sx = format!("{S}x");
     let r = run_in(
         d.path(),
-        &["encode", "--allow-argv-secret", "--in", "hex.txt", "--out", &sx],
+        &[
+            "encode",
+            "--allow-argv-secret",
+            "--in",
+            "hex.txt",
+            "--out",
+            &sx,
+        ],
         None,
     );
     q4_check(
@@ -650,7 +695,16 @@ fn argv_ms1_split_in_and_out_hex_note_placeholders() {
     let r = run_in(
         d.path(),
         &[
-            "split", "-k", "2", "-n", "3", "--allow-argv-secret", "--in", S, "--out", &sx,
+            "split",
+            "-k",
+            "2",
+            "-n",
+            "3",
+            "--allow-argv-secret",
+            "--in",
+            S,
+            "--out",
+            &sx,
         ],
         None,
     );

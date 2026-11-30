@@ -277,8 +277,8 @@ pub fn run(args: RepairArgs) -> Result<u8> {
         // Cause first, then its consequence for `--out`.
         if let Some(path) = args.out.as_deref() {
             eprintln!(
-                "repair: --out {} was not written: the corrected string is not a card",
-                path.display()
+                "repair: {} was not written: the corrected string is not a card",
+                crate::argv_guard::flag_path("--out", path)
             );
         }
         bits |= Bits::INVALID;

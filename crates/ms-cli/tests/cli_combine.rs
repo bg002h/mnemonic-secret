@@ -51,20 +51,19 @@ fn comma5(s: &str) -> String {
     out
 }
 
-/// **RENAMED AND STRENGTHENED, because P2 removed the path the old name
-/// described.** The subject was *"grouped POSITIONAL shares re-ingest"*
-/// (mstring-grouping P2, SPEC §15 C3). A grouped share is the same secret as an
-/// unbroken one — `ms` strips display separators on intake — so after P2's argv
-/// guard the positional spelling is REFUSED, and a test that kept using it
-/// would pin a refusal rather than the re-ingest it exists for.
+/// **RENAMED AGAIN (Brian 2026-11-29: an ms1 on argv is accepted with a
+/// warning, no longer refused).** The subject is still *"grouped POSITIONAL
+/// shares re-ingest"* (mstring-grouping P2, SPEC §15 C3). A grouped share is the
+/// same secret as an unbroken one -- `ms` strips display separators on intake --
+/// so the guard must SEE the grouped spelling too: a first draft classified the
+/// RAW token, so `ms combine <a comma-grouped share>` was not recognised as
+/// material while the unbroken spelling of the identical secret was.
 ///
-/// So both halves are asserted: the re-ingest survives on the private channels,
-/// and the argv spelling is refused. **The second half is a leak this phase
-/// found and closed**: a first draft of the guard classified the RAW token, so
-/// `ms combine <a comma-grouped share>` was not recognised as material while the
-/// unbroken spelling of the identical secret was.
+/// Both halves are asserted: the re-ingest survives on the private channel, and
+/// the argv spelling, grouped or not, is accepted, combined, and warned about
+/// once per share, never echoed.
 #[test]
-fn grouped_shares_re_ingest_privately_and_are_refused_on_argv() {
+fn grouped_shares_re_ingest_privately_and_are_warned_on_argv() {
     let shares = split_shares(&["--phrase", ENGLISH_12], "2", "3");
     let g0 = comma5(&shares[0]);
     let g2 = comma5(&shares[2]);
@@ -78,7 +77,7 @@ fn grouped_shares_re_ingest_privately_and_are_refused_on_argv() {
         .success()
         .stdout(predicate::str::contains(ENGLISH_12));
 
-    // ...and on argv the same bytes are refused, grouped or not.
+    // ...and on argv the same bytes are accepted and warned about, grouped or not.
     for spelling in [(&g0, &g2), (&shares[0], &shares[2])] {
         let out = Command::cargo_bin("ms")
             .unwrap()
@@ -87,9 +86,19 @@ fn grouped_shares_re_ingest_privately_and_are_refused_on_argv() {
             .output()
             .unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{err}");
         assert!(
-            err.contains("Refused BEFORE the command line was parsed"),
-            "a share on argv is secret material whether or not it is grouped: {err}"
+            String::from_utf8_lossy(&out.stdout).contains(ENGLISH_12),
+            "a share on argv is combined whether or not it is grouped"
+        );
+        assert_eq!(
+            err.matches("warning: argument").count(),
+            2,
+            "one warning per share: {err}"
+        );
+        assert!(
+            !err.contains(spelling.0) && !err.contains(spelling.1),
+            "the warning echoes a share: {err}"
         );
     }
 }

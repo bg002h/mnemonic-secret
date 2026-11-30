@@ -328,9 +328,10 @@ spellings, always, because the operator asked which was meant and the answer
 must never depend on which line they happened to read.
 
 `--in FILE` means **the ms1**, as it does on the six reading verbs (L20). This
-is not a free choice: the argv guard's own remedy for a refused plate string
-prints `ms hashlock --in FILE`, so that channel must accept the plate or the
-guard would advertise a route that does not exist (review C-1).
+is not a free choice: a plate string on argv is accepted with a warning (it
+is no longer refused), and the argv guard's warning names `ms hashlock --in FILE`
+as its channel line, so that channel must accept the plate or the guard would
+advertise a route that does not exist (review C-1).
 
 **`--random` refuses (exit 64, naming `--out`) unless `--out FILE` is given.**
 L21 named `--json` as an alternative persistent channel, and its own rationale
