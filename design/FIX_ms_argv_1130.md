@@ -22,8 +22,9 @@ reference only: `/scratch/cache/ms-fix-argv-1130-runs/proto.diff`, sha256
 
 **Rulings folded (2026-11-30, second pass).** Q1, Q2 and Q3 of the first draft are closed by the architect's report
 (`coordinator/agent-reports/architect-argv-batch5-1130.md`, section B; table in section 9). Everything below states the
-ruled text. **One point stays open (Q4, section 9, the runnable `--in`/`--out` command lines in `cmd/encode.rs`); the
-build waits for its answer.** The architect's four ms rows are added (23 -> 27 rows).
+ruled text. Q4 (the runnable `--in`/`--out` command lines in `cmd/encode.rs`) is RULED too (third pass, 2026-11-30, architect
+`coordinator/agent-reports/architect-argv-c-1130.md` Q-ms4); no point stays open.** The architect's four ms rows are
+added (23 -> 27 rows) and the six Q4 rows (27 -> 33 rows).
 
 ## 1. Summary
 
@@ -118,6 +119,20 @@ in the warning. The read error becomes `error: failed to read the --in value (ar
 it (sites in section 3). The name carries nothing secret. `--out <ms1>` creates a file whose name is the share
 (engrave I-5 and the toolkit's "every token" rule accept this; it is a secret finding below, not a refusal).
 
+**Inside a printed command (Q4).** Where a message puts a warned value into a command the holder is to run
+(`cmd/encode.rs:357-370` the `--in` note, reached from `encode` and `split` through `resolve_secret_payload`, and
+`note_verb` `:379-383`), the prose names it as above (`If the --in value (argument N, L characters) holds hex entropy,
+use the hex channel:`) and the command writes the literal placeholder `FILE` (unquoted) for a warned `--in` value and
+the literal `OUT` (unquoted, `--out=OUT`) for a warned `--out` value; `OUT`, not `FILE`, because `--in` and `--out`
+both have `value_name = "FILE"` and one name for two files invites writing over the input. An ordinary path keeps
+today's text byte for byte (`sh_quote`d). Lines, 10-space indent as today (N, L per W4):
+
+    note: --in reads a PHRASE and never sniffs the file's contents. If the --in value (argument 3, 50 characters) holds hex entropy, use the hex channel:
+              ms encode --hex - < FILE
+
+`--out` warned, `--in` ordinary: `          ms encode --out=OUT --hex - < 'hex.txt'`; both warned on split:
+`          ms split -k 2 -n 3 --out=OUT --hex - < FILE`. Each line run with the placeholders filled in: rc 0.
+
 Nothing is printed after the purge block by the guard; the verb's own stderr follows directly. A line read from `-`
 or `--in` is never warned about (it is not in argv); unchanged.
 
@@ -140,7 +155,9 @@ check, exit 64); the non-dumpable hardening; the predicate `looks_like_ms1` and 
   (exists), `repair.rs:281` (`--out` not written), `hashlock.rs:540` and `:607/:608` (card line `written to {p}`),
   `split.rs`/`encode.rs` write paths that reuse `out.rs`. The builder greps `.display()` and every `--out`/`--in`
   interpolation in `crates/ms-cli/src`, and the rows assert the value is on neither stream. **Two sites print the value
-  inside a command the holder is to run (`cmd/encode.rs:365-366`, `:381`): open, Q4.**
+  inside a command the holder is to run (`cmd/encode.rs:357-370`, `:379-383`): ruled Q4, W4 "Inside a printed command":
+the literal `FILE` for a warned `--in` value, `OUT` for a warned `--out` value. These are the only two sites that run
+a value (grep of `crates/ms-cli/src` for `sh_quote`, `< {`, `--in {`, `--out {`: every other hit is prose, above).**
 - Admitted readers (unchanged code, now also fed without the override): `crates/ms-cli/src/parse.rs:69`
   (`reads_stdin`), `:78` (`empty`), `:99` (`read_raw`); the ms1 channels `cmd/decode.rs:64`, `cmd/inspect.rs:61`,
   `cmd/verify.rs:72`, `cmd/derive.rs:438`, `cmd/hashlock.rs:178` and `:333`, `cmd/combine.rs:107`,
@@ -199,9 +216,34 @@ Control rows (the same output before and after; they pin W1's exceptions and W5)
 | argv_ms1_c5_quoted_phrase_still_refused | `encode "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"` | rc 8, first line ``ms: argument 2 on ARGV (arguments count from 0, and 0 is `ms` itself) is a BIP-39 mnemonic.`` |
 
 Every row above, run on the unmodified base `f4b93cf` (the debug build `ms 0.21.0`, run by
-`/scratch/cache/fold-ms-argv-b-runs/rows.sh`, output kept in `base-rows.txt` there): the 22 RED rows exit 8 (or 32 for
+`/scratch/cache/fold-ms-argv-b-runs/rows.sh`, output kept in `base-rows.txt` there): the first 22 RED rows exit 8 (or 32 for
 `argv_ms1_in_value_override_no_echo`, 0 for `argv_ms1_override_now_warned`) with no `warning: argument` line; the 5
-control rows give the control column. Expected RED on the base: 22 of 27 fail, the 5 controls pass; GREEN: 27 pass.
+control rows give the control column. Expected RED on the base: 22 of 27 fail, the 5 controls pass; GREEN: 27 pass. With the Q4 rows below: 27 of 33 fail,
+the 6 controls pass; GREEN: 33 pass.
+
+### Q4 rows (the `--in`/`--out` note)
+
+cwd holds a file named `S` and a file `hex.txt`, both containing `00000000000000000000000000000000`; `Sx` = `S` + `x`.
+Every row runs with stdin `/dev/null`. GREEN for each RED row: rc 2; the two note lines exactly as in the table
+(the second line is indented 10 spaces); `S` on neither stream; stderr ends with `error: BIP-39 word count 1 invalid
+(must be 12, 15, 18, 21, or 24)`. Measured on the base `f4b93cf` (debug build, `ms 0.21.0`) by
+`/scratch/cache/fold-q4-runs/rows.sh` (output `base.txt` there; the runner is the architect's `q4rows.sh` plus the
+first row):
+
+| row (test function) | command (after `ms`) | today at `f4b93cf` (measured) | GREEN note line 1 tail / line 2 |
+|---|---|---|---|
+| argv_ms1_in_value_hex_note_placeholder | `encode --in S` | rc 8, guard refusal (``ms: argument 3 on ARGV ... is an ms1 string``) | `the --in value (argument 3, 50 characters) holds hex entropy, use the hex channel:` / `ms encode --hex - < FILE`; after the Wn(3, 50) block (not taken) |
+| argv_ms1_in_value_hex_note_override | `encode --allow-argv-secret --in S` | rc 2, `S` printed twice (`If S holds ...`, `< 'S'`) | `(argument 4, 50 characters)` / `ms encode --hex - < FILE` |
+| argv_ms1_in_equals_hex_note_placeholder | `encode --allow-argv-secret --in=S` | rc 2, `S` printed twice | `(argument 3, 55 characters)` / `ms encode --hex - < FILE` |
+| argv_ms1_out_value_hex_note_placeholder | `encode --allow-argv-secret --in hex.txt --out Sx` | rc 2, `--out='Sx'` | `If hex.txt holds hex entropy, use the hex channel:` / `ms encode --out=OUT --hex - < 'hex.txt'` |
+| argv_ms1_split_in_and_out_hex_note_placeholders | `split -k 2 -n 3 --allow-argv-secret --in S --out Sx` | rc 2, `S` and `Sx` printed | `(argument 8, 50 characters)` / `ms split -k 2 -n 3 --out=OUT --hex - < FILE` |
+| ctl_plain_paths_keep_quoted_form (control) | `encode --in hex.txt --out out.card` | rc 2, unchanged | `If hex.txt holds hex entropy, use the hex channel:` / `ms encode --out='out.card' --hex - < 'hex.txt'` |
+
+Base run (`rows: 6 pass=1 fail=5`; only the control passes). Row 2 on the base, pasted (S shortened):
+
+    FAIL argv_ms1_in_value_hex_note_override rc=2 echo=2
+       got1: note: --in reads a PHRASE and never sniffs the file's contents. If S holds hex entropy, use the hex channel:
+       got2:           ms encode --hex - < 'S'
 
 ## 5. Tests that change
 
@@ -227,9 +269,9 @@ leaks nothing" to "accepted or answered, warned, leaks nothing"; the no-leak ass
 - `crates/ms-cli/tests/history_purge.rs::every_material_verbs_refusal_carries_its_own_verb_qualified_block` (L342):
   the ms1 verbs' block is now in the warning; assert it there.
 
-New: `crates/ms-cli/tests/ms_argv_accept_warn.rs`, one `#[test]` per row of section 4 (both tables), named exactly
+New: `crates/ms-cli/tests/ms_argv_accept_warn.rs`, one `#[test]` per row of section 4 (all three tables), named exactly
 as the row, built with `assert_cmd` as `allow_argv_secret.rs` is. The builder runs it on the base first and records
-that exactly the 22 RED functions fail and the 5 control functions pass. Unit rows in `argv_guard.rs` `mod tests`
+that exactly the 27 RED functions fail and the 6 control functions pass. Unit rows in `argv_guard.rs` `mod tests`
 that assert on `refusal` for an ms1 stay valid only if they still call `refusal` directly; the prototype left all of
 them passing.
 
@@ -282,18 +324,19 @@ says `8 refused (a secret on argv)`, still true for phrase and hex). mnemonic-gu
 | W3 taken | argv_ms1_decode/inspect/verify/derive_accepted_warned, argv_ms1_hashlock_taken_verb_answers, argv_ms1_combine_one_warning_per_share, argv_ms1_repair_flag_space/equals_accepted_warned |
 | W3 not taken | argv_ms1_with_refused_phrase (call-level refusal), argv_ms1_in_value_not_taken, argv_ms1_out_value_used_as_path, argv_ms1_encode_not_taken, argv_ms1_second_positional_not_taken, argv_ms1_repair_positional_not_taken, argv_ms1_vectors_not_taken, argv_ms1_flag_value_not_taken, argv_ms1_help_not_taken |
 | W4 | every RED row (order, N, L, sentence variant, channel lines, purge block once); argv_ms1_combine_one_warning_per_share (one line per token, block once); argv_ms1_with_refused_phrase (refusal's own block, none doubled); argv_ms1_in_value_not_taken and argv_ms1_in_value_override_no_echo (the named value) |
+| W4 inside a printed command (Q4) | argv_ms1_in_value_hex_note_placeholder, argv_ms1_in_value_hex_note_override, argv_ms1_in_equals_hex_note_placeholder, argv_ms1_out_value_hex_note_placeholder, argv_ms1_split_in_and_out_hex_note_placeholders; control ctl_plain_paths_keep_quoted_form |
 | W5 | controls c1, c4, c5; the unchanged suite |
 
 ## 8. Gate
 
-`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 27
+`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(ms_argv_accept_warn)' --rows-expect 33
 --no-mutation` on the exact head, once, output to a file, then grep it (exit 3 alone is a pass); its steps are the
 `[mnemonic-secret]` section of `coordinator/scripts/build-gate.conf` (toolchain pin, fmt, clippy `-D warnings`,
-nextest `--locked`, the conf extras). Expected: 905 base tests plus the 27 new rows, all passing. Not
+nextest `--locked`, the conf extras). Expected: 905 base tests plus the 33 new rows, all passing. Not
 covered: the macOS, musl, release, miri, FreeBSD and fuzz CI legs, and the toolkit manual transcripts (waived until
 W4).
 
-## 9. Decisions and the one open point
+## 9. Decisions
 
 Closed by `coordinator/agent-reports/architect-argv-batch5-1130.md` section B (ruling cited per point; the first draft's
 STOP points are Q1-Q3):
@@ -310,14 +353,11 @@ same rule, with L = the whole token (the W4 definition of L). The guard's flag-s
 ms1 token in the same call takes the not-taken warning block first (W3 "pre-read refusal"; no row; derived, reviewers
 check).
 
-**Q4 (OPEN, STOP; the build waits). Runnable commands that print an `--in` or `--out` value.** `cmd/encode.rs:365-366`
-prints, when `--in FILE` holds hex entropy where a phrase was expected, the note `ms <verb> --hex - < '<FILE>'`
-(shell-quoted path), and `note_verb` (`encode.rs:381`) puts `--out='<FILE>'` into the same command. The architect's rule
-says every message that shows an ms1-shaped value shows `the --in value (argument N, L characters)`; inside a command
-the holder is to run that text is not a path and the command would not run as printed (rule "commands that RUN"). The
-rulings do not decide the replacement. Options: (a) recommended: the literal placeholder `FILE`, as every other `ms`
-remedy line already writes it (`ms decode --in FILE`), in both places, for a warned value only (an ordinary path keeps
-its quoted form); (b) drop the command line of that note for a warned value and keep the sentence; (c) print the value
-(rejected: echoes the share). Answer needed before the build.
+**Q4 RULED (a), with one change to the first draft's (a): a warned `--out` value is written `OUT`, not `FILE`** (architect
+`architect-argv-c-1130.md` Q-ms4). Runnable commands that print an `--in` or `--out` value: for a warned value the
+command writes the literal `FILE` (`--in`) or `OUT` (`--out`), the prose names it as W4 does, an ordinary path keeps its
+quoted form. Rejected: (b) dropping the command (loses the only route the note exists to give), (c) printing the value
+(echoes the share; measured on the base). Folded into W4 ("Inside a printed command"), section 3, section 4 (the six Q4
+rows), section 7 and section 8.
 
 FOLLOWUPS: none appended in the PR. Proposed lines are in the agent report.
