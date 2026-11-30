@@ -9,6 +9,21 @@
 //! mechanism onto a tool that had a worse version of it. It is the first
 //! installation, on the tool that holds the material the whole cycle is about.
 //!
+//! ## An ms1 string on argv is ACCEPTED, with a warning (Brian 2026-11-29)
+//!
+//! Everything below describes the guard as it refuses. One kind of token no
+//! longer is refused: an ms1 string or share (`looks_like_ms1`, over the same
+//! four normalisations). It is replaced by `-` for clap, its bytes go to the
+//! admitted side channel, and once clap has said whether a verb's ms1 argument
+//! took it, [`announce`] prints one warning per token on stderr -- its position
+//! and length, never its value -- then the private channel and the history purge
+//! block (`design/FIX_ms_argv_1130.md` W1-W4). The value of `--in`/`--out` is a
+//! path and is used as given, named by position and length in every message. A
+//! phrase, hex, a passphrase or a hashlock phrase is still refused, with or
+//! without `--allow-argv-secret`; the value of `--phrase`, `--hex`,
+//! `--passphrase` and `--hashlock-phrase` keeps its flag-keyed verdict even when
+//! it is ms1-shaped.
+//!
 //! ## It runs BEFORE `Cli::try_parse()`, and that ordering is the fix
 //!
 //! A guard downstream of the parser has already lost. `mt`'s source records the
@@ -28,8 +43,8 @@
 //!   before any code: eight of the ninety-two cross-product rows already exited
 //!   1 silently, so *"exit non-zero and no leak"* could never have failed there.
 //! - **Value-shape**, for the five channels where material arrives positionally:
-//!   an `ms1` by HRP and charset, a BIP-39 phrase by wordlist, hex by charset
-//!   and length.
+//!   an `ms1` by HRP and charset (warned about, not refused), a BIP-39 phrase by
+//!   wordlist, hex by charset and length.
 //!
 //! **Granularity is traded knowingly in one direction.** An UNQUOTED twelve-word
 //! phrase is twelve separate argv tokens, each a single word, so the shape layer
@@ -146,8 +161,9 @@ fn material_class(candidate: &str) -> Option<&'static str> {
 ///
 /// **The charset half is what makes the near-miss control pass.**
 /// `ms1-2026-08-23-backup.txt` is a FILENAME beginning with the HRP; it carries
-/// `-` and `.`, neither of which is in the charset, so it is not material and
-/// `ms verify --in ms1-2026-08-23-backup.txt` is still accepted.
+/// `-` and `.`, neither of which is in the charset, so it is not material, gets
+/// no warning, and `ms verify --in ms1-2026-08-23-backup.txt` is accepted as
+/// ever. A token that IS ms1-shaped is accepted too, with a warning.
 /// `is_ms1_shaped` over the NORMALISED token: trimmed, lowercased, display
 /// separators stripped. The one predicate both the argv guard and the phrase
 /// channels call, so the two cannot drift (SPEC_ms_hashlock §4.3). An
@@ -273,19 +289,351 @@ pub enum Decision {
     Proceed(Vec<String>),
 }
 
+/// What an ms1 token on argv is, for the verbs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ms1Kind {
+    /// A value an ms1 reader may take: a positional, or the value of `--ms1`.
+    Value,
+    /// The value of `--in` / `--out` (the flag is carried): a PATH, never an
+    /// ms1 input, used as given.
+    Path(&'static str),
+}
+
+/// One ms1-shaped token on argv (FIX_ms_argv_1130 W1).
+#[derive(Clone, Debug)]
+struct Ms1Tok {
+    /// Index in the original argv (0 is `ms`).
+    orig: usize,
+    /// `chars().count()` of the whole argv token.
+    len: usize,
+    kind: Ms1Kind,
+    /// Index of its placeholder in the argv clap parses, for a `Value`.
+    sub: Option<usize>,
+    /// The path as clap hands it to the verb, for a `Path`.
+    value: String,
+}
+
+/// The ms1 tokens of this call, kept for the warning (printed once clap has
+/// said whether each was taken) and for naming a warned `--in`/`--out` value.
+struct Plan {
+    toks: Vec<Ms1Tok>,
+    surface: String,
+    allowlisted: bool,
+    /// Index of the first literal `--` in the argv clap parses (clap does not
+    /// count it in `indices_of`).
+    dashdash: Option<usize>,
+}
+
+static PLAN: std::sync::OnceLock<Plan> = std::sync::OnceLock::new();
+
+/// Is any candidate of this token ms1-shaped?
+fn token_is_ms1(token: &str) -> bool {
+    argv_candidates(token).iter().any(|c| looks_like_ms1(c))
+}
+
+/// W1: the ms1 tokens of `argv`, in argv order. Never the value of `--phrase`,
+/// `--hex`, `--passphrase` or `--hashlock-phrase` (those keep the flag-keyed
+/// verdict), never `--allow-argv-secret`.
+fn ms1_tokens(argv: &[String]) -> Vec<Ms1Tok> {
+    const KEEP_VERDICT: [&str; 4] = ["--phrase", "--hex", "--passphrase", "--hashlock-phrase"];
+    let mut toks = Vec::new();
+    let mut after_dashdash = false;
+    let mut i = 1;
+    'scan: while i < argv.len() {
+        let token = &argv[i];
+        if token == ALLOW_FLAG {
+            i += 1;
+            continue;
+        }
+        if token == "--" {
+            after_dashdash = true;
+            i += 1;
+            continue;
+        }
+        if !after_dashdash {
+            // bh-ms-C1: exact flag bytes; the value is a path.
+            for flag in ["--in", "--out"] {
+                if token == flag {
+                    match argv.get(i + 1) {
+                        Some(next) if next != ALLOW_FLAG => {
+                            if token_is_ms1(next) {
+                                toks.push(Ms1Tok {
+                                    orig: i + 1,
+                                    len: next.chars().count(),
+                                    kind: Ms1Kind::Path(flag),
+                                    sub: None,
+                                    value: next.clone(),
+                                });
+                            }
+                            i += 2;
+                        }
+                        _ => i += 1,
+                    }
+                    continue 'scan;
+                }
+                if let Some(rest) = token.strip_prefix(&format!("{flag}=")) {
+                    if token_is_ms1(token) {
+                        toks.push(Ms1Tok {
+                            orig: i,
+                            len: token.chars().count(),
+                            kind: Ms1Kind::Path(flag),
+                            sub: None,
+                            value: rest.to_string(),
+                        });
+                    }
+                    i += 1;
+                    continue 'scan;
+                }
+            }
+        }
+        let whole = token.trim().to_ascii_lowercase();
+        if KEEP_VERDICT.contains(&whole.as_str()) {
+            i += 2;
+            continue;
+        }
+        if let Some((lhs, _)) = whole.split_once('=') {
+            if KEEP_VERDICT.contains(&lhs) {
+                i += 1;
+                continue;
+            }
+        }
+        if whole == "--ms1" {
+            if let Some(next) = argv.get(i + 1) {
+                if token_is_ms1(next) {
+                    toks.push(Ms1Tok {
+                        orig: i + 1,
+                        len: next.chars().count(),
+                        kind: Ms1Kind::Value,
+                        sub: None,
+                        value: String::new(),
+                    });
+                    i += 2;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if token_is_ms1(token) {
+            toks.push(Ms1Tok {
+                orig: i,
+                len: token.chars().count(),
+                kind: Ms1Kind::Value,
+                sub: None,
+                value: String::new(),
+            });
+        }
+        i += 1;
+    }
+    toks
+}
+
+/// Keep the plan for the warning and for naming a warned path.
+fn record_plan(
+    argv: &[String],
+    parsed: &[String],
+    mut toks: Vec<Ms1Tok>,
+    sub_of: &std::collections::HashMap<usize, usize>,
+) {
+    for t in toks.iter_mut() {
+        if t.kind == Ms1Kind::Value {
+            t.sub = sub_of.get(&t.orig).copied();
+        }
+    }
+    let (surface, allowlisted) = argv_surface(argv);
+    let _ = PLAN.set(Plan {
+        toks,
+        surface,
+        allowlisted,
+        dashdash: parsed.iter().skip(2).position(|t| t == "--").map(|p| p + 2),
+    });
+}
+
 /// **THE GUARD.** Scan raw argv, and either refuse or hand back the argv clap
 /// should parse.
+///
+/// An ms1 token is accepted on every verb, with or without the override (Brian
+/// 2026-11-29): it becomes `-` for clap and its bytes go to the admitted side
+/// channel; `announce` then warns about it once clap has said whether a reader
+/// took it. A phrase, hex, a passphrase or a hashlock phrase is refused as ever.
 pub fn decide(argv: &[String]) -> Decision {
+    let toks = ms1_tokens(argv);
     if override_applies(argv) {
-        return match substitute(argv) {
-            Ok(v) => Decision::Proceed(v),
+        return match substitute_with(argv, false) {
+            Ok((v, sub_of)) => {
+                record_plan(argv, &v, toks, &sub_of);
+                Decision::Proceed(v)
+            }
             Err(msg) => Decision::Usage(msg),
         };
     }
-    match find_argv_material(argv) {
+    let skip: std::collections::HashSet<usize> = toks.iter().map(|t| t.orig).collect();
+    match find_argv_material(argv, &skip) {
         Some((i, class)) => Decision::Refuse(refusal(argv, i, class)),
-        None => Decision::Proceed(argv.to_vec()),
+        None if toks.is_empty() => Decision::Proceed(argv.to_vec()),
+        None => match substitute_with(argv, true) {
+            Ok((v, sub_of)) => {
+                record_plan(argv, &v, toks, &sub_of);
+                Decision::Proceed(v)
+            }
+            Err(msg) => Decision::Usage(msg),
+        },
     }
+}
+
+const WARN_HEAD: &str = "warning: argument";
+const WARN_TAIL_TAKEN: &str = "It was taken as ms1 input.";
+const WARN_TAIL_NOT_TAKEN: &str =
+    "It was not taken as ms1 input; the channel below names what reads it.";
+
+fn warning_line(t: &Ms1Tok, taken: bool) -> String {
+    format!(
+        "{WARN_HEAD} {} ({} characters) looks like a secret (an ms1 share); it is now in your \
+         shell history. {}\n",
+        t.orig,
+        t.len,
+        if taken {
+            WARN_TAIL_TAKEN
+        } else {
+            WARN_TAIL_NOT_TAKEN
+        }
+    )
+}
+
+/// The bare-`ms` breadth paragraph, shared with the refusal (its text).
+fn breadth_sentence(surface: &str) -> String {
+    format!(
+        "(The first word of this invocation is not one of `ms`'s own \
+         subcommands, so the pattern above is the bare `{surface}` and matches \
+         BROADLY -- it will remove unrelated lines that merely contain it. That \
+         is the deliberate direction to err in: over-matching costs you history \
+         lines, under-matching leaves the material on disk behind a `sed` that \
+         exited 0.)"
+    )
+}
+
+/// The channel lines of the warning, at eight spaces (W4).
+fn warning_channel_lines(surface: &str, allowlisted: bool) -> Vec<String> {
+    if !allowlisted {
+        return vec!["        `ms inspect -` or `ms decode -` (stdin)".to_string()];
+    }
+    let verb = surface.strip_prefix("ms ").unwrap_or("encode");
+    match verb {
+        "decode" | "inspect" | "verify" | "derive" | "combine" | "hashlock" | "repair" => {
+            private_channel_lines(verb, "an ms1 string", true)
+                .into_iter()
+                .map(|l| format!("    {l}"))
+                .collect()
+        }
+        v => vec![format!(
+            "        none on `ms {v}`, which takes no ms1 card; `ms inspect -` and `ms decode -` read one from stdin"
+        )],
+    }
+}
+
+/// The warning block: one line per token, then (once) the header, the channel
+/// lines, an empty line and, unless `purge` is false, the history purge block.
+fn render_block(
+    toks: &[Ms1Tok],
+    taken: &dyn Fn(&Ms1Tok) -> bool,
+    surface: &str,
+    allowlisted: bool,
+    purge: bool,
+) -> String {
+    if toks.is_empty() {
+        return String::new();
+    }
+    let mut s = String::new();
+    for t in toks {
+        s.push_str(&warning_line(t, taken(t)));
+    }
+    s.push_str("  Use a private channel next time:\n");
+    for l in warning_channel_lines(surface, allowlisted) {
+        s.push_str(&l);
+        s.push('\n');
+    }
+    s.push('\n');
+    if purge {
+        s.push_str("      ");
+        s.push_str(&mnemonic_io_lib::remedy::history_purge_block(surface));
+        s.push('\n');
+        if !allowlisted {
+            s.push_str("            ");
+            s.push_str(&breadth_sentence(surface));
+            s.push('\n');
+        }
+    }
+    s
+}
+
+/// The not-taken block for a call the guard itself ends (a refusal for another
+/// token, `purge` false: that refusal carries the call's one purge block; or the
+/// flag-shaped-value usage error, `purge` true). Empty when no ms1 token.
+pub fn ended_block(argv: &[String], purge: bool) -> String {
+    let toks = ms1_tokens(argv);
+    let (surface, allowlisted) = argv_surface(argv);
+    render_block(&toks, &|_| false, &surface, allowlisted, purge)
+}
+
+/// Print the warning block of a call that went on to clap. `matches` is `None`
+/// when clap returned an error (including `--help` and `--version`): then no
+/// token was taken. Before anything else the call prints.
+pub fn announce(matches: Option<&clap::ArgMatches>) {
+    let Some(plan) = PLAN.get() else { return };
+    let bound: Vec<usize> = matches
+        .and_then(|m| m.subcommand())
+        .map(|(name, sm)| {
+            let id = match name {
+                "decode" | "inspect" | "verify" | "derive" | "hashlock" | "repair" => "ms1",
+                "combine" => "shares",
+                _ => "",
+            };
+            if id.is_empty() {
+                Vec::new()
+            } else {
+                sm.indices_of(id).map(|i| i.collect()).unwrap_or_default()
+            }
+        })
+        .unwrap_or_default();
+    let taken = |t: &Ms1Tok| {
+        t.kind == Ms1Kind::Value
+            && t.sub
+                // A subcommand's `indices_of` counts from the token after the
+                // subcommand word (argv[1]; the root takes no options), measured:
+                // `ms verify -` binds `ms1` at 1, with `-` at argv index 2.
+                // clap does not count a literal `--` either.
+                .map(|s| {
+                    let past_dashdash = plan.dashdash.map_or(0, |d| usize::from(d < s));
+                    bound.contains(&(s - 1 - past_dashdash))
+                })
+                .unwrap_or(false)
+    };
+    let block = render_block(&plan.toks, &taken, &plan.surface, plan.allowlisted, true);
+    eprint!("{block}");
+}
+
+/// If `p` is the value of a warned `--in`/`--out` (`flag`), its name:
+/// `the --in value (argument N, L characters)`. The name carries nothing secret.
+pub(crate) fn warned_name(flag: &str, p: &std::path::Path) -> Option<String> {
+    let plan = PLAN.get()?;
+    let p = p.to_str()?;
+    plan.toks.iter().find_map(|t| match t.kind {
+        Ms1Kind::Path(f) if f == flag && t.value == p => Some(format!(
+            "the {flag} value (argument {}, {} characters)",
+            t.orig, t.len
+        )),
+        _ => None,
+    })
+}
+
+/// `--in P` (or the name of a warned value): the phrase messages put before a path.
+pub(crate) fn flag_path(flag: &str, p: &std::path::Path) -> String {
+    warned_name(flag, p).unwrap_or_else(|| format!("{flag} {}", p.display()))
+}
+
+/// `P` (or the name of a warned value), where the message already names the flag.
+pub(crate) fn bare_path(flag: &str, p: &std::path::Path) -> String {
+    warned_name(flag, p).unwrap_or_else(|| p.display().to_string())
 }
 
 /// Is this argv asking for the override, **on a surface that declares it**?
@@ -318,7 +666,19 @@ fn override_applies(argv: &[String]) -> bool {
 ///
 /// `Err` is a USAGE error (exit 64), not a secret refusal: see the flag-shaped
 /// value check below.
+#[cfg(test)]
 fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
+    substitute_with(argv, false).map(|(v, _)| v)
+}
+
+/// `keep_override`: leave a `--allow-argv-secret` token in the argv (the call
+/// is not an override call: the flag is not declared on this verb). The map
+/// returned says where each replaced token's `-` sits in the argv clap parses.
+fn substitute_with(
+    argv: &[String],
+    keep_override: bool,
+) -> std::result::Result<(Vec<String>, std::collections::HashMap<usize, usize>), String> {
+    let mut sub_of: std::collections::HashMap<usize, usize> = Default::default();
     let mut map: std::collections::HashMap<String, Vec<String>> = Default::default();
     let mut out: Vec<String> = Vec::with_capacity(argv.len());
     let mut i = 0;
@@ -328,6 +688,9 @@ fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
     while i < argv.len() {
         let token = argv[i].clone();
         if token == ALLOW_FLAG {
+            if keep_override {
+                out.push(token);
+            }
             i += 1;
             continue;
         }
@@ -402,6 +765,7 @@ fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
                     map.entry(whole.clone()).or_default().push(value.clone());
                     out.push(token);
                     out.push("-".to_string());
+                    sub_of.insert(i + 1, out.len() - 1);
                     i += 2;
                     continue;
                 }
@@ -431,6 +795,7 @@ fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
                         out.pop();
                         out.push(lhs.to_string());
                         out.push("-".to_string());
+                        sub_of.insert(i, out.len() - 1);
                         i += 1;
                         continue;
                     }
@@ -444,6 +809,7 @@ fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
                     .or_default()
                     .push(token);
                 out.push("-".to_string());
+                sub_of.insert(i, out.len() - 1);
                 i += 1;
                 continue;
             }
@@ -453,19 +819,26 @@ fn substitute(argv: &[String]) -> std::result::Result<Vec<String>, String> {
     }
     // `set` rather than `get_or_init`: one process, one substitution.
     let _ = ADMITTED.set(map);
-    Ok(out)
+    Ok((out, sub_of))
 }
 
 /// `(index, class)` of the first argv token carrying material, or `None`.
-fn find_argv_material(argv: &[String]) -> Option<(usize, &'static str)> {
+fn find_argv_material(
+    argv: &[String],
+    skip: &std::collections::HashSet<usize>,
+) -> Option<(usize, &'static str)> {
     for (i, token) in argv.iter().enumerate().skip(1) {
+        // An ms1 token is not refused (it is accepted and warned about).
+        if skip.contains(&i) {
+            continue;
+        }
         // Layer 1 -- flag-keyed. The VALUE is not examined at all: behind a
         // secret flag, anything that is not the stdin sentinel is material by
         // declaration.
         let whole = token.trim().to_ascii_lowercase();
         if SECRET_FLAGS.contains(&whole.as_str()) {
             if let Some(value) = argv.get(i + 1) {
-                if !is_channel(&whole, value) {
+                if !skip.contains(&(i + 1)) && !is_channel(&whole, value) {
                     return Some((i + 1, flag_class(&whole)));
                 }
             }
@@ -520,6 +893,11 @@ fn private_channels(verb: &str, class: &str, value_is_ms1: bool) -> String {
     // Lines are joined explicitly rather than with `\`-continuations: the
     // continuation form put the caller's source indentation into the message.
     const PAD: &str = "\n      ";
+    private_channel_lines(verb, class, value_is_ms1).join(PAD)
+}
+
+/// The lines of [`private_channels`], each with its four leading spaces.
+fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<String> {
     let hexish = class.contains("hex");
     // THE MATERIAL DECIDES, not the flag it arrived behind: a preimage PLATE
     // passed to `--hashlock-phrase` is classed "a hashlock phrase" by
@@ -578,7 +956,7 @@ fn private_channels(verb: &str, class: &str, value_is_ms1: bool) -> String {
         ],
         _ => none(class),
     };
-    lines.join(PAD)
+    lines
 }
 
 fn flag_class(flag: &str) -> &'static str {
@@ -621,14 +999,7 @@ fn refusal(argv: &[String], index: usize, class: &str) -> String {
     let breadth = if allowlisted {
         String::new()
     } else {
-        format!(
-            "      (The first word of this invocation is not one of `ms`'s own \
-             subcommands, so the pattern above is the bare `{surface}` and matches \
-             BROADLY -- it will remove unrelated lines that merely contain it. That \
-             is the deliberate direction to err in: over-matching costs you history \
-             lines, under-matching leaves the material on disk behind a `sed` that \
-             exited 0.)\n      "
-        )
+        format!("      {}\n      ", breadth_sentence(&surface))
     };
     format!(
         "argument {index} on ARGV (arguments count from 0, and 0 is `ms` itself) \
@@ -763,16 +1134,30 @@ mod tests {
         // F-302. Neither layer is scoped to look at `--phrase=<seed>` without
         // the `=`-split, because the whole token is not the flag string.
         let seed = "legal winner thank year wave sausage worth useful legal winner thank yellow";
-        assert!(find_argv_material(&argv(&["encode", &format!("--phrase={seed}")])).is_some());
-        assert!(find_argv_material(&argv(&["encode", "--phrase", seed])).is_some());
-        assert!(find_argv_material(&argv(&["encode", "--phrase=-"])).is_none());
-        assert!(find_argv_material(&argv(&["encode", "--phrase", "-"])).is_none());
+        assert!(find_argv_material(
+            &argv(&["encode", &format!("--phrase={seed}")]),
+            &Default::default()
+        )
+        .is_some());
+        assert!(
+            find_argv_material(&argv(&["encode", "--phrase", seed]), &Default::default()).is_some()
+        );
+        assert!(
+            find_argv_material(&argv(&["encode", "--phrase=-"]), &Default::default()).is_none()
+        );
+        assert!(
+            find_argv_material(&argv(&["encode", "--phrase", "-"]), &Default::default()).is_none()
+        );
     }
 
     #[test]
     fn passphrase_stdin_is_not_the_passphrase_flag() {
         // Equality, not a prefix test.
-        assert!(find_argv_material(&argv(&["derive", "-", "--passphrase-stdin"])).is_none());
+        assert!(find_argv_material(
+            &argv(&["derive", "-", "--passphrase-stdin"]),
+            &Default::default()
+        )
+        .is_none());
     }
 
     #[test]

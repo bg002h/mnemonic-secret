@@ -34,7 +34,7 @@ mod process_hardening;
 use std::io::Write;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 
 use error::{CliError, Result};
 use format::{ErrorBodyJson, ErrorEnvelopeJson};
@@ -244,19 +244,33 @@ fn main() -> ExitCode {
     // helpers consult before stdin.
     let parse_argv: Vec<String> = match argv_guard::decide(&argv) {
         argv_guard::Decision::Refuse(msg) => {
+            // An ms1 token in a call refused for another token: warned as not
+            // taken, ahead of that refusal, which carries the one purge block.
+            eprint!("{}", argv_guard::ended_block(&argv, false));
             eprintln!("ms: {msg}");
             return ExitCode::from(exit_code::REFUSED);
         }
         argv_guard::Decision::Usage(msg) => {
+            eprint!("{}", argv_guard::ended_block(&argv, true));
             eprintln!("error: {msg}");
             return ExitCode::from(exit_code::USAGE);
         }
         argv_guard::Decision::Proceed(v) => v,
     };
 
-    let cli = match Cli::try_parse_from(&parse_argv) {
-        Ok(cli) => cli,
+    // `try_parse_from`, in two steps, so the guard can ask which argument each
+    // ms1 token was bound to. Its warning comes before anything else the call
+    // prints, including clap's own error or help.
+    let parsed = Cli::command()
+        .try_get_matches_from(&parse_argv)
+        .and_then(|m| Cli::from_arg_matches(&m).map(|cli| (cli, m)));
+    let cli = match parsed {
+        Ok((cli, m)) => {
+            argv_guard::announce(Some(&m));
+            cli
+        }
         Err(e) => {
+            argv_guard::announce(None);
             // Clap returns Err for two non-error terminations: --version
             // (ErrorKind::DisplayVersion) and --help (ErrorKind::DisplayHelp).
             // Output is on stdout and the canonical Unix exit is 0. The

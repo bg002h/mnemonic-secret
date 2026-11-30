@@ -537,7 +537,10 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
         // it (ms1, hex, or a phrase record the JSON holds), and this line says
         // where it is. Text mode without `--out` keeps all three: the card is
         // then the only copy.
-        let out = args.out.as_deref().map(|p| p.display().to_string());
+        let out = args
+            .out
+            .as_deref()
+            .map(|p| crate::argv_guard::bare_path("--out", p));
         let line1 = match (out.as_deref(), args.json) {
             (None, false) => "THIS CARD CARRIES THE PREIMAGE -- the secret. \
                               stdout carries only the public digest."
@@ -604,8 +607,11 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
         // once. When the file or the JSON carries it, the card names where it
         // went instead of repeating it.
         let ms1_line = match (args.out.as_deref(), args.json) {
-            (Some(p), true) => format!("written to {} and in the JSON (preimage_ms1)", p.display()),
-            (Some(p), false) => format!("written to {}", p.display()),
+            (Some(p), true) => format!(
+                "written to {} and in the JSON (preimage_ms1)",
+                crate::argv_guard::bare_path("--out", p)
+            ),
+            (Some(p), false) => format!("written to {}", crate::argv_guard::bare_path("--out", p)),
             (None, true) => "in the JSON (preimage_ms1)".to_string(),
             (None, false) => grouped,
         };

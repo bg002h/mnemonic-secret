@@ -41,6 +41,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Each verb's `-h` and `--help` end with one `Exit status:` line naming the codes that verb returns.
   - Empty input (stdin, `--in`, or an empty argument) says `the input is empty (<where>)` instead of a length or HRP error; exit 2 as above.
 
+### Changed
+- **An ms1 string or share on the command line is accepted with a warning, no longer refused** (Brian, 2026-11-29). It is used as given, with the verb's normal output and exit code; stderr says which argument it was and how long, never its value, names the private channel and prints the history purge block. An ms1-shaped `--in` or `--out` value is used as the path, and ms names it by position and length in its messages instead of echoing it. `--allow-argv-secret` is no longer needed for it. Phrases, hex, passphrases and hashlock phrases on the command line are still refused (8).
+
 ### Fixed
 - **A closed stdout (`ms vectors >&-`) no longer exits 0 with the output lost.** std's runtime silently reopens a closed fd 0, 1 or 2 on `/dev/null` before `main`, so a write to it "succeeded". `ms` now notes a closed fd 1 before that, plugs each closed standard fd itself (so a file `ms` opens later, such as an `--out` file, cannot become stdout), and a verb that writes to stdout (and `--help`/`--version`) prints `ms: cannot write the output: Bad file descriptor (os error 9)` and exits 1, as for a read-only stdout (32 since the exit-code change above). A verb whose output went to `--out` and that writes nothing to stdout is unaffected (exit-code survey 2026-11-26, Defect 1). The probe is built for Linux, Android, macOS, FreeBSD, NetBSD, OpenBSD and DragonFly (tested on Linux only); on Windows and any other Unix (illumos, Solaris, AIX, Haiku) a closed stdout still exits 0 with the output lost.
 - **`ms repair` corrects a damaged K-of-N share** (bug hunt 2026-11-25 ms#1). It used to refuse any share

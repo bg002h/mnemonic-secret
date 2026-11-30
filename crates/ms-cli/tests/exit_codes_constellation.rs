@@ -150,7 +150,7 @@ fn inspect_would_not_decode_prints_the_report_and_exits_2() {
 
 #[test]
 fn secret_on_argv_is_refused_8() {
-    assert_eq!(code(&ms(&["decode", MS0], "")), 8);
+    assert_eq!(code(&ms(&["decode", PHRASE0], "")), 8);
     assert_eq!(code(&ms(&["encode", "--phrase", PHRASE0], "")), 8);
     // The guard runs before clap (R2): a bad flag does not turn it into 64.
     assert_eq!(

@@ -80,9 +80,9 @@ fn read_shares(
     if let Some(p) = in_path {
         if !args.is_empty() {
             return Err(CliError::Usage(format!(
-                "cannot read shares from both --in {} and the argument channel \
+                "cannot read shares from both {} and the argument channel \
                  (one input source per invocation)",
-                p.display()
+                crate::argv_guard::flag_path("--in", p)
             )));
         }
         let buf = crate::parse::read_in_file(p)?;
@@ -94,8 +94,8 @@ fn read_shares(
         }
         if out.is_empty() {
             return Err(CliError::BadInput(format!(
-                "--in {} held no shares (expected one share per line)",
-                p.display()
+                "{} held no shares (expected one share per line)",
+                crate::argv_guard::flag_path("--in", p)
             )));
         }
         return Ok(Zeroizing::new(out));

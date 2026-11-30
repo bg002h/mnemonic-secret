@@ -64,7 +64,10 @@ fn look_before(path: &Path) -> Before {
 fn write_failure(path: &Path, err: &std::io::Error, before: &Before) -> CliError {
     let state = match (before, std::fs::metadata(path)) {
         (Before::Regular(s), Ok(md)) if md.is_file() && stamp(&md) == *s => {
-            format!(". {} is unchanged.", path.display())
+            format!(
+                ". {} is unchanged.",
+                crate::argv_guard::bare_path("--out", path)
+            )
         }
         (Before::Absent, Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
             ". Nothing was written.".to_string()
@@ -73,7 +76,7 @@ fn write_failure(path: &Path, err: &std::io::Error, before: &Before) -> CliError
     };
     CliError::OutputWrite(format!(
         "cannot write the output: {}: {}{}",
-        path.display(),
+        crate::argv_guard::bare_path("--out", path),
         err,
         state
     ))
@@ -85,8 +88,8 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
     use mnemonic_io_lib::write::{same_file, Endpoint};
     if same_file(Endpoint::Path(path), &[Endpoint::Stdout]).is_some() {
         return Err(CliError::StdoutIsOut(format!(
-            "--out {} and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes. With >, the redirect empties that file before ms starts; with >>, the file is untouched. Check that it still holds what you expect. Write to a new name.",
-            path.display()
+            "{} and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes. With >, the redirect empties that file before ms starts; with >>, the file is untouched. Check that it still holds what you expect. Write to a new name.",
+            crate::argv_guard::flag_path("--out", path)
         )));
     }
     Ok(())
@@ -96,8 +99,8 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
 /// that cannot be re-made ("a --random preimage", "a new share set").
 fn exists_refusal(path: &std::path::Path, what: &str) -> CliError {
     CliError::Refused(format!(
-        "--out {} already exists; {what} will not overwrite it (choose another file, or move the old one first)",
-        path.display()
+        "{} already exists; {what} will not overwrite it (choose another file, or move the old one first)",
+        crate::argv_guard::flag_path("--out", path)
     ))
 }
 

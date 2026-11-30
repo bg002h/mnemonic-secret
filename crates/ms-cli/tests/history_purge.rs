@@ -350,14 +350,6 @@ fn every_material_verbs_refusal_carries_its_own_verb_qualified_block() {
         ),
         ("derive", vec!["derive", "--phrase", SEED]),
         ("verify", vec!["verify", "--phrase", SEED]),
-        (
-            "repair",
-            vec![
-                "repair",
-                "--ms1",
-                "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
-            ],
-        ),
     ] {
         let err = refusal_stderr(&argv);
         let block = mnemonic_io_lib::remedy::history_purge_block(&format!("ms {verb}"));
@@ -368,4 +360,28 @@ fn every_material_verbs_refusal_carries_its_own_verb_qualified_block() {
              generator.\nexpected:\n{block}\ngot:\n{err}"
         );
     }
+}
+
+/// The ms1 verbs are not refused any more: an ms1 on argv is accepted, and the
+/// warning (not a refusal) carries the same verb-qualified block, once.
+#[test]
+fn an_ms1_warning_carries_its_own_verb_qualified_block() {
+    let out = assert_cmd::Command::cargo_bin("ms")
+        .unwrap()
+        .args([
+            "repair",
+            "--ms1",
+            "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
+        ])
+        .write_stdin("")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let err = String::from_utf8_lossy(&out.stderr).to_string();
+    let block = mnemonic_io_lib::remedy::history_purge_block("ms repair");
+    assert_eq!(
+        err.matches(&block).count(),
+        1,
+        "the warning must carry the crate's block VERBATIM, once:\n{err}"
+    );
 }

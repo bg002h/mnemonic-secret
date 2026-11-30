@@ -72,7 +72,7 @@ impl<'a> Source<'a> {
     /// The empty-input error (decision 3: exit 2), naming where it was read.
     fn empty(&self) -> CliError {
         let from = match (self.in_path, self.arg) {
-            (Some(p), _) => format!("--in {}", p.display()),
+            (Some(p), _) => crate::argv_guard::flag_path("--in", p),
             (None, Some(s)) if s != "-" && !self.channel.is_empty() => self.channel.to_string(),
             (None, Some(s)) if s != "-" => "the argument".to_string(),
             _ if crate::argv_guard::admitted(self.channel).is_some() => self.channel.to_string(),
@@ -86,9 +86,9 @@ impl<'a> Source<'a> {
     fn read_raw(&self) -> Result<Zeroizing<String>> {
         match (self.in_path, self.arg) {
             (Some(p), Some(_)) => Err(CliError::Usage(format!(
-                "cannot read from both --in {} and the argument channel \
+                "cannot read from both {} and the argument channel \
                  (one input source per invocation)",
-                p.display()
+                crate::argv_guard::flag_path("--in", p)
             ))),
             (Some(p), None) => read_in_file(p),
             (None, Some(s)) if s != "-" => Ok(Zeroizing::new(s.to_string())),
@@ -123,10 +123,16 @@ fn read_error(msg: String, e: &io::Error) -> CliError {
 pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
     let _echo = (crate::passphrase_input::path_is_stdin(path) && io::stdin().is_terminal())
         .then(crate::passphrase_input::EchoOff::new);
-    let buf: Zeroizing<String> =
-        Zeroizing::new(std::fs::read_to_string(path).map_err(|e| {
-            read_error(format!("failed to read --in {}: {}", path.display(), e), &e)
-        })?);
+    let buf: Zeroizing<String> = Zeroizing::new(std::fs::read_to_string(path).map_err(|e| {
+        read_error(
+            format!(
+                "failed to read {}: {}",
+                crate::argv_guard::flag_path("--in", path),
+                e
+            ),
+            &e,
+        )
+    })?);
     // Same treatment the stdin buffer gets: pin the freshly-read secret pages
     // for this function's scope (Cycle B SPEC §2 row 5).
     let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
