@@ -216,7 +216,7 @@ holder-visible GUI text changes.
 
 ## 7. RED rows
 
-Eleven rows are in `crates/ms-cli/tests/hashlock_sources.rs`; HD-E is in `crates/ms-cli/tests/echo_off_at_terminal.rs`
+Twelve rows are in `crates/ms-cli/tests/hashlock_sources.rs`; HD-E is in `crates/ms-cli/tests/echo_off_at_terminal.rs`
 (it needs the file's `on_pty`). Each test function carries its row name. `PH` is the test phrase
 `correct horse battery staple` (the file's `PHRASE`, L6; not a seed). Commands below were run on `de97a03`; the "after"
 column was measured on the prototype. Each row names the mutation that kills it.
@@ -230,7 +230,8 @@ column was measured on the prototype. Each row names the mutation that kills it.
 | HD-C `hd_c_old_refusal_text_gone` | `printf 'PH\n' \| ms hashlock --kind sha256 --hashlock-phrase - --json --emit-record`; assert neither stream contains `is not a channel` | `{"schema_version":"1","error":{"kind":"Usage","message":"--hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin","exit_code":64,"details":null}}`, exit 64 | the JSON object with `"source":"phrase (stdin)"`, exit 0 | the text kept on any path |
 | HD-D1 `hd_d1_space_dash_is_material_refused` | `printf 'PH\n' \| ms hashlock --kind sha256 --hashlock-phrase ' -' --no-engraving-card`; assert exit 8, stdout empty, stderr contains `is a hashlock phrase` | stdout `hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3`, exit 0 (derived from the literal ` -`) | `ms: argument 5 on ARGV (...) is a hashlock phrase.` block, exit 8, stdout empty | D4 missing (guard still trims) |
 | HD-D3 `hd_d3_dash_space_admitted_is_flag_shaped` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase '- ' --no-engraving-card`; assert exit 64, stdout empty, stderr contains `--hashlock-phrase was given "- ", which is a flag and not a value` | `error: unexpected argument '- ' found`, exit 64 | `error: --hashlock-phrase was given "- ", which is a flag and not a value. ...`, exit 64 | D4 applied to `is_channel` only (exit 0, `hash:56889094...`) |
-| HD-E `hd_e_dash_does_not_echo_at_a_terminal` | `on_pty(&["hashlock", "--hashlock-phrase", "-"], "correct horse battery staple\n", false)` in `crates/ms-cli/tests/echo_off_at_terminal.rs`; assert exit Some(0), stdout contains `hash:`, the terminal shows `Type the hashlock phrase`, and does not show the phrase | `left: Some(64)` (FAIL) | PASS on the prototype | echo-on mutant (`-` through `prompt_if_terminal` + `read_phrase_from` without `EchoOff`): FAIL; HD-A's pipe identity (171/171) cannot see echo |
+| HD-D4 `hd_d4_dash_newline_admitted_is_flag_shaped` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase $'-\n' --no-engraving-card`; assert exit 64, stdout empty, stderr contains `--hashlock-phrase was given "-\n", which is a flag and not a value` (backslash-n as the two characters, the Debug form) | `error: unexpected argument '-` newline `' found`, exit 64 | `error: --hashlock-phrase was given "-\n", which is a flag and not a value. ...`, exit 64 | the flag-shape test trimmed at the end only (`trim_end_matches(' ')`, `trim_end()` before the test) or `shown` printing the trimmed value (`"-"`); D4 applied to `is_channel` only (exit 2, `the hashlock phrase must be printable ASCII`) |
+| HD-E `hd_e_dash_does_not_echo_at_a_terminal` | `on_pty(&["hashlock", "--hashlock-phrase", "-"], "correct horse battery staple\n", false)` in `crates/ms-cli/tests/echo_off_at_terminal.rs`; assert exit Some(0), stdout contains `hash:`, the terminal shows `Type the hashlock phrase`, and does not show the phrase | `left: Some(64)` (FAIL) | PASS on the prototype | echo-on mutant (`-` through `prompt_if_terminal` + `read_phrase_from` without `EchoOff`): FAIL; HD-A's pipe identity (21 of 21) cannot see echo |
 
 Guard rows, GREEN on `de97a03` and kept GREEN (they cannot be RED: `pick_source` runs before the `-` arm and already
 refuses these; the brief's row (b) is satisfied by pinning them):
@@ -242,8 +243,8 @@ refuses these; the brief's row (b) is satisfied by pinning them):
 | HD-B3 `hd_b3_dash_with_positional_dash_is_two_sources` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - - --no-engraving-card` | `error: --hashlock-phrase and an ms1 string (argument, `-`, or --in FILE) were both given; exactly one source: ...`, exit 64 | the same |
 | HD-D2 `hd_d2_space_dash_admitted_is_literal` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase ' -' --no-engraving-card` | stdout `hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3`, exit 0 | D4 overreaching (` -` read as stdin under the allow flag gives `hash:3cf5d421...`) |
 
-Rows: 12 (`test(/^hd_/)`: 11 in `hashlock_sources`, 1 in `echo_off_at_terminal`; no other test starts with `hd_`,
-measured on `origin/master`). RED on `de97a03`: HD-A, HD-A2, HD-A3, HD-A4, HD-C, HD-D1, HD-D3, HD-E. GREEN guards:
+Rows: 13 (`test(/^hd_/)`: 12 in `hashlock_sources`, 1 in `echo_off_at_terminal`; no other test starts with `hd_`,
+measured on `origin/master`). RED on `de97a03`: HD-A, HD-A2, HD-A3, HD-A4, HD-C, HD-D1, HD-D3, HD-D4, HD-E. GREEN guards:
 HD-B1, HD-B2, HD-B3, HD-D2. Raw outputs: `/scratch/cache/ms-fix-hashlock-dash-1201-runs/master-rows.txt` and
 `proto-rows.txt`; the HD-A identity loop's 21 lines (`grep -c '^IDENTICAL'` = 21; loop script `hda-loop.sh`) in
 `proto-identity-21.txt` (the earlier 18-line run is `proto-identity.txt`); HD-E in
@@ -263,18 +264,18 @@ text is unit tested (`hashlock_phrase.rs` `prompt_if_terminal` tests).
 | D1 empty stdin as `--hashlock-phrase-stdin` | HD-A (empty input), HD-A2 |
 | D2 label `phrase (stdin)` | HD-A (`--json` variant), HD-C |
 | D3 two sources unchanged (§4.1 L320-L323 new sentence) | HD-B1, HD-B2, HD-B3 |
-| D4 exact `-` on the guard: stdin test and flag-shape test (§6 new bullet) | HD-D1, HD-D2 (stdin test), HD-D3 (flag-shape test) |
+| D4 exact `-` on the guard: stdin test and flag-shape test (§6 new bullet) | HD-D1, HD-D2 (stdin test), HD-D3 and HD-D4 (flag-shape test, `- ` and `-\n`) |
 | removed refusal text (4.3) | HD-C |
 | changed tests (section 5) | the two edits, run in the gate's full suite |
 
 ## 9. Gate
 
-`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'test(/^hd_/)' --rows-expect 12 --no-mutation` on
+`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'test(/^hd_/)' --rows-expect 13 --no-mutation` on
 the exact head, once, output to a file, then grep it (exit 3 alone is a pass); its steps are the `[mnemonic-secret]`
 section of `coordinator/scripts/build-gate.conf`. The filter has no `binary()` term because the rows are in two test
 binaries (section 7). Expected: the ms-cli nextest step (`cargo nextest run --locked -p ms-cli --no-fail-fast`,
 build-gate.conf:177) lists 710 tests on `origin/master` (`cargo nextest list --locked -p ms-cli --message-format
-oneline`; 17 more are ignored and not run), so 710, minus the 1 deleted, plus the 12 rows: 721 run, all passing. The
+oneline`; 17 more are ignored and not run), so 710, minus the 1 deleted, plus the 13 rows: 722 run, all passing. The
 ms-codec steps are unchanged. (The 941 of sections 1 and 5 counts a larger run than this step, not the ms-cli step.)
 The toolkit PR runs the toolkit's gate including `docs/manual` `tests/lint.sh` (no flag is added, so flag coverage is
 unchanged). Not covered: the macOS, musl, release, miri, FreeBSD and fuzz CI legs, and the mnemonic-gui pin bump (a
