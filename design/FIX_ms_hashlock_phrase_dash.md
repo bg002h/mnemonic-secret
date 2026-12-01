@@ -15,9 +15,13 @@ Every "today" statement was measured on a debug build of `de97a03` (`cargo build
 To find the tests that change, a throwaway prototype of rules D1-D4 was applied, the suite run, and the prototype
 reverted, not committed (kept outside the repo as a reference only:
 `/scratch/cache/ms-fix-hashlock-dash-1201-runs/proto.diff`, sha256
-`53601019c26dbb462993d12c978f1517cc1e7a2ebd29e3959bc89f7d6f65a589`). Base suite: `941 tests run: 941 passed, 22
-skipped`. Prototype: `941 tests run: 939 passed, 2 failed, 22 skipped` (section 5). The raw runs are in the same
-directory (`master-rows.txt`, `proto-rows.txt`, `proto-identity.txt`, `proto-suite.log`, `base-suite.log`).
+`53601019c26dbb462993d12c978f1517cc1e7a2ebd29e3959bc89f7d6f65a589`). That diff has D1-D3 and the `is_channel` half
+of D4 only; D4's flag-shape half (section 4, D4) was measured on a second prototype, the same diff plus the two
+`whole == "--passphrase"` tests in `argv_guard.rs:743-752` widened to `--hashlock-phrase` (`proto2.diff` in the same
+directory, sha256 `b5012efee511c5207a2b54d95b5d1d168dd5ee489374db24aa379b7b0bc6124a`). Base suite: `941 tests run:
+941 passed, 22 skipped`. Both prototypes: `941 tests run: 939 passed, 2 failed, 22 skipped`, the same two failures
+(section 5). The raw runs are in the same directory (`master-rows.txt`,
+`proto-rows.txt`, `proto-identity.txt`, `proto-suite.log`, `base-suite.log`).
 
 ## 1. Summary
 
@@ -25,15 +29,17 @@ Today `--hashlock-phrase -` exits 64 with `--hashlock-phrase - is not a channel;
 --hashlock-phrase-stdin`. After this fix it reads the phrase from stdin through the same reader as
 `--hashlock-phrase-stdin`, and every output (stdout, stderr, exit code, the `--json` object including `source`) is
 byte-identical to that flag's. Two stdin consumers stay refused by the verb's existing one-source rule. The argv
-guard's stdin test for `--hashlock-phrase` becomes exact `-`, as it already is for `--passphrase`, which closes a
-measured hole: `--hashlock-phrase ' -'` today derives a preimage from the two-byte phrase ` -` at exit 0 without
+guard's stdin test and flag-shape test for `--hashlock-phrase` become exact (untrimmed), as they already are for
+`--passphrase` (D4), which closes a measured hole: `--hashlock-phrase ' -'` today derives a preimage from the
+two-byte phrase ` -` at exit 0 without
 `--allow-argv-secret`.
 
 **Funds and safety aspect.** The hashlock preimage X is a function of the phrase bytes. Both spellings must hand the
 derivation the same bytes, or a wallet's hash commitment is to a preimage the operator cannot reproduce with the
 other spelling. Row HD-A pins that X, the `hash:` record, the ms1 plate string on the card and the `--json` object
-are byte-identical between `--hashlock-phrase -` and `--hashlock-phrase-stdin` over six stdin inputs (LF, CRLF, no
-newline, two newlines, edge spaces, empty) and both methods. No new derivation code: the `-` arm calls the existing
+are byte-identical between `--hashlock-phrase -` and `--hashlock-phrase-stdin` over seven stdin inputs (LF, CRLF, no
+newline, two newlines, edge spaces, empty, a non-UTF-8 byte) and both methods. No new derivation code: the `-` arm
+calls the existing
 `read_phrase_stdin` (`crates/ms-cli/src/hashlock_phrase.rs:106@de97a03`).
 
 ## 2. Today (measured on `de97a03`)
@@ -168,8 +174,12 @@ flag). No deprecation note on either spelling: the ruling makes them equivalents
 ### 4.4 `CHANGELOG.md` (mnemonic-secret, this repo's PR), under the next `## ms-cli` section's `### Changed`
 
     - **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-12-01, ms-3), byte-identical to
-      `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). `--hashlock-phrase ' -'` (a `-` with a leading space) is now a phrase on argv, refused without `--allow-argv-secret` (exit 8), as `--passphrase ' -'` is;
-      it used to derive from the literal two bytes at exit 0.
+      `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). The argv guard now reads `--hashlock-phrase`
+      exactly as it reads `--passphrase`. `--hashlock-phrase ' -'` (a `-` with a leading space) is a phrase on
+      argv: refused without `--allow-argv-secret` (exit 8), admitted verbatim with it; it used to derive from the
+      literal two bytes at exit 0 without the allow flag. `--hashlock-phrase '- '` and `--hashlock-phrase $'-\n'`
+      are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as
+      `--passphrase '- '` is.
 
 DECIDED: the version number is the release's, not this FIX's.
 
@@ -194,8 +204,9 @@ No other test fails under the prototype, including every argv-guard unit test af
 | repo | file:line@sha | old | new | carried by |
 |---|---|---|---|---|
 | mnemonic-toolkit | `docs/manual/src/40-cli-reference/43-ms.md:414@6617d38c` | `` \| `--hashlock-phrase <TEXT>` \| the phrase on argv — a SECRET channel, refused unless `--allow-argv-secret`; the literal `-` is refused too (use `--hashlock-phrase-stdin`) \| `` | `` \| `--hashlock-phrase <TEXT>` \| the phrase on argv — a SECRET channel, refused unless `--allow-argv-secret`; `-` reads the phrase from stdin, the same as `--hashlock-phrase-stdin` \| `` | a mnemonic-toolkit PR opened with the ms PR (RULES "Builds and tests": printed-text change updates the manual in lockstep); merges when the ms PR merges |
-| mnemonic-gui | `src/schema/ms.rs:741-742@ad48009` (a comment, not holder-visible) | `// - The phrase's only private channel is \`--hashlock-phrase-stdin\` (measured:` / `//   \`ms hashlock --hashlock-phrase\` has no \`-\`/\`@env:\` cell), which the` | `// - The phrase's private channel is stdin, as \`--hashlock-phrase-stdin\` or` / `//   \`--hashlock-phrase -\` (ms-3; no \`@env:\` cell), and the planner emits the first; the` | the mnemonic-gui PR that bumps `pinned-upstream.toml` `[ms].tag` to the ms-cli release carrying this fix; it lands after that release |
+| mnemonic-gui | `src/schema/ms.rs:741-742@ad48009` (a comment, not holder-visible) | `// - The phrase's only private channel is \`--hashlock-phrase-stdin\` (measured:` / `//   \`ms hashlock --hashlock-phrase\` has no \`-\`/\`@env:\` cell), which the` | `// - The phrase's private channel is stdin, as \`--hashlock-phrase-stdin\` or` / `//   \`--hashlock-phrase -\` (ms-3; no \`@env:\` cell), and the planner emits the first (`ChannelKind::STDIN` lists `StdinToggle` before `DashValue`, `src/form/channels/data.rs:59-64@ad48009`; `pick`, `src/form/channels/mod.rs:582-590`); the` | the mnemonic-gui PR that bumps `pinned-upstream.toml` `[ms].tag` to the ms-cli release carrying this fix; it lands after that release |
 | mnemonic-gui | `design/measurements/secret-channels/channels.txt:342@ad48009`, `channels.json:968@ad48009` (measured caches) | the `stdin --hashlock-phrase -` cell: `no (exit 64: error: --hashlock-phrase - is not a channel; ...)` | whatever the measurement scripts print against the new binary (expected `OK`); regenerated, never hand-edited | the same pin-bump PR: `regen_check.py` diffs every behavioural cache against the pinned binaries, so the bump is red until they are regenerated |
+| mnemonic-gui | `design/measurements/secret-channels/channel_table.json:1363-1374@ad48009` (the derived table; the `ms hashlock --hashlock-phrase` entry lists one channel, `StdinToggle` `--hashlock-phrase-stdin`) | that entry | the entry gains a second channel, `{"kind":"DashValue"}`: `table_build.py:13-14` turns the measured cell `stdin `--hashlock-phrase -`` into a `DashValue` channel. Regenerated by `regen_check.py`, never hand-edited. The GUI still sends `--hashlock-phrase-stdin` only, because the planner order above prefers `StdinToggle` | the same pin-bump PR: `channel_table.json` is in `DERIVED` (`regen_check.py:23`), so the bump is red until it is regenerated too |
 
 Unchanged, checked: the GUI manual (`mnemonic-toolkit` `docs/manual-gui/src/60-ms/6c-hashlock.md:53-58`, `:14-17`;
 `docs/manual-gui/src/10-foundations/14-secret-handling.md:196-199`, `:357-359`) describes what the GUI sends
@@ -205,18 +216,21 @@ holder-visible GUI text changes.
 
 ## 7. RED rows
 
-All in `crates/ms-cli/tests/hashlock_sources.rs`; each test function carries its row name. `PH` is the test phrase
+Eleven rows are in `crates/ms-cli/tests/hashlock_sources.rs`; HD-E is in `crates/ms-cli/tests/echo_off_at_terminal.rs`
+(it needs the file's `on_pty`). Each test function carries its row name. `PH` is the test phrase
 `correct horse battery staple` (the file's `PHRASE`, L6; not a seed). Commands below were run on `de97a03`; the "after"
 column was measured on the prototype. Each row names the mutation that kills it.
 
 | row / test function | command | on `de97a03` (pasted) | after | kills |
 |---|---|---|---|---|
-| HD-A `hd_a_dash_reads_stdin_byte_identical` | for stdin in {`PH\n`, `PH\r\n`, `PH`, `PH\n\n`, ` PH \n`, empty} and extra in {none, `--json --emit-record`, `--method sha256`}: `ms hashlock --kind sha256 --hashlock-phrase - <extra>` against `ms hashlock --kind sha256 --hashlock-phrase-stdin <extra>`; assert stdout, stderr and exit equal | `error: --hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin`, exit 64 (stdin flag: `hash:3cf5d421caf2a9c8eb9de1d400866ea7d475e6ba978861bb0167a37cb70a4c12`, exit 0) | 18 of 18 IDENTICAL (exits 0, or 2 for `PH\n\n` and empty) | the refusal arm kept; `-` derived from the literal byte `-`; label left `phrase (argv, admitted)` (the `--json` `source` differs); a second reader that strips differently |
+| HD-A `hd_a_dash_reads_stdin_byte_identical` | for stdin in {`PH\n`, `PH\r\n`, `PH`, `PH\n\n`, ` PH \n`, empty, `PH\xff\n`} and extra in {none, `--json --emit-record`, `--method sha256`}: `ms hashlock --kind sha256 --hashlock-phrase - <extra>` against `ms hashlock --kind sha256 --hashlock-phrase-stdin <extra>`; assert stdout, stderr and exit equal | `error: --hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin`, exit 64 (stdin flag: `hash:3cf5d421caf2a9c8eb9de1d400866ea7d475e6ba978861bb0167a37cb70a4c12`, exit 0; for `PH\xff\n`: the printable-ASCII refusal above, exit 2) | 21 of 21 IDENTICAL (exits 0, or 2 for `PH\n\n`, empty and `PH\xff\n`; the last is `error: the hashlock phrase must be printable ASCII (bytes 0x20..0x7E); byte 0xff at position 28 is not ...` on both spellings) | the refusal arm kept; `-` derived from the literal byte `-`; label left `phrase (argv, admitted)` (the `--json` `source` differs); a second reader that strips differently; a reader that decodes the stream as UTF-8 before the phrase rule |
 | HD-A2 `hd_a2_dash_empty_stdin_is_the_empty_refusal` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - --no-engraving-card` | `error: --hashlock-phrase - is not a channel; ...`, exit 64 | `error: the hashlock phrase is empty`, exit 2, stdout empty | empty taken as the passphrase-style empty default |
 | HD-A3 `hd_a3_equals_dash_reads_stdin` | `printf 'PH\n' \| ms hashlock --kind sha256 --hashlock-phrase=- --no-engraving-card` | `error: --hashlock-phrase - is not a channel; ...`, exit 64 | stdout `hash:3cf5d421caf2a9c8eb9de1d400866ea7d475e6ba978861bb0167a37cb70a4c12`, exit 0 | D1 applied to the space spelling only |
 | HD-A4 `hd_a4_allow_flag_dash_still_reads_stdin` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase - --no-engraving-card` | `error: --hashlock-phrase - is not a channel; ...`, exit 64 | stdout `hash:3cf5d421...0a4c12`, exit 0 | `-` under the allow flag treated as admitted material |
 | HD-C `hd_c_old_refusal_text_gone` | `printf 'PH\n' \| ms hashlock --kind sha256 --hashlock-phrase - --json --emit-record`; assert neither stream contains `is not a channel` | `{"schema_version":"1","error":{"kind":"Usage","message":"--hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin","exit_code":64,"details":null}}`, exit 64 | the JSON object with `"source":"phrase (stdin)"`, exit 0 | the text kept on any path |
 | HD-D1 `hd_d1_space_dash_is_material_refused` | `printf 'PH\n' \| ms hashlock --kind sha256 --hashlock-phrase ' -' --no-engraving-card`; assert exit 8, stdout empty, stderr contains `is a hashlock phrase` | stdout `hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3`, exit 0 (derived from the literal ` -`) | `ms: argument 5 on ARGV (...) is a hashlock phrase.` block, exit 8, stdout empty | D4 missing (guard still trims) |
+| HD-D3 `hd_d3_dash_space_admitted_is_flag_shaped` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase '- ' --no-engraving-card`; assert exit 64, stdout empty, stderr contains `--hashlock-phrase was given "- ", which is a flag and not a value` | `error: unexpected argument '- ' found`, exit 64 | `error: --hashlock-phrase was given "- ", which is a flag and not a value. ...`, exit 64 | D4 applied to `is_channel` only (exit 0, `hash:56889094...`) |
+| HD-E `hd_e_dash_does_not_echo_at_a_terminal` | `on_pty(&["hashlock", "--hashlock-phrase", "-"], "correct horse battery staple\n", false)` in `crates/ms-cli/tests/echo_off_at_terminal.rs`; assert exit Some(0), stdout contains `hash:`, the terminal shows `Type the hashlock phrase`, and does not show the phrase | `left: Some(64)` (FAIL) | PASS on the prototype | echo-on mutant (`-` through `prompt_if_terminal` + `read_phrase_from` without `EchoOff`): FAIL; HD-A's pipe identity (171/171) cannot see echo |
 
 Guard rows, GREEN on `de97a03` and kept GREEN (they cannot be RED: `pick_source` runs before the `-` arm and already
 refuses these; the brief's row (b) is satisfied by pinning them):
@@ -227,37 +241,44 @@ refuses these; the brief's row (b) is satisfied by pinning them):
 | HD-B2 `hd_b2_dash_with_hex_dash_is_two_sources` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - --hex - --no-engraving-card` | `error: --hashlock-phrase and --hex were both given; exactly one source: ...`, exit 64 | the same |
 | HD-B3 `hd_b3_dash_with_positional_dash_is_two_sources` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - - --no-engraving-card` | `error: --hashlock-phrase and an ms1 string (argument, `-`, or --in FILE) were both given; exactly one source: ...`, exit 64 | the same |
 | HD-D2 `hd_d2_space_dash_admitted_is_literal` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase ' -' --no-engraving-card` | stdout `hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3`, exit 0 | D4 overreaching (` -` read as stdin under the allow flag gives `hash:3cf5d421...`) |
-| HD-D3 `hd_d3_dash_space_admitted_is_flag_shaped` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase '- ' --no-engraving-card`; assert exit 64, stdout empty, stderr contains `--hashlock-phrase was given "- ", which is a flag and not a value` | `error: unexpected argument '- ' found`, exit 64 | `error: --hashlock-phrase was given "- ", which is a flag and not a value. ...`, exit 64 | D4 applied to `is_channel` only (exit 0, `hash:56889094...`) |
-| HD-E `hd_e_dash_does_not_echo_at_a_terminal` | `on_pty(&["hashlock", "--hashlock-phrase", "-"], "correct horse battery staple\n", false)` in `crates/ms-cli/tests/echo_off_at_terminal.rs`; assert exit Some(0), stdout contains `hash:`, the terminal shows `Type the hashlock phrase`, and does not show the phrase | `left: Some(64)` (FAIL) | PASS on the prototype | echo-on mutant (`-` through `prompt_if_terminal` + `read_phrase_from` without `EchoOff`): FAIL; HD-A's pipe identity (171/171) cannot see echo |
 
-Rows: 10 (`binary(hashlock_sources) & test(/^hd_/)`). RED: HD-A, HD-A2, HD-A3, HD-A4, HD-C, HD-D1. GREEN guards:
+Rows: 12 (`test(/^hd_/)`: 11 in `hashlock_sources`, 1 in `echo_off_at_terminal`; no other test starts with `hd_`,
+measured on `origin/master`). RED on `de97a03`: HD-A, HD-A2, HD-A3, HD-A4, HD-C, HD-D1, HD-D3, HD-E. GREEN guards:
 HD-B1, HD-B2, HD-B3, HD-D2. Raw outputs: `/scratch/cache/ms-fix-hashlock-dash-1201-runs/master-rows.txt` and
-`proto-rows.txt`; the HD-A identity loop's 18 lines (`grep -c IDENTICAL` = 18) in `proto-identity.txt`.
+`proto-rows.txt`; the HD-A identity loop's 21 lines (`grep -c '^IDENTICAL'` = 21; loop script `hda-loop.sh`) in
+`proto-identity-21.txt` (the earlier 18-line run is `proto-identity.txt`); HD-E in
+`/scratch/cache/rv-ms-hashlock-dash-1201/hde-{master,proto,mutant}.log`.
 
-Not a row, DECIDED: the terminal path of `--hashlock-phrase -` (prompt `Type the hashlock phrase, then Enter.`,
-echo off, read to the first newline) is the same function call as `--hashlock-phrase-stdin`'s, whose prompt is unit
-tested (`hashlock_phrase.rs` `prompt_if_terminal` tests).
+The terminal path of `--hashlock-phrase -` (prompt `Type the hashlock phrase, then Enter.`, echo off, read to the
+first newline) is row HD-E: HD-A's pipe identity cannot see echo. It is the same function call as
+`--hashlock-phrase-stdin`'s, whose pty test is `hashlock_phrase_stdin_does_not_echo_at_a_terminal` and whose prompt
+text is unit tested (`hashlock_phrase.rs` `prompt_if_terminal` tests).
 
 ## 8. Coverage map (rule -> rows)
 
 | rule / spec sentence | rows |
 |---|---|
 | D1 `-` reads stdin, byte-identical (§4.1 row, ruling ms-3) | HD-A, HD-A3, HD-A4 |
+| D1 terminal path: prompt shown, echo off (section 3 row 2) | HD-E |
 | D1 empty stdin as `--hashlock-phrase-stdin` | HD-A (empty input), HD-A2 |
 | D2 label `phrase (stdin)` | HD-A (`--json` variant), HD-C |
 | D3 two sources unchanged (§4.1 L320-L323 new sentence) | HD-B1, HD-B2, HD-B3 |
-| D4 exact `-` on the guard (§6 new bullet) | HD-D1, HD-D2 |
+| D4 exact `-` on the guard: stdin test and flag-shape test (§6 new bullet) | HD-D1, HD-D2 (stdin test), HD-D3 (flag-shape test) |
 | removed refusal text (4.3) | HD-C |
 | changed tests (section 5) | the two edits, run in the gate's full suite |
 
 ## 9. Gate
 
-`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'binary(hashlock_sources) & test(/^hd_/)'
---rows-expect 10 --no-mutation` on the exact head, once, output to a file, then grep it (exit 3 alone is a pass);
-its steps are the `[mnemonic-secret]` section of `coordinator/scripts/build-gate.conf`. Expected: 941 base tests, minus
-the 1 deleted, plus the 10 rows: 950 run, all passing. The toolkit PR runs the toolkit's gate including `docs/manual`
-`tests/lint.sh` (no flag is added, so flag coverage is unchanged). Not covered: the macOS, musl, release, miri, FreeBSD
-and fuzz CI legs, a pty run of the terminal path, and the mnemonic-gui pin bump (a later PR).
+`coordinator/scripts/build-gate.sh <worktree> origin/master --rows 'test(/^hd_/)' --rows-expect 12 --no-mutation` on
+the exact head, once, output to a file, then grep it (exit 3 alone is a pass); its steps are the `[mnemonic-secret]`
+section of `coordinator/scripts/build-gate.conf`. The filter has no `binary()` term because the rows are in two test
+binaries (section 7). Expected: the ms-cli nextest step (`cargo nextest run --locked -p ms-cli --no-fail-fast`,
+build-gate.conf:177) lists 710 tests on `origin/master` (`cargo nextest list --locked -p ms-cli --message-format
+oneline`; 17 more are ignored and not run), so 710, minus the 1 deleted, plus the 12 rows: 721 run, all passing. The
+ms-codec steps are unchanged. (The 941 of sections 1 and 5 counts a larger run than this step, not the ms-cli step.)
+The toolkit PR runs the toolkit's gate including `docs/manual` `tests/lint.sh` (no flag is added, so flag coverage is
+unchanged). Not covered: the macOS, musl, release, miri, FreeBSD and fuzz CI legs, and the mnemonic-gui pin bump (a
+later PR).
 
 ## 10. Review class
 
