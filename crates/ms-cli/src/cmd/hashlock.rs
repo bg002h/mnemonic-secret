@@ -44,7 +44,7 @@ pub enum Method {
 /// `ms hashlock` arguments.
 #[derive(Args, Debug)]
 pub struct HashlockArgs {
-    /// The hashlock phrase, on argv. A SECRET channel: refused unless --allow-argv-secret.
+    /// The hashlock phrase, on argv. A SECRET channel: refused unless --allow-argv-secret. `-` reads it from stdin (same as `--hashlock-phrase-stdin`).
     #[arg(long, value_name = "TEXT")]
     pub hashlock_phrase: Option<String>,
     /// Read the hashlock phrase from stdin, byte-verbatim (one trailing newline stripped).
@@ -210,21 +210,20 @@ struct Derived {
 fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
     match source {
         SourceKind::Phrase { argv } => {
-            let bytes: Zeroizing<Vec<u8>> = if argv {
+            // `--hashlock-phrase -` (ms-3) is the stdin channel, the same reader
+            // as `--hashlock-phrase-stdin`. An admitted argv value wins over the
+            // `-` placeholder the guard writes in its place.
+            let dash_stdin = argv
+                && crate::argv_guard::admitted("--hashlock-phrase").is_none()
+                && args.hashlock_phrase.as_deref() == Some("-");
+            let from_stdin = !argv || dash_stdin;
+            let bytes: Zeroizing<Vec<u8>> = if from_stdin {
+                read_phrase_stdin()?
+            } else {
                 // The admitted side channel wins over the (already rewritten)
                 // argv value; the guard replaced the argv token with `-`.
                 match crate::argv_guard::admitted("--hashlock-phrase") {
                     Some([first, ..]) => Zeroizing::new(first.as_bytes().to_vec()),
-                    // A bare `-` here is NOT admitted material (the guard passes
-                    // it through untouched) and would otherwise derive from the
-                    // one-byte phrase "-". Every other secret flag treats `-` as
-                    // stdin; this verb has a dedicated flag for that, so name it.
-                    // CONTROLLER DEFAULT (spec §4.1 is silent; R0 r0 fidelity I-10).
-                    _ if args.hashlock_phrase.as_deref() == Some("-") => {
-                        return Err(CliError::Usage(
-                            "--hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin".to_string(),
-                        ))
-                    }
                     _ => Zeroizing::new(
                         args.hashlock_phrase
                             .as_deref()
@@ -233,8 +232,6 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                             .to_vec(),
                     ),
                 }
-            } else {
-                read_phrase_stdin()?
             };
             validate_phrase(&bytes)?;
             // F-539: WARN AND REQUIRE CONFIRMATION, never a blanket refusal.
@@ -286,10 +283,10 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 x,
                 method: Some(method),
                 phrase_chars: Some(bytes.len()),
-                source: if argv {
-                    "phrase (argv, admitted)"
-                } else {
+                source: if from_stdin {
                     "phrase (stdin)"
+                } else {
+                    "phrase (argv, admitted)"
                 },
                 phrase: args.emit_record.then(|| bytes.clone()),
             })

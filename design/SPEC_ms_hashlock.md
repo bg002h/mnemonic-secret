@@ -22,7 +22,8 @@ refuse the mismatch — kept); L25 §4.1 (`--random` requires `--out`; narrows
 L21 — kept); L26 §9 (release order: the operator chose "release regardless of
 the device" — H0 is merged and pushed in both repos, and 0.18.0 does NOT wait
 for a measured flash/boot; the controller flashed nothing); L27 (H1 plan:
-`--hashlock-phrase -` refused — kept). Next: the H1 release.
+`--hashlock-phrase -` refused — kept; SUPERSEDED 2026-12-01 by Brian's
+ms-3: `--hashlock-phrase -` reads stdin, §4.1). Next: the H1 release.
 
 **Base SHA.** mnemonic-secret `master` `7fc1e58` (ms-codec 0.7.0, ms-cli
 0.17.1). Every line citation in §14 was re-grepped at that SHA while this spec
@@ -311,7 +312,7 @@ one to get wrong.
 
 | source | meaning |
 | --- | --- |
-| `--hashlock-phrase TEXT` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6) |
+| `--hashlock-phrase TEXT`, or `--hashlock-phrase -` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6). Exactly `-` (also `--hashlock-phrase=-`) reads the phrase from stdin, byte-identical to `--hashlock-phrase-stdin` in every output (Brian 2026-12-01, ms-3; supersedes L27) |
 | `--hashlock-phrase-stdin` | the phrase, on stdin; a phrase file is redirected into it |
 | `--hex HEX`, or `--hex -` | an existing X, exactly 32 bytes (64 hex characters); anything else is refused naming the composer spec's §8i, in both spellings |
 | `<ms1>`, `-`, or `--in FILE` | a preimage-kind ms1, to re-derive H from a plate; an entr or mnem string is refused with *"that is a seed backup, not a hashlock preimage"* |
@@ -319,8 +320,11 @@ one to get wrong.
 
 Two sources is exit 64 — for every one of the ten pairs, including the two
 that contend for the same stream (`--hashlock-phrase-stdin` with `--hex -` or
-with `-`). **The phrase has exactly these two channels** (L20); there is no
-third, and an ms1-shaped value handed to either is refused naming `--in`/`-`.
+with `-`). `--hashlock-phrase -` counts as `--hashlock-phrase`: with
+`--hashlock-phrase-stdin`, `--hex -`, `-` or `--in FILE` it is two sources,
+exit 64, and the refusal names `--hashlock-phrase`. **The phrase has exactly
+these two channels** (L20), argv and stdin, and stdin has two spellings; there
+is no third, and an ms1-shaped value handed to either is refused naming `--in`/`-`.
 
 **L8, binding here and everywhere below:** every refusal and every help line
 that names the preimage's size says **"32 bytes (64 hex characters)"** — both
@@ -563,6 +567,9 @@ Joining it is a **six-part edit**, and each part has a symptom if skipped
   legal value for any of them.
 - **The `=` spelling admits what the space spelling admits (bh-ms-C2).** For every secret flag the admitted value
   is the bytes after the first `=`, untrimmed; §4.3's "exactly as typed" holds for `--hashlock-phrase=` too.
+- **`-` is exact on `--hashlock-phrase` (ms-3).** The guard treats the value as the stdin channel only when it
+  is exactly `-`, as on `--passphrase` (`passphrase_input::is_channel_value`); ` -` is material: refused by the guard without `--allow-argv-secret` (exit 8), admitted verbatim with it. `- ` and `-\n` are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as on `--passphrase`. The `=` spelling admits each verbatim (bh-ms-C2). The other secret
+  flags keep the trimmed `-`.
 
 ---
 
@@ -786,6 +793,9 @@ without the allow flag, the value never echoed — and the `flag_class` wording
 `--hex`, the positional), one test each; stdin stripping of exactly one LF or
 CRLF, and a phrase file with two trailing newlines keeping one; `--in FILE`;
 `--hashlock-phrase-stdin` at a terminal prints the prompt line.
+`--hashlock-phrase -` is byte-identical to `--hashlock-phrase-stdin` (stdout,
+stderr, exit, the `--json` object) and `--hashlock-phrase ' -'` is refused
+with exit 8 (rows HD-* of `design/FIX_ms_hashlock_phrase_dash.md`).
 
 **Sources.** `--hex` at 63, 64 and 65 characters, upper and lower case; entr
 and mnem strings refused with the seed-backup wording and **entr-32

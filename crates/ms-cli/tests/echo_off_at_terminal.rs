@@ -114,6 +114,28 @@ fn hashlock_phrase_stdin_does_not_echo_at_a_terminal() {
     );
 }
 
+/// HD-E. MUTATION: `--hashlock-phrase -` through `prompt_if_terminal` +
+/// `read_phrase_from` without `EchoOff` -> the phrase is displayed and this
+/// fails. HD-A's pipe identity cannot see echo.
+#[test]
+fn hd_e_dash_does_not_echo_at_a_terminal() {
+    let (shown, stdout, code) = on_pty(
+        &["hashlock", "--hashlock-phrase", "-"],
+        &format!("{PHRASE}\n"),
+        false,
+    );
+    assert_eq!(code, Some(0), "shown:\n{shown}");
+    assert!(stdout.contains("hash:"), "stdout:\n{stdout}");
+    assert!(
+        shown.contains("Type the hashlock phrase"),
+        "no prompt shown:\n{shown}"
+    );
+    assert!(
+        !shown.contains(PHRASE),
+        "the terminal displayed the phrase:\n{shown}"
+    );
+}
+
 /// MUTATION: drop the echo-off guard in `parse::read_stdin` -> the ms1 string
 /// typed after `-` is displayed and this fails.
 #[test]
