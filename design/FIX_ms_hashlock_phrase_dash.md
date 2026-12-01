@@ -75,11 +75,11 @@ L320-L323.
 | what `-` means | `--passphrase -`: "stdin, byte-identical to `--passphrase-stdin`" (`crates/ms-cli/src/passphrase_input.rs:10@de97a03`; classifier L96-L111) | `--hashlock-phrase -` is byte-identical to `--hashlock-phrase-stdin` |
 | trailing newline, CRLF, no newline, terminal prompt and echo-off | `--hashlock-phrase-stdin` itself: `read_phrase_stdin` (`hashlock_phrase.rs:106-114`), exactly one `\r?\n` stripped (`hashlock_phrase.rs:56-64`) | the `-` arm calls `read_phrase_stdin`; nothing else reads stdin |
 | empty stdin | `--hashlock-phrase-stdin` with empty stdin: exit 2, `error: the hashlock phrase is empty` (measured; `PhraseRefusal::Empty`, `hashlock_phrase.rs:39`) | same. NOT the passphrase's empty-is-allowed-with-warning rule (F-687b): a hashlock phrase has no empty default, and the verb's own stdin channel already refuses it |
-| `-` with `--hashlock-phrase-stdin` | the verb's one-source rule, `pick_source` (`hashlock.rs:164-190`), exit 64; `--passphrase -` with `--passphrase-stdin` is also refused before any read (clap `conflicts_with`, `derive.rs:77`) | unchanged: `error: --hashlock-phrase and --hashlock-phrase-stdin were both given; exactly one source: ...`, exit 64, in either order |
+| `-` with `--hashlock-phrase-stdin` | the verb's one-source rule, `pick_source` (`hashlock.rs:164-194`), exit 64; `--passphrase -` with `--passphrase-stdin` is also refused before any read (clap `conflicts_with`, `derive.rs:77`) | unchanged: `error: --hashlock-phrase and --hashlock-phrase-stdin were both given; exactly one source: ...`, exit 64, in either order |
 | `-` with another stdin reader (`--hex -`, positional `-`, `--in FILE`) | the same `pick_source` rule (spec L320-L323: "including the two that contend for the same stream"); the cross-verb house text `cannot read both ... from stdin (one stdin per invocation)` (`derive.rs:458-464`) is for verbs whose two readers are not alternative sources | unchanged: the two-source refusal, exit 64, naming `--hashlock-phrase` |
 | `-` under `--allow-argv-secret` | `--passphrase -` under the allow flag is stdin (`passphrase_input.rs:99-108`: `admitted` absent, value `-`) | stdin. An admitted value (`--allow-argv-secret --hashlock-phrase TEXT`) still wins over the `-` placeholder the guard writes |
 | `--hashlock-phrase=-` | the `=` spelling admits what the space spelling admits (spec §6, bh-ms-C2, L564-L565) | stdin, same as the space spelling |
-| ` -`, `- `, `-\n` | `--passphrase`: exact `-` only; ` -` is material (`argv_guard.rs:113-119` doc, F-687 fold 1 review M2; `passphrase_input.rs:47-49`) | material: refused by the guard without `--allow-argv-secret` (exit 8, the existing "is a hashlock phrase" refusal), admitted verbatim with it |
+| ` -`, `- `, `-\n` | `--passphrase`: exact `-` only; ` -` is material (`argv_guard.rs:113-119` doc, F-687 fold 1 review M2; `passphrase_input.rs:47-49`) | ` -` is material: refused by the guard without `--allow-argv-secret` (exit 8), admitted verbatim with it. `- ` and `-\n` are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as on `--passphrase`. The `=` spelling admits each verbatim (bh-ms-C2). |
 
 ## 4. Spec delta (holder-visible behaviour, decided)
 
@@ -90,8 +90,7 @@ Rules:
 - **D2.** For D1 the source label is `phrase (stdin)`, so the card and the `--json` `source` field match
   `--hashlock-phrase-stdin`. `phrase (argv, admitted)` stays for an admitted argv value.
 - **D3.** The two-source refusals are unchanged: `--hashlock-phrase -` counts as `--hashlock-phrase`.
-- **D4.** In the argv guard, the stdin test for `--hashlock-phrase` is exactly `-` (byte equality, no trim), as for
-  `--passphrase`. Every other secret flag keeps `raw.trim() == "-"`.
+- **D4.** In the argv guard, `--hashlock-phrase` takes both of `--passphrase`'s exact-`-` rules: the stdin test is exactly `-` (byte equality, no trim; `is_channel`, argv_guard.rs:120-126) and the flag-shape test reads the value untrimmed (`value != "-" && value.starts_with('-')`, the F-691 branch at argv_guard.rs:743-747, and its `shown` twin at :752). Every other secret flag keeps the trimmed tests.
 
 ### 4.1 `design/SPEC_ms_hashlock.md` (mnemonic-secret, this repo's PR)
 
@@ -103,7 +102,7 @@ L24-L25, old:
 new:
 
     for a measured flash/boot; the controller flashed nothing); L27 (H1 plan:
-    `--hashlock-phrase -` refused — kept; SUPERSEDED 2026-11-29 by Brian's
+    `--hashlock-phrase -` refused — kept; SUPERSEDED 2026-12-01 by Brian's
     ms-3: `--hashlock-phrase -` reads stdin, §4.1). Next: the H1 release.
 
 L314, old:
@@ -112,7 +111,7 @@ L314, old:
 
 new:
 
-    | `--hashlock-phrase TEXT`, or `--hashlock-phrase -` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6). Exactly `-` (also `--hashlock-phrase=-`) reads the phrase from stdin, byte-identical to `--hashlock-phrase-stdin` in every output (Brian 2026-11-29, ms-3; supersedes L27) |
+    | `--hashlock-phrase TEXT`, or `--hashlock-phrase -` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6). Exactly `-` (also `--hashlock-phrase=-`) reads the phrase from stdin, byte-identical to `--hashlock-phrase-stdin` in every output (Brian 2026-12-01, ms-3; supersedes L27) |
 
 L320-L323, old:
 
@@ -134,8 +133,7 @@ new:
 §6, a third bullet after "The `=` spelling admits what the space spelling admits (bh-ms-C2)" (L564-L565), new:
 
     - **`-` is exact on `--hashlock-phrase` (ms-3).** The guard treats the value as the stdin channel only when it
-      is exactly `-`, as on `--passphrase` (`passphrase_input::is_channel_value`); ` -`, `- ` and `-\n` are
-      material, refused without `--allow-argv-secret` (exit 8) and admitted verbatim with it. The other secret
+      is exactly `-`, as on `--passphrase` (`passphrase_input::is_channel_value`); ` -` is material: refused by the guard without `--allow-argv-secret` (exit 8), admitted verbatim with it. `- ` and `-\n` are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as on `--passphrase`. The `=` spelling admits each verbatim (bh-ms-C2). The other secret
       flags keep the trimmed `-`.
 
 §11 "Guard and channels" (L783-L788), append after "`--hashlock-phrase-stdin` at a terminal prints the prompt line.":
@@ -169,9 +167,8 @@ flag). No deprecation note on either spelling: the ruling makes them equivalents
 
 ### 4.4 `CHANGELOG.md` (mnemonic-secret, this repo's PR), under the next `## ms-cli` section's `### Changed`
 
-    - **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-11-29, ms-3), byte-identical to
-      `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). `--hashlock-phrase ' -'` (a `-` with spaces
-      around it) is now a phrase on argv, refused without `--allow-argv-secret` (exit 8), as `--passphrase ' -'` is;
+    - **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-12-01, ms-3), byte-identical to
+      `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). `--hashlock-phrase ' -'` (a `-` with a leading space) is now a phrase on argv, refused without `--allow-argv-secret` (exit 8), as `--passphrase ' -'` is;
       it used to derive from the literal two bytes at exit 0.
 
 DECIDED: the version number is the release's, not this FIX's.
@@ -230,6 +227,8 @@ refuses these; the brief's row (b) is satisfied by pinning them):
 | HD-B2 `hd_b2_dash_with_hex_dash_is_two_sources` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - --hex - --no-engraving-card` | `error: --hashlock-phrase and --hex were both given; exactly one source: ...`, exit 64 | the same |
 | HD-B3 `hd_b3_dash_with_positional_dash_is_two_sources` | `printf '' \| ms hashlock --kind sha256 --hashlock-phrase - - --no-engraving-card` | `error: --hashlock-phrase and an ms1 string (argument, `-`, or --in FILE) were both given; exactly one source: ...`, exit 64 | the same |
 | HD-D2 `hd_d2_space_dash_admitted_is_literal` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase ' -' --no-engraving-card` | stdout `hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3`, exit 0 | D4 overreaching (` -` read as stdin under the allow flag gives `hash:3cf5d421...`) |
+| HD-D3 `hd_d3_dash_space_admitted_is_flag_shaped` | `printf 'PH\n' \| ms hashlock --kind sha256 --allow-argv-secret --hashlock-phrase '- ' --no-engraving-card`; assert exit 64, stdout empty, stderr contains `--hashlock-phrase was given "- ", which is a flag and not a value` | `error: unexpected argument '- ' found`, exit 64 | `error: --hashlock-phrase was given "- ", which is a flag and not a value. ...`, exit 64 | D4 applied to `is_channel` only (exit 0, `hash:56889094...`) |
+| HD-E `hd_e_dash_does_not_echo_at_a_terminal` | `on_pty(&["hashlock", "--hashlock-phrase", "-"], "correct horse battery staple\n", false)` in `crates/ms-cli/tests/echo_off_at_terminal.rs`; assert exit Some(0), stdout contains `hash:`, the terminal shows `Type the hashlock phrase`, and does not show the phrase | `left: Some(64)` (FAIL) | PASS on the prototype | echo-on mutant (`-` through `prompt_if_terminal` + `read_phrase_from` without `EchoOff`): FAIL; HD-A's pipe identity (171/171) cannot see echo |
 
 Rows: 10 (`binary(hashlock_sources) & test(/^hd_/)`). RED: HD-A, HD-A2, HD-A3, HD-A4, HD-C, HD-D1. GREEN guards:
 HD-B1, HD-B2, HD-B3, HD-D2. Raw outputs: `/scratch/cache/ms-fix-hashlock-dash-1201-runs/master-rows.txt` and
@@ -237,7 +236,7 @@ HD-B1, HD-B2, HD-B3, HD-D2. Raw outputs: `/scratch/cache/ms-fix-hashlock-dash-12
 
 Not a row, DECIDED: the terminal path of `--hashlock-phrase -` (prompt `Type the hashlock phrase, then Enter.`,
 echo off, read to the first newline) is the same function call as `--hashlock-phrase-stdin`'s, whose prompt is unit
-tested (`hashlock_phrase.rs` `prompt_if_terminal` tests); no pty test is added, as none exists for the stdin flag.
+tested (`hashlock_phrase.rs` `prompt_if_terminal` tests).
 
 ## 8. Coverage map (rule -> rows)
 
