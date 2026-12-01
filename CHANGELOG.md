@@ -4,6 +4,17 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
+## ms-cli [Unreleased]
+
+### Changed
+- **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-12-01, ms-3), byte-identical to
+  `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). The argv guard now reads `--hashlock-phrase`
+  exactly as it reads `--passphrase`. `--hashlock-phrase ' -'` (a `-` with a leading space) is a phrase on
+  argv: refused without `--allow-argv-secret` (exit 8), admitted verbatim with it; it used to derive from the
+  literal two bytes at exit 0 without the allow flag. `--hashlock-phrase '- '` and `--hashlock-phrase $'-\n'`
+  are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as
+  `--passphrase '- '` is.
+
 ## ms-codec [0.10.2] — 2026-11-30
 
 ### Added

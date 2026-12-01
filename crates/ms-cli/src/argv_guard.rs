@@ -110,6 +110,10 @@ const SECRET_FLAGS: [&str; 5] = [
 /// Is `raw` (the value EXACTLY as clap will see it) a private channel rather
 /// than material, for secret flag `flag`?
 ///
+/// On `--hashlock-phrase` exactly `-` is stdin (ms-3), byte equality with no
+/// trim, as on `--passphrase`: ` -` is material, refused without
+/// `--allow-argv-secret`.
+///
 /// On `--passphrase` this is `passphrase_input::is_channel_value` -- the SAME
 /// predicate the resolver classifies with, so the guard and the resolver
 /// cannot disagree (F-687 fold 1, review M2: the guard used to trim, so
@@ -120,6 +124,8 @@ const SECRET_FLAGS: [&str; 5] = [
 fn is_channel(flag: &str, raw: &str) -> bool {
     if flag == "--passphrase" {
         crate::passphrase_input::is_channel_value(raw)
+    } else if flag == "--hashlock-phrase" {
+        raw == "-"
     } else {
         raw.trim() == "-"
     }
@@ -740,7 +746,9 @@ fn substitute_with(
                 // (exit 64) as mnemonic-toolkit's clap refuses it, instead of
                 // being admitted as the literal passphrase `"- "`. Exact `-`
                 // only is the stdin channel (`passphrase_input::is_channel_value`).
-                let flag_shaped = if whole == "--passphrase" {
+                // `--hashlock-phrase` reads the value the same way (ms-3).
+                let exact = whole == "--passphrase" || whole == "--hashlock-phrase";
+                let flag_shaped = if exact {
                     value != "-" && value.starts_with('-')
                 } else {
                     v != "-" && v.starts_with('-')
@@ -749,11 +757,7 @@ fn substitute_with(
                     // Review N2: show the value as TYPED on `--passphrase`
                     // (where the test is exact), so `"- "` is not reported
                     // as `"-"`.
-                    let shown = if whole == "--passphrase" {
-                        value.as_str()
-                    } else {
-                        v
-                    };
+                    let shown = if exact { value.as_str() } else { v };
                     return Err(format!(
                         "{whole} was given {shown:?}, which is a flag and not a value. \
                          Refusing rather than taking a flag's own name as the secret. \

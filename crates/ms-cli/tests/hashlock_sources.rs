@@ -428,24 +428,6 @@ fn entr32_and_mnem_strings_are_refused_as_seed_backups() {
     }
 }
 
-/// `--hashlock-phrase -` is refused naming the stdin flag, never derived from
-/// the one-byte phrase "-" (controller default, R0 r0 fidelity I-10).
-#[test]
-fn hashlock_phrase_dash_is_refused_naming_the_stdin_flag() {
-    let out = ms()
-        .args(["hashlock", "--hashlock-phrase", "-", "--no-engraving-card"])
-        .write_stdin(PHRASE)
-        .output()
-        .unwrap();
-    assert_eq!(
-        out.status.code(),
-        Some(64),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--hashlock-phrase-stdin"));
-}
-
 /// I-3: with the value omitted, the guard used to SWALLOW the next flag and
 /// admit its NAME as the phrase -- and `ms hashlock` is the first verb where
 /// that produced a SUCCESS, because §4.3 admits every printable-ASCII string
@@ -496,8 +478,8 @@ fn an_omitted_phrase_value_does_not_swallow_the_next_flag() {
         .unwrap();
     assert_eq!(out.status.code(), Some(64));
 
-    // The two spellings that must still work: `-` is the stdin sentinel (this
-    // verb then names --hashlock-phrase-stdin, its own controller default), and
+    // The two spellings that must still work: `-` is the stdin sentinel (it reads stdin, empty
+    // here, so the empty-phrase refusal, exit 2), and
     // `--flag=<value>` is the escape hatch for a value that begins with `-`.
     let out = ms()
         .args([
@@ -510,8 +492,8 @@ fn an_omitted_phrase_value_does_not_swallow_the_next_flag() {
         .write_stdin("")
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--hashlock-phrase-stdin"));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("the hashlock phrase is empty"));
 
     let out = ms()
         .args([
