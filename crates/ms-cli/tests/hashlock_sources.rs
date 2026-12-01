@@ -602,3 +602,298 @@ fn out_is_owner_only() {
         "--random source (write_artifact_create_new)"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ms-3 rows HD-* (design/FIX_ms_hashlock_phrase_dash.md section 7):
+// `--hashlock-phrase -` reads stdin, byte-identical to `--hashlock-phrase-stdin`.
+// ---------------------------------------------------------------------------
+
+const HASH_PH_SHA256: &str =
+    "hash:3cf5d421caf2a9c8eb9de1d400866ea7d475e6ba978861bb0167a37cb70a4c12";
+const HASH_SPACE_DASH_SHA256: &str =
+    "hash:d8cf8c3c1b49a0067f5621d2ba8e214326be047d7ac69d6425ce1d2578e7bdd3";
+
+fn run_hl(args: &[&str], stdin: &[u8]) -> (String, String, Option<i32>) {
+    let out = ms()
+        .args(args)
+        .write_stdin(stdin.to_vec())
+        .output()
+        .unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        out.status.code(),
+    )
+}
+
+/// HD-A. MUTATION: keep the refusal arm; derive `-` from the literal byte;
+/// leave the label `phrase (argv, admitted)`; strip differently from
+/// `read_phrase_stdin`; decode the stream as UTF-8 first.
+#[test]
+fn hd_a_dash_reads_stdin_byte_identical() {
+    let inputs: [Vec<u8>; 7] = [
+        format!("{PHRASE}\n").into_bytes(),
+        format!("{PHRASE}\r\n").into_bytes(),
+        PHRASE.as_bytes().to_vec(),
+        format!("{PHRASE}\n\n").into_bytes(),
+        format!(" {PHRASE} \n").into_bytes(),
+        Vec::new(),
+        [PHRASE.as_bytes(), b"\xff\n"].concat(),
+    ];
+    let extras: [&[&str]; 3] = [&[], &["--json", "--emit-record"], &["--method", "sha256"]];
+    let mut n = 0;
+    for input in &inputs {
+        for extra in extras {
+            let mut a = vec!["hashlock", "--kind", "sha256", "--hashlock-phrase", "-"];
+            a.extend_from_slice(extra);
+            let mut b = vec!["hashlock", "--kind", "sha256", "--hashlock-phrase-stdin"];
+            b.extend_from_slice(extra);
+            let ra = run_hl(&a, input);
+            let rb = run_hl(&b, input);
+            assert_eq!(ra, rb, "input {input:?} extra {extra:?}");
+            n += 1;
+        }
+    }
+    assert_eq!(n, 21);
+}
+
+/// HD-A2. MUTATION: empty stdin taken as the passphrase-style empty default.
+#[test]
+fn hd_a2_dash_empty_stdin_is_the_empty_refusal() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            "-",
+            "--no-engraving-card",
+        ],
+        b"",
+    );
+    assert_eq!(code, Some(2), "{se}");
+    assert!(so.is_empty(), "{so}");
+    assert!(se.contains("the hashlock phrase is empty"), "{se}");
+}
+
+/// HD-A3. MUTATION: D1 applied to the space spelling only.
+#[test]
+fn hd_a3_equals_dash_reads_stdin() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase=-",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(0), "{se}");
+    assert!(so.contains(HASH_PH_SHA256), "{so}");
+}
+
+/// HD-A4. MUTATION: `-` under the allow flag treated as admitted material.
+#[test]
+fn hd_a4_allow_flag_dash_still_reads_stdin() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--allow-argv-secret",
+            "--hashlock-phrase",
+            "-",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(0), "{se}");
+    assert!(so.contains(HASH_PH_SHA256), "{so}");
+}
+
+/// HD-B1. MUTATION: rewrite `-` to the stdin flag before `pick_source`.
+#[test]
+fn hd_b1_dash_with_stdin_flag_is_two_sources() {
+    let want = "--hashlock-phrase and --hashlock-phrase-stdin were both given; exactly one source";
+    for args in [
+        [
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            "-",
+            "--hashlock-phrase-stdin",
+            "--no-engraving-card",
+        ],
+        [
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase-stdin",
+            "--hashlock-phrase",
+            "-",
+            "--no-engraving-card",
+        ],
+    ] {
+        let (so, se, code) = run_hl(&args, format!("{PHRASE}\n").as_bytes());
+        assert_eq!(code, Some(64), "{se}");
+        assert!(so.is_empty(), "{so}");
+        assert!(se.contains(want), "{se}");
+    }
+}
+
+/// HD-B2. MUTATION: as HD-B1.
+#[test]
+fn hd_b2_dash_with_hex_dash_is_two_sources() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            "-",
+            "--hex",
+            "-",
+            "--no-engraving-card",
+        ],
+        b"",
+    );
+    assert_eq!(code, Some(64), "{se}");
+    assert!(so.is_empty(), "{so}");
+    assert!(
+        se.contains("--hashlock-phrase and --hex were both given; exactly one source"),
+        "{se}"
+    );
+}
+
+/// HD-B3. MUTATION: as HD-B1.
+#[test]
+fn hd_b3_dash_with_positional_dash_is_two_sources() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            "-",
+            "-",
+            "--no-engraving-card",
+        ],
+        b"",
+    );
+    assert_eq!(code, Some(64), "{se}");
+    assert!(so.is_empty(), "{so}");
+    assert!(
+        se.contains("--hashlock-phrase and an ms1 string (argument, `-`, or --in FILE) were both given; exactly one source"),
+        "{se}"
+    );
+}
+
+/// HD-C. MUTATION: the old refusal text kept on any path.
+#[test]
+fn hd_c_old_refusal_text_gone() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            "-",
+            "--json",
+            "--emit-record",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert!(!so.contains("is not a channel"), "{so}");
+    assert!(!se.contains("is not a channel"), "{se}");
+    assert_eq!(code, Some(0), "{se}");
+    assert!(so.contains("\"source\":\"phrase (stdin)\""), "{so}");
+}
+
+/// HD-D1. MUTATION: the guard still trims, so ` -` is the stdin channel.
+#[test]
+fn hd_d1_space_dash_is_material_refused() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--hashlock-phrase",
+            " -",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(8), "{se}");
+    assert!(so.is_empty(), "{so}");
+    assert!(se.contains("is a hashlock phrase"), "{se}");
+}
+
+/// HD-D2 (guard row). MUTATION: D4 overreaching, ` -` read as stdin under
+/// the allow flag (gives `hash:3cf5d421...`).
+#[test]
+fn hd_d2_space_dash_admitted_is_literal() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--allow-argv-secret",
+            "--hashlock-phrase",
+            " -",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(0), "{se}");
+    assert!(so.contains(HASH_SPACE_DASH_SHA256), "{so}");
+}
+
+/// HD-D3. MUTATION: D4 applied to `is_channel` only (exit 0, `hash:56889094...`).
+#[test]
+fn hd_d3_dash_space_admitted_is_flag_shaped() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--allow-argv-secret",
+            "--hashlock-phrase",
+            "- ",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(64), "{se}");
+    assert!(so.is_empty(), "{so}");
+    assert!(
+        se.contains("--hashlock-phrase was given \"- \", which is a flag and not a value"),
+        "{se}"
+    );
+}
+
+/// HD-D4. MUTATION: the flag-shape test trimmed at the end only, or `shown`
+/// printing the trimmed value (`"-"`); D4 applied to `is_channel` only.
+#[test]
+fn hd_d4_dash_newline_admitted_is_flag_shaped() {
+    let (so, se, code) = run_hl(
+        &[
+            "hashlock",
+            "--kind",
+            "sha256",
+            "--allow-argv-secret",
+            "--hashlock-phrase",
+            "-\n",
+            "--no-engraving-card",
+        ],
+        format!("{PHRASE}\n").as_bytes(),
+    );
+    assert_eq!(code, Some(64), "{se}");
+    assert!(so.is_empty(), "{so}");
+    // The Debug form: backslash and n as two characters.
+    assert!(
+        se.contains("--hashlock-phrase was given \"-\\n\", which is a flag and not a value"),
+        "{se}"
+    );
+}
