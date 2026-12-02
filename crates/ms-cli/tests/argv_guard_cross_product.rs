@@ -270,7 +270,18 @@ fn leak_needles(values: &[String]) -> Vec<String> {
     v
 }
 
-/// **THE GATE.** All 92 rows, generated.
+/// An ms1 row: its material is an ms1 string or share, which the guard now
+/// ACCEPTS with a warning (Brian 2026-11-29) instead of refusing.
+fn is_ms1_row(row: &Row) -> bool {
+    row.values
+        .iter()
+        .all(|v| v.trim().to_lowercase().starts_with("ms1"))
+}
+
+/// **THE GATE.** All 92 rows, generated. The 64 that carry a phrase, hex or a
+/// passphrase are refused with the guard's own text and leak nothing; the 28 that
+/// carry an ms1 string or share are accepted, warned about, and leak nothing to
+/// stderr.
 #[test]
 fn every_argv_channel_refuses_with_the_guards_own_text_and_leaks_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -285,11 +296,40 @@ fn every_argv_channel_refuses_with_the_guards_own_text_and_leaks_nothing() {
          different count means a channel was added or dropped without the \
          arithmetic being revisited"
     );
+    assert_eq!(
+        all.iter().filter(|r| is_ms1_row(r)).count(),
+        28,
+        "repair --ms1 (8) and the five positional ms1 channels (20)"
+    );
 
     let mut failures: Vec<String> = Vec::new();
     for row in &all {
         let out = ms().args(&row.argv).write_stdin("").output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr).to_string();
+        let lower = err.to_lowercase();
+
+        if is_ms1_row(row) {
+            // Accepted and warned: never refused (8), never the guard's refusal,
+            // and the value is not echoed.
+            if out.status.code() == Some(8) || err.contains(GUARD_MARK) {
+                failures.push(format!(
+                    "[{}] was REFUSED; an ms1 is accepted now",
+                    row.label
+                ));
+            }
+            if !err.contains("looks like a secret (an ms1 share)") {
+                failures.push(format!(
+                    "[{}] was not warned about. stderr:\n{err}",
+                    row.label
+                ));
+            }
+            for v in &row.values {
+                if lower.contains(&v.trim().to_lowercase()) {
+                    failures.push(format!("[{}] LEAKED the ms1 into stderr", row.label));
+                }
+            }
+            continue;
+        }
 
         if out.status.code() == Some(0) {
             failures.push(format!("[{}] exited 0 -- material was ACCEPTED", row.label));
@@ -303,7 +343,6 @@ fn every_argv_channel_refuses_with_the_guards_own_text_and_leaks_nothing() {
                 out.status.code()
             ));
         }
-        let lower = err.to_lowercase();
         for needle in leak_needles(&row.values) {
             if lower.contains(&needle) {
                 failures.push(format!("[{}] LEAKED `{needle}` into stderr", row.label));
@@ -328,17 +367,27 @@ fn every_argv_channel_refuses_with_the_guards_own_text_and_leaks_nothing() {
 /// `ms decode -- <ms1>` exits 0.
 #[test]
 fn end_of_options_does_not_buy_past_the_guard() {
-    for argv in [
-        vec!["decode", "--", MS1],
-        vec!["encode", "--", "--phrase", PHRASE],
-    ] {
-        let out = ms().args(&argv).write_stdin("").output().unwrap();
-        let err = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            err.contains(GUARD_MARK),
-            "{argv:?}: `--` must not buy past a scan of RAW argv. stderr:\n{err}"
-        );
-    }
+    // A phrase after `--` is still refused ...
+    let argv = vec!["encode", "--", "--phrase", PHRASE];
+    let out = ms().args(&argv).write_stdin("").output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains(GUARD_MARK),
+        "{argv:?}: `--` must not buy past a scan of RAW argv. stderr:\n{err}"
+    );
+    // ... and an ms1 after `--` is still SEEN by the scan: accepted and warned
+    // about, argument 3, not read in silence.
+    let out = ms()
+        .args(["decode", "--", MS1])
+        .write_stdin("")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert!(
+        err.contains("warning: argument 3 (50 characters) looks like a secret"),
+        "`--` must not buy past a scan of RAW argv. stderr:\n{err}"
+    );
 }
 
 /// **The clap-echo control, and it is the one the naive implementation fails.**

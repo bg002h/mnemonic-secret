@@ -4,7 +4,24 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-codec [Unreleased]
+## ms-cli [Unreleased]
+
+### Changed
+- **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-12-01, ms-3), byte-identical to
+  `--hashlock-phrase-stdin`, which stays. It was refused (exit 64). The argv guard now reads `--hashlock-phrase`
+  exactly as it reads `--passphrase`. `--hashlock-phrase ' -'` (a `-` with a leading space) is a phrase on
+  argv: refused without `--allow-argv-secret` (exit 8), admitted verbatim with it; it used to derive from the
+  literal two bytes at exit 0 without the allow flag. `--hashlock-phrase '- '` and `--hashlock-phrase $'-\n'`
+  are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as
+  `--passphrase '- '` is.
+
+## ms-codec [0.10.2] — 2026-11-30
+
+### Added
+- **`correct_checksum(s) -> Result<(String, Vec<CorrectionDetail>)>`** (bug hunt 2026-11-25 ms#1): the BCH
+  correction step of `decode_with_correction` on its own, returning the corrected lowercase string without
+  decoding a payload, so one share of a K-of-N set (which `decode` refuses by design) can be corrected.
+  Additive; `decode_with_correction` now calls it and behaves exactly as before. No wire-format change.
 
 ### Fixed
 - **`codex32::Codex32String::from_unchecksummed_string` returns a readable card.** It used to append the raw
@@ -19,11 +36,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   secret itself and that `ms combine` does not take it, instead of directing to `ms combine`. Text only; no API
   change (bh-ms-R11).
 
-## ms-cli [Unreleased]
+## ms-cli [0.22.0] — 2026-11-30
+
+### Changed (breaking: exit codes)
+- **`ms` exits with the constellation's codes** (`SPEC_constellation_exit_codes.md`, mnemonic-engrave, revision 5, all decisions as recommended). 1 to 63 are sums of 1 NO, 2 INVALID, 4 UNVERIFIED, 8 REFUSED, 16 REPAIRED, 32 IO; 64 is a bad command line, 101 an internal error. The root `--help` ends with the legend, and the JSON envelope's `exit_code` is the same bit sum. What moves:
+  - **2** (was 1 or 3): a bad checksum or length, a bad BIP-39 phrase or hex, empty input, a reserved (future) tag, a Mnem card whose wordlist-language byte is not 0-9 (`FormatViolation`, kind `MnemUnknownLanguage`; it was 1, "unhandled ms_codec::Error variant"). `ms verify` on a future format no longer prints `OK: valid future format` beside a failing code; the error line names the tag on stderr.
+  - **`ms inspect` of a string that would not decode, or a share that would not combine, prints its whole report and exits 2** (was 0).
+  - **1** (was 4): `ms verify --phrase` mismatch.
+  - **20** (was 4): `ms repair` applied a correction (16 corrected + 4 verify before use). **22**: a correction whose result is not a card ms decodes — printed with the warning, `--out` not written (was 2 with nothing printed); `repair --json` then adds `"not_a_card": {"kind", "message"}` after `verdict` (the field is absent at 0 and 20). A K-of-N share plate (threshold 2-9, index not `s`) is a valid string for `repair`: clean it is echoed at 0, corrected it is printed and filed at 20, a stderr line names it a share, and `--json` adds `"share": {"threshold", "index"}` (was 2 with nothing printed; 22 only in unreleased builds).
+  - **8** (was 1 or 64): a secret on argv, `--out` that is stdout or that exists, a digest-shaped hashlock phrase.
+  - **32** (was 1): a missing or unreadable `--in`, an unwritable `--out` or `gen-man --out`, an unset `@env:` variable, no OS randomness, and a stdout write error or closed stdout, which now ADDS 32 to the verb's code instead of replacing it (a lost repair report is 52).
+  - **64** (was 1): two readers on one stdin, `--in` beside an argument, `split` K or N out of range, an invalid `@env:` name, `derive --phrase-stdin`, `derive --account` of 2147483648 or more (was 1, after the secret was read; clap now refuses it). Each is judged from the command line before any input is read or any refusal runs: an invalid `@env:` name no longer waits for the ms1 to decode, and `hashlock` counts its sources before checking `--out` against stdout.
+  - **101** (was 1): an internal serializer or BIP-32 derivation failure. Every `ms_codec::Error` variant has its class; a test reads ms-codec's `Error` enum and fails on a variant without one, so the 101 fallback is for a variant added to a newer ms-codec than this build was tested with.
+  - JSON `kind`: the new refusal, I/O and internal errors carry `Refused`, `Io` and `Internal`; an existing `--out` was `Usage`.
+  - Each verb's `-h` and `--help` end with one `Exit status:` line naming the codes that verb returns.
+  - Empty input (stdin, `--in`, or an empty argument) says `the input is empty (<where>)` instead of a length or HRP error; exit 2 as above.
+
+### Changed
+- **An ms1 string or share on the command line is accepted with a warning, no longer refused** (Brian, 2026-11-29). It is used as given, with the verb's normal output and exit code; stderr says which argument it was and how long, never its value, names the private channel and prints the history purge block. An ms1-shaped `--in` or `--out` value is used as the path, and ms names it by position and length in its messages instead of echoing it. `--allow-argv-secret` is no longer needed for it. Phrases, hex, passphrases and hashlock phrases on the command line are still refused (8).
 
 ### Fixed
+- **A closed stdout (`ms vectors >&-`) no longer exits 0 with the output lost.** std's runtime silently reopens a closed fd 0, 1 or 2 on `/dev/null` before `main`, so a write to it "succeeded". `ms` now notes a closed fd 1 before that, plugs each closed standard fd itself (so a file `ms` opens later, such as an `--out` file, cannot become stdout), and a verb that writes to stdout (and `--help`/`--version`) prints `ms: cannot write the output: Bad file descriptor (os error 9)` and exits 1, as for a read-only stdout (32 since the exit-code change above). A verb whose output went to `--out` and that writes nothing to stdout is unaffected (exit-code survey 2026-11-26, Defect 1). The probe is built for Linux, Android, macOS, FreeBSD, NetBSD, OpenBSD and DragonFly (tested on Linux only); on Windows and any other Unix (illumos, Solaris, AIX, Haiku) a closed stdout still exits 0 with the output lost.
+- **`ms repair` corrects a damaged K-of-N share** (bug hunt 2026-11-25 ms#1). It used to refuse any share
+  (exit 2, "use `ms combine`"), while `ms combine` failed the whole set with a checksum error naming no share: a
+  loop. A share with correctable errors is now printed corrected, exit 20 (16 repaired + 4 verify before use), `verdict: "candidate"`, with
+  `repair: correction UNVERIFIED — a corrected K-of-N share cannot be self-verified; recombine it ... and confirm
+  the recovered seed's address/xpub against a known-good copy before use`. A share that needs no correction is
+  echoed unchanged, exit 0 (the exit-code spec's final review I-2 overrides the first refusal). `ms combine` adds one stderr note per share that fails its checksum
+  (`note: share I of N does not pass its checksum; ms repair --in FILE ...`); its error and exit code are
+  unchanged.
+- **`ms derive` warns when the passphrase holds a line break or other control character** (bug hunt
+  2026-11-25 ms#3). After the shared strip-one-trailing-newline rule, a passphrase file with an extra blank line
+  (or two lines) derived from a passphrase containing `\n` at exit 0 with no word. It now prints one stderr line,
+  `warning: --passphrase from <origin> contains a line break or other control character ...`, naming the channel
+  and never the value. The passphrase VALUE is unchanged (it is the wallet); the shared vectors still hold.
+- **`ms encode` / `ms split` refuse a non-English `--language` with `--hex`** (bug hunt 2026-11-25 ms#2). `--hex`
+  mints a card that carries no wordlist language, so `--hex - --language japanese` used to exit 0 with the flag
+  silently dropped, and the backup restored by default to the English wallet (a different seed; `ms derive`
+  honours the same pair). The pair is now refused before anything is read (exit 64, `Usage`), naming the phrase
+  channel (`ms encode --phrase - --language <lang>` or `--in FILE`) that keeps the language on the card.
+  `--hex` alone and `--hex --language english` mint exactly the same card as before; no card changes. The
+  `--language` help no longer says "Ignored under --hex".
+- **`ms combine` marks an Entr share set's `english` as a default** (ms#2): text output prints
+  `language: english (N words, default — verify against your records)` and a stderr note naming
+  `--to ms1` then `ms decode --language <lang>`, as `ms decode` does for an Entr card. `--json` is unchanged.
+- **`ms verify` no longer prints `OK:` for a card it cannot read.** A card with a reserved tag (`seed`, `xprv`, `prvk`: planned, not yet supported) printed `OK: valid future format (v0.2+, tag seed)` on stdout and exited 3. Like `decode`, `derive`, `hashlock` and `repair`, it now prints nothing on stdout and one line on stderr, `error: tag "seed" is planned but not yet supported by this ms; only its checksum was checked, not the secret it holds`; exit 2 under the exit-code change above (was 3). The same wording replaces "reserved-not-emitted in v0.1; deferred to v0.2+" in every verb's refusal and in `inspect`'s reason text. `--json` output is unchanged except for the message.
 - **A failed `--out` write no longer destroys the existing file** (bh-ms-I13). `encode`, `repair` and `hashlock` write a temporary file beside FILE and rename it over FILE (mnemonic-io-lib 0.1.3), so a full disk or quota leaves the old file byte-identical; FILE's directory (its target's, for a symlink) must now be writable. `split` and `hashlock --random` remove the partial file they created, so a retry works. The error is now `ms: cannot write the output: <FILE>: <error>`, followed by `. <FILE> is unchanged.` or `. Nothing was written.` when that is so (was `error: failed to write --out <FILE>: <error>`; exit 1 as before).
-- **`--out` and standard output can no longer be one file** (bh-ms-I1). `ms encode --json --out F > F`, `ms hashlock --out P > P` and `ms repair --out C > C` (or a link to the file) exited 0 with the report where the card was promised; they are now refused before anything is read (exit 64). `ms hashlock --random --json --out R >> R` and `ms split --json --out SH >> SH` no longer append an error object to the file they refused to overwrite.
+- **`--out` and standard output can no longer be one file** (bh-ms-I1). `ms encode --json --out F > F`, `ms hashlock --out P > P` and `ms repair --out C > C` (or a link to the file) exited 0 with the report where the card was promised; they are now refused before anything is read (exit 64; 8 since the exit-code change above). `ms hashlock --random --json --out R >> R` and `ms split --json --out SH >> SH` no longer append an error object to the file they refused to overwrite.
 - **`ms encode --out F 2> F` keeps the card in F.** The engraving card on stderr no longer overwrites it.
 - **`ms inspect` no longer says a share of an impossible length would combine.** A share whose string length is not one an ms1 secret can have (50, 51, 56, 58, 62, 64, 69, 70, 75 or 77 characters) now prints `FAIL: would NOT combine` with reason `unexpected-string-length` (`--json`: `would_decode` and `would_combine` false), exit 0 as before; `ms combine` refuses such a set (bh-ms-I12).
 - **`ms hashlock --emit-record --no-engraving-card` is refused in text mode** (exit 64, bh-ms-I4). It exited 0
@@ -31,7 +90,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   refusal names `--json` (the record in `phrase_record`) and the card; nothing is read or written before it.
 - **Printed docs that installed a stale `ms` or failed as printed** (bh-ms-I7, I8, I10, I11). The README
   install line now names the release tag (`cargo install --locked --git ... --tag ms-cli-v<ver> ms-cli`; the
-  crates.io copy is 0.14.0). The `ms repair` README gives exit 4 (VERIFY-ME candidate), not 5, and its full
+  crates.io copy is 0.14.0). The `ms repair` README gives exit 4 (VERIFY-ME candidate; 20 since the exit-code change above), not 5, and its full
   stderr. `docs/verify-reproducibility.md` section 8 is now a runnable two-path recipe from the pinned toolkit
   workflow (CI runs it) and section 9.3 sets the epoch once and fails on any packaging error.
 - **The `--in` hex note prints a command that runs.** On `ms split` it carries `-k`/`-n`; a given `--out`
@@ -42,6 +101,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   indices keep the K-share advice; exit 2 unchanged (bh-ms-R11).
 
 ### Changed
+- **`ms derive --template NAME` is now `ms derive --origin-path NAME`.** In the constellation "template"
+  means a BIP 388 wallet descriptor template; what `derive` takes is a named derivation scheme that picks
+  the account's key-origin path (`bip84` is `m/84'/coin'/account'`). Same values (`bip44`, `bip49`,
+  `bip84`, `bip86`, `bip48-p2wsh`, `bip48-p2sh-p2wsh`, `bip48`, `bip48-p2tr`, `bg002h-tr`, `bg002h-wsh`),
+  same output and exit codes; a literal `m/...` path is still not accepted. `--template` stays accepted as a
+  hidden alias for several releases and gives byte-identical output, but `--help` no longer shows it. Text
+  `ms` prints now names `--origin-path`: the `--help` lines for `derive`, `--origin-path` and `--account`,
+  the `note: --origin-path bip48 named no script type ...` notice, and the `--phrase-stdin` refusal's
+  recipe (`ms derive --in card.ms1 --origin-path <NAME>`). `ms gui-schema` lists `--origin-path` in place of
+  `--template`. No JSON key changes.
 - **ms-cli takes `mnemonic-io-lib` from crates.io** (was a git rev of mnemonic-engrave), so a rebuilder's `[source]` activation is the two-block form (`docs/verify-reproducibility.md`).
 
 ## ms-cli [0.21.0] — 2026-11-22

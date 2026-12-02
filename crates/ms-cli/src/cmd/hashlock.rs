@@ -44,7 +44,7 @@ pub enum Method {
 /// `ms hashlock` arguments.
 #[derive(Args, Debug)]
 pub struct HashlockArgs {
-    /// The hashlock phrase, on argv. A SECRET channel: refused unless --allow-argv-secret.
+    /// The hashlock phrase, on argv. A SECRET channel: refused unless --allow-argv-secret. `-` reads it from stdin (same as `--hashlock-phrase-stdin`).
     #[arg(long, value_name = "TEXT")]
     pub hashlock_phrase: Option<String>,
     /// Read the hashlock phrase from stdin, byte-verbatim (one trailing newline stripped).
@@ -72,7 +72,7 @@ pub struct HashlockArgs {
     /// Phrase -> preimage method (phrase sources only).
     #[arg(long, value_enum)]
     pub method: Option<Method>,
-    /// Write the preimage ms1 string here, owner-only; a failed write leaves an existing file unchanged. Never suppresses stdout, so stdout must not be this file (refused, exit 64).
+    /// Write the preimage ms1 string here, owner-only; a failed write leaves an existing file unchanged. Never suppresses stdout, so stdout must not be this file (refused, exit 8).
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
     /// One JSON object on stdout in place of the record line. Carries the secret.
@@ -210,21 +210,20 @@ struct Derived {
 fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
     match source {
         SourceKind::Phrase { argv } => {
-            let bytes: Zeroizing<Vec<u8>> = if argv {
+            // `--hashlock-phrase -` (ms-3) is the stdin channel, the same reader
+            // as `--hashlock-phrase-stdin`. An admitted argv value wins over the
+            // `-` placeholder the guard writes in its place.
+            let dash_stdin = argv
+                && crate::argv_guard::admitted("--hashlock-phrase").is_none()
+                && args.hashlock_phrase.as_deref() == Some("-");
+            let from_stdin = !argv || dash_stdin;
+            let bytes: Zeroizing<Vec<u8>> = if from_stdin {
+                read_phrase_stdin()?
+            } else {
                 // The admitted side channel wins over the (already rewritten)
                 // argv value; the guard replaced the argv token with `-`.
                 match crate::argv_guard::admitted("--hashlock-phrase") {
                     Some([first, ..]) => Zeroizing::new(first.as_bytes().to_vec()),
-                    // A bare `-` here is NOT admitted material (the guard passes
-                    // it through untouched) and would otherwise derive from the
-                    // one-byte phrase "-". Every other secret flag treats `-` as
-                    // stdin; this verb has a dedicated flag for that, so name it.
-                    // CONTROLLER DEFAULT (spec §4.1 is silent; R0 r0 fidelity I-10).
-                    _ if args.hashlock_phrase.as_deref() == Some("-") => {
-                        return Err(CliError::Usage(
-                            "--hashlock-phrase - is not a channel; to read the phrase from stdin use --hashlock-phrase-stdin".to_string(),
-                        ))
-                    }
                     _ => Zeroizing::new(
                         args.hashlock_phrase
                             .as_deref()
@@ -233,8 +232,6 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                             .to_vec(),
                     ),
                 }
-            } else {
-                read_phrase_stdin()?
             };
             validate_phrase(&bytes)?;
             // F-539: WARN AND REQUIRE CONFIRMATION, never a blanket refusal.
@@ -261,7 +258,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 // preimage and a sha256 digest are both 64 hex characters and
                 // are indistinguishable by shape. The message is the whole of
                 // the fix, which is why it has to be right.
-                return Err(CliError::BadInput(format!(
+                // An override exists (--phrase-looks-like-digest-ok): REFUSED, 8.
+                return Err(CliError::Refused(format!(
                     "that phrase is {chars} hex characters, the width of a digest. \
                      Hashing it commits the wallet to the ASCII of those characters, \
                      NOT to the digest they spell.\n\
@@ -285,10 +283,10 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 x,
                 method: Some(method),
                 phrase_chars: Some(bytes.len()),
-                source: if argv {
-                    "phrase (argv, admitted)"
-                } else {
+                source: if from_stdin {
                     "phrase (stdin)"
+                } else {
+                    "phrase (argv, admitted)"
                 },
                 phrase: args.emit_record.then(|| bytes.clone()),
             })
@@ -389,11 +387,8 @@ fn method_line(d: &Derived) -> String {
 }
 
 pub fn run(args: HashlockArgs) -> Result<u8> {
-    // bh-ms-I1: hashlock always prints the record or the JSON on stdout, so stdout
-    // must not be the `--out` file (`--random` included); before anything is read.
-    if let Some(path) = args.out.as_deref() {
-        crate::out::refuse_stdout_alias(path)?;
-    }
+    // R2: the source count and the `--emit-record` gates are usage (64), judged
+    // from the command line alone, so they run before any refusal.
     let source = pick_source(&args)?;
     // Refused here rather than ignored: a flag that asks for a record and
     // silently produces none sends the operator looking for output that was
@@ -414,6 +409,11 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
             "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
                 .into(),
         ));
+    }
+    // bh-ms-I1: hashlock always prints the record or the JSON on stdout, so stdout
+    // must not be the `--out` file (`--random` included); before anything is read.
+    if let Some(path) = args.out.as_deref() {
+        crate::out::refuse_stdout_alias(path)?;
     }
     let is_random = matches!(source, SourceKind::Random);
     let d = derive(&args, source)?;
@@ -534,7 +534,10 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
         // it (ms1, hex, or a phrase record the JSON holds), and this line says
         // where it is. Text mode without `--out` keeps all three: the card is
         // then the only copy.
-        let out = args.out.as_deref().map(|p| p.display().to_string());
+        let out = args
+            .out
+            .as_deref()
+            .map(|p| crate::argv_guard::bare_path("--out", p));
         let line1 = match (out.as_deref(), args.json) {
             (None, false) => "THIS CARD CARRIES THE PREIMAGE -- the secret. \
                               stdout carries only the public digest."
@@ -601,8 +604,11 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
         // once. When the file or the JSON carries it, the card names where it
         // went instead of repeating it.
         let ms1_line = match (args.out.as_deref(), args.json) {
-            (Some(p), true) => format!("written to {} and in the JSON (preimage_ms1)", p.display()),
-            (Some(p), false) => format!("written to {}", p.display()),
+            (Some(p), true) => format!(
+                "written to {} and in the JSON (preimage_ms1)",
+                crate::argv_guard::bare_path("--out", p)
+            ),
+            (Some(p), false) => format!("written to {}", crate::argv_guard::bare_path("--out", p)),
             (None, true) => "in the JSON (preimage_ms1)".to_string(),
             (None, false) => grouped,
         };

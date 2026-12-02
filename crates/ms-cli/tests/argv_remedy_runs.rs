@@ -56,7 +56,7 @@ fn prescribed(args: &[&str]) -> Vec<String> {
 
 /// `derive` is the case the old text got wrong in both of its two lines.
 #[test]
-fn the_remedy_derive_prescribes_actually_derives() {
+fn ms_derive_phrase_no_one_liner_text() {
     let dir = tempfile::tempdir().unwrap();
     let seed = dir.path().join("seed.txt");
     let card = dir.path().join("card.ms1");
@@ -96,7 +96,12 @@ fn the_remedy_derive_prescribes_actually_derives() {
         if argv.iter().any(|a| a == "--passphrase-stdin") {
             continue;
         }
-        let out = ms().args(&argv).output().expect("ms runs");
+        let mut cmd = ms();
+        cmd.args(&argv);
+        if l.ends_with("< seed.txt") {
+            cmd.write_stdin(PHRASE);
+        }
+        let out = cmd.output().expect("ms runs");
         assert!(
             out.status.success(),
             "the guard prescribed `{l}`, which FAILED:\n{}",
@@ -105,8 +110,13 @@ fn the_remedy_derive_prescribes_actually_derives() {
         ran += 1;
     }
     assert!(
-        ran >= 2,
-        "expected the two-step recipe, ran {ran} command(s)"
+        ran >= 3,
+        "expected the one-liner and the two-step recipe, ran {ran} command(s)"
+    );
+    // ms-derive-phrase-no-one-liner-text: the one-liner is printed first.
+    assert_eq!(
+        lines[0], "ms derive --phrase - < seed.txt",
+        "the first prescribed line is the one-liner: {lines:?}"
     );
     assert!(
         card.exists(),
@@ -182,7 +192,7 @@ fn the_phrase_stdin_trap_refuses_and_its_remedy_runs() {
     fs::write(&phrase, PHRASE).unwrap();
 
     let out = ms()
-        .args(["derive", "--phrase-stdin", "--template", "bg002h-tr"])
+        .args(["derive", "--phrase-stdin", "--origin-path", "bg002h-tr"])
         .output()
         .expect("ms runs");
     assert!(!out.status.success(), "--phrase-stdin was ACCEPTED");
@@ -218,7 +228,7 @@ fn the_phrase_stdin_trap_refuses_and_its_remedy_runs() {
     let derived = ms()
         .args(["derive", "--in"])
         .arg(&card)
-        .args(["--template", "bg002h-tr"])
+        .args(["--origin-path", "bg002h-tr"])
         .assert()
         .success();
     let stdout = String::from_utf8(derived.get_output().stdout.clone()).unwrap();
@@ -278,6 +288,16 @@ fn material(dir: &Path, m: M) -> (&'static str, String) {
 
 /// Trigger with `args` (`@` = the material, literally on argv); run every printed line.
 fn row(m: M, args: &[&str], aux: &[(&str, &str)]) {
+    row_impl(m, args, aux, false)
+}
+
+/// The same, for an ms1 on argv: accepted and warned about (not refused), the
+/// channel lines are read out of the warning block, and each is run.
+fn row_warned(m: M, args: &[&str], aux: &[(&str, &str)]) {
+    row_impl(m, args, aux, true)
+}
+
+fn row_impl(m: M, args: &[&str], aux: &[(&str, &str)], warned: bool) {
     let d = tempfile::tempdir().unwrap();
     for (n, c) in aux {
         fs::write(d.path().join(n), c).unwrap();
@@ -292,10 +312,17 @@ fn row(m: M, args: &[&str], aux: &[(&str, &str)]) {
         .collect();
     let o = ms().current_dir(d.path()).args(&argv).output().unwrap();
     let err = String::from_utf8_lossy(&o.stderr).to_string();
-    assert!(
-        !o.status.success() && err.contains("on ARGV"),
-        "guard did not fire: {err}"
-    );
+    if warned {
+        assert!(
+            err.contains("warning: argument") && !err.contains("on ARGV"),
+            "the guard did not warn: {err}"
+        );
+    } else {
+        assert!(
+            !o.status.success() && err.contains("on ARGV"),
+            "guard did not fire: {err}"
+        );
+    }
     let lines: Vec<&str> = err
         .lines()
         .map(str::trim)
@@ -364,7 +391,7 @@ fn a_split_hex() {
 }
 #[test]
 fn a_repair_ms1() {
-    row(M::Card, &["repair", "--ms1", "@"], &[]);
+    row_warned(M::Card, &["repair", "--ms1", "@"], &[]);
 }
 // B: verify's phrase
 #[test]
@@ -444,11 +471,11 @@ fn k_derive_phrase() {
 }
 #[test]
 fn k_decode_ms1() {
-    row(M::Card, &["decode", "@"], &[]);
+    row_warned(M::Card, &["decode", "@"], &[]);
 }
 #[test]
 fn k_verify_ms1() {
-    row(M::Card, &["verify", "@"], &[]);
+    row_warned(M::Card, &["verify", "@"], &[]);
 }
 #[test]
 fn k_hashlock_hex() {
@@ -456,7 +483,7 @@ fn k_hashlock_hex() {
 }
 #[test]
 fn k_hashlock_plate() {
-    row(M::Plate, &["hashlock", "@"], &[]);
+    row_warned(M::Plate, &["hashlock", "@"], &[]);
 }
 #[test]
 fn k_hashlock_phrase() {
@@ -586,9 +613,19 @@ fn d_random_fragment() {
 // "no channel" fallback. Where a verb HAS a channel for the material, the guard
 // must name it: at least one printed line that is not a `--help` line.
 fn names_a_channel(verb_args: &[&str]) {
+    names_a_channel_impl(verb_args, false)
+}
+fn names_a_channel_impl(verb_args: &[&str], warned: bool) {
     let o = ms().args(verb_args).output().unwrap();
     let err = String::from_utf8_lossy(&o.stderr).to_string();
-    assert!(err.contains("on ARGV"), "guard did not fire: {err}");
+    if warned {
+        assert!(
+            err.contains("warning: argument"),
+            "the guard did not warn: {err}"
+        );
+    } else {
+        assert!(err.contains("on ARGV"), "guard did not fire: {err}");
+    }
     let named = err
         .lines()
         .map(str::trim)
@@ -606,7 +643,7 @@ fn z_a_channel_is_named_where_one_exists() {
         "--hashlock-phrase",
         "correct horse battery staple",
     ]);
-    names_a_channel(&["repair", "--ms1", CARD]);
+    names_a_channel_impl(&["repair", "--ms1", CARD], true);
     names_a_channel(&["encode", "--hex", HEX]);
     names_a_channel(&["split", "-k", "2", "-n", "3", "--hex", HEX]);
     names_a_channel(&["verify", "--in", "x", "--phrase", PHRASE12]);

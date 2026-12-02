@@ -79,10 +79,10 @@ fn read_shares(
     // SAME loop the `-` path runs, so a grouped card re-ingests either way.
     if let Some(p) = in_path {
         if !args.is_empty() {
-            return Err(CliError::BadInput(format!(
-                "cannot read shares from both --in {} and the argument channel \
+            return Err(CliError::Usage(format!(
+                "cannot read shares from both {} and the argument channel \
                  (one input source per invocation)",
-                p.display()
+                crate::argv_guard::flag_path("--in", p)
             )));
         }
         let buf = crate::parse::read_in_file(p)?;
@@ -94,8 +94,8 @@ fn read_shares(
         }
         if out.is_empty() {
             return Err(CliError::BadInput(format!(
-                "--in {} held no shares (expected one share per line)",
-                p.display()
+                "{} held no shares (expected one share per line)",
+                crate::argv_guard::flag_path("--in", p)
             )));
         }
         return Ok(Zeroizing::new(out));
@@ -135,7 +135,8 @@ fn read_shares(
     }
     if out.is_empty() {
         return Err(CliError::BadInput(
-            "expected at least one share (positional or via stdin with '-')".into(),
+            "the input is empty: expected at least one share (positional or via stdin with '-')"
+                .into(),
         ));
     }
     Ok(Zeroizing::new(out))
@@ -152,7 +153,13 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     // (SecretShareSuppliedToCombine / Codex32(ThresholdNotPassed/Mismatched*/
     // RepeatedIndex)) which the From<ms_codec::Error> mapping + codex32_friendly
     // render into clean messages.
-    let (_tag, payload): (Tag, Payload) = ms_codec::combine_shares(&shares)?;
+    let (_tag, payload): (Tag, Payload) = match ms_codec::combine_shares(&shares) {
+        Ok(r) => r,
+        Err(e) => {
+            note_failing_checksums(&shares);
+            return Err(e.into());
+        }
+    };
 
     // Extract the entropy + language for rendering. The on-wire language byte is
     // authoritative for mnem; entr renders as English.
@@ -210,6 +217,31 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     Ok(0)
 }
 
+/// Bug hunt 2026-11-25 ms#1: a set with one damaged share failed with a bare
+/// checksum error that named no share. Name each share (by its place in the
+/// input, never its text) whose checksum fails, and the verb that can propose
+/// a correction. The error itself, its kind and exit code are unchanged.
+fn note_failing_checksums(shares: &[String]) {
+    let n = shares.len();
+    for (i, share) in shares.iter().enumerate() {
+        let what = match ms_codec::correct_checksum(share) {
+            Ok((corrected, fixes)) => {
+                drop(Zeroizing::new(corrected));
+                if fixes.is_empty() {
+                    continue;
+                }
+                "does not pass its checksum; `ms repair --in FILE` (that share alone, in \
+                 FILE) can propose a correction, as an unverified candidate"
+            }
+            Err(ms_codec::Error::TooManyErrors { .. }) => {
+                "does not pass its checksum, with more errors than `ms repair` can correct"
+            }
+            Err(_) => "is not an ms1 share string",
+        };
+        eprintln!("note: share {} of {n} {what}", i + 1);
+    }
+}
+
 /// stderr line for `--to entropy` on a preimage share set, text mode only.
 const PREIMAGE_AS_ENTROPY_WARNING: &str = "warning: these 64 hex characters are a hashlock \
      PREIMAGE, not seed entropy \u{2014} the first spend of the hash path publishes them in the \
@@ -244,14 +276,33 @@ fn emit_phrase(
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
         // secret-bearing JSON buffer on drop.
         let s: Zeroizing<String> = Zeroizing::new(
-            to_string(&json).map_err(|e| CliError::BadInput(format!("json serialization: {e}")))?,
+            to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {e}")))?,
         );
         println!("{}", *s);
     } else {
         println!("entropy: {}", hex::encode(entropy));
         println!("phrase: {}", *phrase);
-        println!("language: {} ({} words)", language.as_str(), word_count);
+        // Bug hunt 2026-11-25 ms#2: an Entr share set carries no wordlist
+        // language, so "english" is a default, not a fact read off the shares.
+        // Say so the way `ms decode` does for an Entr card.
+        if kind == "entr" {
+            println!(
+                "language: {} ({} words, default — verify against your records)",
+                language.as_str(),
+                word_count
+            );
+        } else {
+            println!("language: {} ({} words)", language.as_str(), word_count);
+        }
         println!("kind: {kind}");
+        if kind == "entr" {
+            eprintln!(
+                "note: these shares carry no wordlist language, so the phrase is shown in the \
+                 default '{}'; if your wallet was created with a different wordlist, recombine \
+                 with --to ms1 and decode that card with `ms decode --language <lang>`.",
+                language.as_str()
+            );
+        }
     }
     Ok(())
 }
@@ -271,7 +322,7 @@ fn emit_entropy(entropy: &[u8], kind: &'static str, json: bool) -> Result<()> {
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
         // secret-bearing JSON buffer on drop.
         let s: Zeroizing<String> = Zeroizing::new(
-            to_string(&json).map_err(|e| CliError::BadInput(format!("json serialization: {e}")))?,
+            to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {e}")))?,
         );
         println!("{}", *s);
     } else {
@@ -296,7 +347,7 @@ fn emit_ms1(payload: &Payload, entropy: &[u8], kind: &'static str, json: bool) -
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
         // secret-bearing JSON buffer on drop.
         let s: Zeroizing<String> = Zeroizing::new(
-            to_string(&json).map_err(|e| CliError::BadInput(format!("json serialization: {e}")))?,
+            to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {e}")))?,
         );
         println!("{}", *s);
     } else {

@@ -22,7 +22,8 @@ refuse the mismatch — kept); L25 §4.1 (`--random` requires `--out`; narrows
 L21 — kept); L26 §9 (release order: the operator chose "release regardless of
 the device" — H0 is merged and pushed in both repos, and 0.18.0 does NOT wait
 for a measured flash/boot; the controller flashed nothing); L27 (H1 plan:
-`--hashlock-phrase -` refused — kept). Next: the H1 release.
+`--hashlock-phrase -` refused — kept; SUPERSEDED 2026-12-01 by Brian's
+ms-3: `--hashlock-phrase -` reads stdin, §4.1). Next: the H1 release.
 
 **Base SHA.** mnemonic-secret `master` `7fc1e58` (ms-codec 0.7.0, ms-cli
 0.17.1). Every line citation in §14 was re-grepped at that SHA while this spec
@@ -311,7 +312,7 @@ one to get wrong.
 
 | source | meaning |
 | --- | --- |
-| `--hashlock-phrase TEXT` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6) |
+| `--hashlock-phrase TEXT`, or `--hashlock-phrase -` | the phrase, on argv; joins `SECRET_FLAGS`, so refused without `--allow-argv-secret` (§6). Exactly `-` (also `--hashlock-phrase=-`) reads the phrase from stdin, byte-identical to `--hashlock-phrase-stdin` in every output (Brian 2026-12-01, ms-3; supersedes L27) |
 | `--hashlock-phrase-stdin` | the phrase, on stdin; a phrase file is redirected into it |
 | `--hex HEX`, or `--hex -` | an existing X, exactly 32 bytes (64 hex characters); anything else is refused naming the composer spec's §8i, in both spellings |
 | `<ms1>`, `-`, or `--in FILE` | a preimage-kind ms1, to re-derive H from a plate; an entr or mnem string is refused with *"that is a seed backup, not a hashlock preimage"* |
@@ -319,8 +320,11 @@ one to get wrong.
 
 Two sources is exit 64 — for every one of the ten pairs, including the two
 that contend for the same stream (`--hashlock-phrase-stdin` with `--hex -` or
-with `-`). **The phrase has exactly these two channels** (L20); there is no
-third, and an ms1-shaped value handed to either is refused naming `--in`/`-`.
+with `-`). `--hashlock-phrase -` counts as `--hashlock-phrase`: with
+`--hashlock-phrase-stdin`, `--hex -`, `-` or `--in FILE` it is two sources,
+exit 64, and the refusal names `--hashlock-phrase`. **The phrase has exactly
+these two channels** (L20), argv and stdin, and stdin has two spellings; there
+is no third, and an ms1-shaped value handed to either is refused naming `--in`/`-`.
 
 **L8, binding here and everywhere below:** every refusal and every help line
 that names the preimage's size says **"32 bytes (64 hex characters)"** — both
@@ -328,9 +332,10 @@ spellings, always, because the operator asked which was meant and the answer
 must never depend on which line they happened to read.
 
 `--in FILE` means **the ms1**, as it does on the six reading verbs (L20). This
-is not a free choice: the argv guard's own remedy for a refused plate string
-prints `ms hashlock --in FILE`, so that channel must accept the plate or the
-guard would advertise a route that does not exist (review C-1).
+is not a free choice: a plate string on argv is accepted with a warning (it
+is no longer refused), and the argv guard's warning names `ms hashlock --in FILE`
+as its channel line, so that channel must accept the plate or the guard would
+advertise a route that does not exist (review C-1).
 
 **`--random` refuses (exit 64, naming `--out`) unless `--out FILE` is given.**
 L21 named `--json` as an alternative persistent channel, and its own rationale
@@ -344,8 +349,9 @@ satisfies the gate; `--random --out FILE --json` is fine. **This narrows L21 and
 is OPERATOR RULING L25 (2026-09-05): `--out FILE` required — kept over
 "`--out` or `--json`" and "bare `--random`".**
 
-**Under `--random`, `--out` refuses to overwrite** (`create_new`; exit 64 naming
-the existing file). The 2026-08-26 overwrite ruling was made for artifacts that
+**Under `--random`, `--out` refuses to overwrite** (`create_new`; exit 8,
+REFUSED, naming the existing file; 64 before the constellation exit-code spec,
+2026-11-26). The 2026-08-26 overwrite ruling was made for artifacts that
 are a function of the operator's input, where a clobbered file is one re-run
 away; a random preimage exists nowhere else, and the spec's own acceptance
 filename (`--out X.txt`) is the shape a second policy would reuse on Tuesday
@@ -561,6 +567,9 @@ Joining it is a **six-part edit**, and each part has a symptom if skipped
   legal value for any of them.
 - **The `=` spelling admits what the space spelling admits (bh-ms-C2).** For every secret flag the admitted value
   is the bytes after the first `=`, untrimmed; §4.3's "exactly as typed" holds for `--hashlock-phrase=` too.
+- **`-` is exact on `--hashlock-phrase` (ms-3).** The guard treats the value as the stdin channel only when it
+  is exactly `-`, as on `--passphrase` (`passphrase_input::is_channel_value`); ` -` is material: refused by the guard without `--allow-argv-secret` (exit 8), admitted verbatim with it. `- ` and `-\n` are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as on `--passphrase`. The `=` spelling admits each verbatim (bh-ms-C2). The other secret
+  flags keep the trimmed `-`.
 
 ---
 
@@ -784,6 +793,9 @@ without the allow flag, the value never echoed — and the `flag_class` wording
 `--hex`, the positional), one test each; stdin stripping of exactly one LF or
 CRLF, and a phrase file with two trailing newlines keeping one; `--in FILE`;
 `--hashlock-phrase-stdin` at a terminal prints the prompt line.
+`--hashlock-phrase -` is byte-identical to `--hashlock-phrase-stdin` (stdout,
+stderr, exit, the `--json` object) and `--hashlock-phrase ' -'` is refused
+with exit 8 (rows HD-* of `design/FIX_ms_hashlock_phrase_dash.md`).
 
 **Sources.** `--hex` at 63, 64 and 65 characters, upper and lower case; entr
 and mnem strings refused with the seed-backup wording and **entr-32
@@ -792,7 +804,7 @@ twice gives two different records; **zero sources exits 64 listing five**;
 **every one of the ten two-source pairs exits 64**, the stdin-contention pair
 (`--hashlock-phrase-stdin` with `-`) by name (tests M-4); `--random` without
 `--out` exits 64 naming `--out` — **including with `--json`** — and `--random
---out FILE` succeeds; `--random --out` onto an existing file exits 64 and
+--out FILE` succeeds; `--random --out` onto an existing file exits 8 (64 before the exit-code spec) and
 leaves the file's bytes unchanged, while the other four sources overwrite;
 `--method` with each of `--hex`, `--random` and `<ms1>` exits 64 (tests M-3).
 

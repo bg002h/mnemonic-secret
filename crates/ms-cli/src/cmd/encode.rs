@@ -34,7 +34,7 @@ pub struct EncodeArgs {
     /// FILE's directory (its target's, for a symlink) must be writable, and a run
     /// killed mid-write can leave that owner-only temporary behind. It OVERWRITES
     /// (§6b); a symlink is followed and its target replaced. If ms would also
-    /// print on stdout and stdout is FILE, the run is refused (exit 64).
+    /// print on stdout and stdout is FILE, the run is refused (exit 8).
     ///
     /// **Not to be confused with `ms gen-man --out <DIR>`**, which is shipped,
     /// exampled, driven by this repo's `man-release.yml` and by
@@ -74,7 +74,8 @@ pub struct EncodeArgs {
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<std::path::PathBuf>,
 
-    /// BIP-39 wordlist for the input phrase. Ignored under --hex.
+    /// BIP-39 wordlist for the input phrase. A --hex card carries no language,
+    /// so a non-English value with --hex is refused (use the phrase instead).
     #[arg(long, default_value = "english")]
     pub language: CliLanguage,
 
@@ -127,6 +128,23 @@ pub(crate) fn resolve_secret_payload(
 ) -> Result<(Payload, Option<&'static str>)> {
     use zeroize::Zeroizing;
 
+    // Bug hunt 2026-11-25 ms#2: `--hex` mints a language-less Entr card, so an
+    // explicit non-English `--language` would be accepted and dropped, and the
+    // backup would restore by default to the ENGLISH wallet -- a different seed
+    // (`ms derive --hex --language` honours the same pair, so the operator has
+    // every reason to think it took). Refuse the pair before anything is read,
+    // and name the channel that keeps the language. English is the Entr default,
+    // so `--language english` with `--hex` stays accepted, and no card changes.
+    if in_path.is_none() && phrase.is_none() && hex.is_some() && language != CliLanguage::English {
+        let lang = language.as_str();
+        return Err(CliError::Usage(format!(
+            "--language {lang} has no effect with --hex: a card minted from hex entropy carries \
+             no wordlist language, so it would restore as English by default (a different \
+             wallet). To keep the language on the card, give the {lang} phrase instead: \
+             ms {verb} --phrase - --language {lang} (or --in FILE)"
+        )));
+    }
+
     // clap's mutually-exclusive group enforces exactly-one-of-{phrase,hex}.
     // `entropy` is the secret byte buffer; `language_for_card` is the 2nd
     // element returned to the caller. Both are bound here (lint anchor:
@@ -173,7 +191,7 @@ pub(crate) fn resolve_secret_payload(
             (bytes, None)
         } else {
             // clap's required-group should have caught this; defensive.
-            return Err(CliError::BadInput(
+            return Err(CliError::Usage(
                 "exactly one of --phrase or --hex is required".into(),
             ));
         };
@@ -344,8 +362,14 @@ fn phrase_parse_error(e: bip39::Error, in_path: Option<&std::path::Path>, verb: 
             "note: --in reads a PHRASE and never sniffs the file's contents. If \
              {path} holds hex entropy, use the hex channel:\n      \
              \x20   ms {verb} --hex - < {quoted}",
-            path = p.display(),
-            quoted = sh_quote(&p.display().to_string())
+            path = crate::argv_guard::bare_path("--in", p),
+            // A warned (ms1-shaped) `--in` value is never printed, not even
+            // inside a command: the holder fills the placeholder in.
+            quoted = if crate::argv_guard::warned_name("--in", p).is_some() {
+                "FILE".to_string()
+            } else {
+                sh_quote(&p.display().to_string())
+            }
         );
     }
     CliError::Bip39(e)
@@ -360,6 +384,9 @@ pub(crate) fn sh_quote(s: &str) -> String {
 /// (quoted per [`sh_quote`]) when the holder gave `--out`.
 pub(crate) fn note_verb(verb: &str, out: Option<&std::path::Path>) -> String {
     match out {
+        Some(p) if crate::argv_guard::warned_name("--out", p).is_some() => {
+            format!("{verb} --out=OUT")
+        }
         Some(p) => format!("{verb} --out={}", sh_quote(&p.display().to_string())),
         None => verb.to_string(),
     }
@@ -401,7 +428,7 @@ fn emit_json(ms1: &str, language: Option<&str>, word_count: usize, entropy: &[u8
     // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
     // entropy-bearing JSON buffer on drop.
     let s: zeroize::Zeroizing<String> = zeroize::Zeroizing::new(
-        to_string(&json).map_err(|e| CliError::BadInput(format!("json serialization: {}", e)))?,
+        to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {}", e)))?,
     );
     println!("{}", *s);
     Ok(())

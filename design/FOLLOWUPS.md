@@ -57,6 +57,14 @@ Single source of truth for items that surfaced during a review or implementation
 
 ## Open items
 
+### `ms-seed-xprv-payload-framing-plan` — plan the seed (64-byte BIP-32 master seed) and xprv payloads (kept, not retired)
+
+- **Surfaced:** 2026-11-28 incomplete-CLI survey (`/mnt/project-files/incomplete-cli-2026-11-28/md-mk-ms.md` finding 8). The `seed` and `xprv` tags have been reserved-not-emitted since v0.1 because their payloads overflowed BIP-93's length brackets with the prefix byte (`ms1-v01-payload-bracket-overflow-prefix-byte-incompatibility`). The README promises them, but no open item planned the framing, and the original blocker may no longer hold now that codex32 is vendored and forked in `crates/ms-codec/src/codex32/`.
+- **What:** design the framing (long-code bracket or a non-BIP-93 layout), then encode/decode/verify/inspect/repair for both kinds; the toolkit's `@N.xprv` slot (refused today) depends on it.
+- **Ruling:** Brian, 2026-11-28: "I don't want to retire either. If they don't work right, warn and don't exit 0." First step taken the same day: `ms verify` on a reserved-tag card no longer prints `OK: valid future format` on stdout; like every other verb it prints only the refusal on stderr and exits 3.
+- **Status:** OPEN (planning; no design yet).
+- **Tier:** `feature`.
+
 ### `ms-codec-0-9-0-phrase-rule-two-consumers` — cross-repo: `ms-codec` 0.9.0's phrase rule / `qr_text` has two waiting consumers
 
 - **Surfaced:** 2026-09-05/06, H6 Task 1 (this repo's release step). `ms-codec` 0.9.0 moves the hashlock PHRASE admission rule (`validate_phrase`, `PhraseRefusal`, `looks_like_ms1`, `HASHLOCK_PHRASE_MAX_CHARS`) in from `ms-cli` and adds `qr_text` (see `MIGRATION.md` "v0.8 → v0.9"); this repo's release is Task 1 of `mnemonic-engrave/design/IMPLEMENTATION_PLAN_hashlock_H6_preimage_plates.md`.
@@ -173,7 +181,7 @@ Single source of truth for items that surfaced during a review or implementation
 - **Where:** Cross-repo coordination point; primary lives at `descriptor-mnemonic/design/FOLLOWUPS.md` `md-codec-decode-with-correction-supports-non-chunked-md1`. ms-codec's `decode_with_correction` is single-chunk by codex32-spec design (HRP `ms` is always single-string `BCH(93,80,8)`), so the constraint asymmetry is structural — md1 is the only HRP family where chunked vs non-chunked is a wire-format distinction.
 - **What:** Tracking entry only — when md-codec's `decode_with_correction` gains non-chunked-form coverage, document the cross-codec parity (or explicit non-parity) here so consumers of the ms-codec wrapper understand the structural difference. No ms-codec API change required.
 - **Why deferred:** ms-codec scope is unaffected; tracked for cross-codec API surface consistency only.
-- **Status:** open
+- **Status:** `resolved` (verified shipped 2026-11-28 incomplete-CLI survey: the primary is RESOLVED in md-codec-v0.35.0, descriptor-mnemonic `design/FOLLOWUPS.md:313`).
 - **Tier:** `cross-repo`
 - **Companion:** `bg002h/descriptor-mnemonic` `design/FOLLOWUPS.md` `md-codec-decode-with-correction-supports-non-chunked-md1` (primary).
 
@@ -408,7 +416,7 @@ Single source of truth for items that surfaced during a review or implementation
 
 - **Surfaced:** SPEC_ms_cli_v0_1 review r2.
 - **Where:** `design/SPEC_ms_cli_v0_1.md` §2.3.1.
-- **What:** Inspect on a string that fails BIP-93 parse (e.g., long-checksum framing that's actually a future v0.2+ string) returns exit 1, not exit 3. Only `verify` post-decode can route exit 3. Add a one-line acknowledgement to §2.3.1.
+- **What:** Inspect on a string that fails BIP-93 parse (e.g., long-checksum framing that's actually a future v0.2+ string) returns exit 1, not exit 3. Only `verify` post-decode can route exit 3. Add a one-line acknowledgement to §2.3.1. (Since the 2026-11-26 constellation exit codes both are 2: a future format is no longer its own code, so this asymmetry is gone.)
 - **Why deferred:** correctness is unaffected; users discover this via inspect's `failure_reasons` field.
 - **Status:** `resolved 2026-05-04 — §2.3.1 gains explicit "Note on exit-3 routing" paragraph at user request.`
 - **Tier:** `v0.1-nice-to-have`
@@ -435,7 +443,7 @@ Single source of truth for items that surfaced during a review or implementation
 
 - **Surfaced:** SPEC_ms_cli_v0_1 review r2.
 - **Where:** SPEC §2.1 "Encoder pre-checks".
-- **What:** `--phrase ""`, `--phrase " "`, `--hex ""`, `--hex "ZZ"` produce specific errors but aren't enumerated. All hit exit 1 (Bip39 BadWordCount / Bip39 BadWordCount / PayloadLengthMismatch / BadInput). Adding the enumeration removes test-surface ambiguity.
+- **What:** `--phrase ""`, `--phrase " "`, `--hex ""`, `--hex "ZZ"` produce specific errors but aren't enumerated. All hit exit 1 (Bip39 BadWordCount / Bip39 BadWordCount / PayloadLengthMismatch / BadInput); exit 2 since the 2026-11-26 constellation exit codes, and the two empty ones now say `the input is empty (--phrase)` / `(--hex)`. Adding the enumeration removes test-surface ambiguity.
 - **Why deferred:** behaviors are unambiguous; spec can be tightened at IMPLEMENTATION_PLAN time when test fixtures are written.
 - **Status:** `resolved 2026-05-04 — §2.1 "Encoder pre-checks" gains a 10-row edge-case table at user request: empty/whitespace/short/odd/non-hex/conflict/missing inputs each map to specific CliError + exit code.`
 - **Tier:** `v0.1-nice-to-have`
@@ -453,7 +461,7 @@ Single source of truth for items that surfaced during a review or implementation
 
 - **Surfaced:** IMPLEMENTATION_PLAN_ms_cli_v0_1 review r2 (2026-05-04).
 - **Where:** `cmd/encode.rs::parse_hex_entropy` (per IMPLEMENTATION_PLAN Phase 2 Task 2.2).
-- **What:** Hex like `--hex 0011223344` (5 bytes) passes hex parse and is handed to `ms_codec::encode`, which rejects with `PayloadLengthMismatch` (mapped to CliError::PayloadLengthMismatch — exit 1). User sees `tag "entr" payload length 5 not in expected set [16, 20, 24, 28, 32]`. Functionally correct but the message wording comes from ms-codec rather than a hex-specific pre-check. SPEC §2.1 edge-case row would prefer "hex decodes to 5 bytes; expected 16/20/24/28/32" wording.
+- **What:** Hex like `--hex 0011223344` (5 bytes) passes hex parse and is handed to `ms_codec::encode`, which rejects with `PayloadLengthMismatch` (mapped to CliError::PayloadLengthMismatch — exit 1; exit 2 since the 2026-11-26 constellation exit codes). User sees `tag "entr" payload length 5 not in expected set [16, 20, 24, 28, 32]`. Functionally correct but the message wording comes from ms-codec rather than a hex-specific pre-check. SPEC §2.1 edge-case row would prefer "hex decodes to 5 bytes; expected 16/20/24/28/32" wording.
 - **Why deferred:** Functionally identical exit code + similar message; cosmetic improvement only.
 - **Status:** `open`
 - **Tier:** `v0.1-nice-to-have`
@@ -708,7 +716,7 @@ can never be mistaken for BIP-48.
   H1's merge. The man page needs nothing: `cmd/gen_man.rs` walks
   `clap::CommandFactory`, and `ms gen-man` already emits `ms-hashlock.1`
   (verified; `tests/gen_man.rs` 5 passed).
-- **Status:** open. **Tier:** `cross-repo` (RELEASE_PROCESS item 6).
+- **Status:** `resolved` (verified shipped 2026-11-28 incomplete-CLI survey: the `ms hashlock` section is toolkit `docs/manual/src/40-cli-reference/43-ms.md:379`). **Tier:** `cross-repo` (RELEASE_PROCESS item 6).
 
 ### `ms-inspect-prints-a-preimage-with-no-output-class-advisory` — `ms inspect` puts the preimage on stdout and says nothing, while `ms decode` on the same string fires the advisory (repo: **mnemonic-secret**; owning phase: **0.18.0 release**)
 
@@ -871,16 +879,16 @@ can never be mistaken for BIP-48.
 - **Surfaced:** 2026-10-31 Claude API bug hunt (`design/agent-reports/bughunt-2026-10-31-ms.md`), triage `bughunt-triage-ms.md`, grades `bughunt-grade-ms.md` (`4755eb9`); round 2: triage `bughunt-triage2-ms.md` (`5399625`), grades `bughunt-grade2-ms.md`. FIX: `design/FIX_bughunt_ms.md` (small-fix track).
 - **Grade:** Important ×6 (#1 an unreadable backup from a public API; #4 a silently ignored flag; #5 and T2 a wrong OK verdict; #7 a refusal that names the wrong problem on `ms repair`; the toolkit manual's BCH primer promising erasure correction no tool has), plus #3 (Minor) closed by #7's fix.
 - **Companion:** `mnemonic-toolkit` branch `docs/bughunt-ms-manual` (manual 43-ms.md and 65-bch-codex-primer.md, and `design/FOLLOWUPS.md::toolkit-ms-codec-bump-bughunt-ms-fixes`).
-- **Build impact (1):** `shares.rs` ZERO path returns `encode()`'s result: `owed-to-build`.
-- **Build impact (2):** `decode.rs` `parse_ms1_symbols` refuses a non-alphabet character as `InvalidChar` (as typed; non-ASCII never a member): `owed-to-build`.
-- **Build impact (3):** `combine.rs` honours `--to entropy` / `--to ms1` for a preimage, with the text-mode preimage warning on `--to entropy`: `owed-to-build`.
-- **Build impact (4):** `inspect.rs` FAIL verdicts: reason `share-index-secret` for index `s` (#5) and `mnem-unknown-language` for an unknown mnem language code (T2): `owed-to-build`.
-- **Build impact (5):** the four spec replacements (SPEC_ms_v0_2_kofn.md lines 51 and 86, SPEC_ms_hashlock.md line 502, SPEC_ms_mnem_wordlist_language.md line 49): `owed-to-build`.
-- **Build impact (6):** the RED rows of FIX §6 (tightened, new, ignored), in `bughunt.rs` and `bughunt_t.rs`: `owed-to-build`.
-- **Build impact (7):** the deferred-minor, needs-triage and planned-feature entries of FIX §9.2, §9.3 and §9.5: `owed-to-build`.
-- **Build impact (8):** toolkit manual companion PR (FIX §5: 43-ms.md and the BCH primer) and its FOLLOWUPS entry: `owed-to-build`.
-- **Build impact (9):** toolkit consumption recorded, no toolkit code change (FIX §8 item 9): `owed-to-build`.
-- **Status:** `open`; owed to the build.
+- **Build impact (1):** `shares.rs` ZERO path returns `encode()`'s result: `closed@7c1b499`.
+- **Build impact (2):** `decode.rs` `parse_ms1_symbols` refuses a non-alphabet character as `InvalidChar` (as typed; non-ASCII never a member): `closed@f92706d`.
+- **Build impact (3):** `combine.rs` honours `--to entropy` / `--to ms1` for a preimage, with the text-mode preimage warning on `--to entropy`: `closed@80a016a`.
+- **Build impact (4):** `inspect.rs` FAIL verdicts: reason `share-index-secret` for index `s` (#5) and `mnem-unknown-language` for an unknown mnem language code (T2): `closed@d97f575`.
+- **Build impact (5):** the four spec replacements (SPEC_ms_v0_2_kofn.md lines 51 and 86, SPEC_ms_hashlock.md line 502, SPEC_ms_mnem_wordlist_language.md line 49): `closed@4c058ae`.
+- **Build impact (6):** the RED rows of FIX §6 (tightened, new, ignored), in `bughunt.rs` and `bughunt_t.rs`: `closed@700ce9b`.
+- **Build impact (7):** the deferred-minor, needs-triage and planned-feature entries of FIX §9.2, §9.3 and §9.5: `closed@7b6169b`.
+- **Build impact (8):** toolkit manual companion PR (FIX §5: 43-ms.md and the BCH primer) and its FOLLOWUPS entry: `closed` (toolkit `451ca5f8`; on toolkit master: `toolkit-ms-codec-bump-bughunt-ms-fixes` in its FOLLOWUPS, and 65-bch-codex-primer.md says no repair tool decodes erasures).
+- **Build impact (9):** toolkit consumption recorded, no toolkit code change (FIX §8 item 9): `closed` (toolkit `451ca5f8`, the same FOLLOWUPS entry).
+- **Status:** `resolved c166e97` (PR 15; released as ms-codec 0.10.1 + ms-cli 0.20.2, `62b4d9d`) (verified shipped 2026-11-28 incomplete-CLI survey: `inspect.rs:108,262` `share-index-secret` / `mnem-unknown-language`; `combine.rs:169-217` preimage `--to` and its warning; per-item commits as `design/agent-reports/build-bughunt-ms.md` lists them).
 - **Tier:** `cross-repo`
 
 ### `ms-mlock-unpin-not-refcounted` — dropping one mlock pin unlocks a page another live pin still covers (repo: **mnemonic-secret**, mirrored in **mnemonic-toolkit**; owning phase: **none — ownerless residue; latent until two pins share a page**)
@@ -919,16 +927,65 @@ can never be mistaken for BIP-48.
 - **Surfaced:** 2026-10-31 bug hunt #9; triage CONFIRMED (`ms decode` → `error: unhandled ms_codec::Error variant: Error("unknown mnem wordlist-language code: 10")`, exit 1); graded Minor (fails closed; needs a foreign or newer encoder).
 - **Where:** `crates/ms-cli/src/error.rs` `From<ms_codec::Error>` (no `MnemUnknownLanguage` arm).
 - **Fix (for later):** add the arm `FormatViolation`, exit 2, JSON kind `"MnemUnknownLanguage"`, `details: {"got": <code>}`, message exactly `unknown mnem wordlist-language code <code> (known codes are 0-9)`. Not `fix-09.patch`'s text (Rust range syntax `(0..=9)`); not `FutureFormat`/exit 3.
-- **RED row:** `crates/ms-cli/tests/bughunt.rs::bughunt_ms_09_mnem_unknown_language_unhandled`, `#[ignore = "deferred-minor: ms-cli-mnem-unknown-language-catch-all"]`.
+- **RED row:** `crates/ms-cli/tests/bughunt.rs::bughunt_ms_09_mnem_unknown_language_unhandled` (un-ignored by the fix).
 - **Why deferred:** Minor; the FIX PR carries only C and I.
-- **Status:** `deferred-minor`
+- **Update 2026-11-26:** the constellation exit codes moved the catch-all to 101 (INTERNAL), so this became an Important (exit-codes impl review I1). The arm landed as prescribed, and `error.rs` `from_ms_codec_every_variant_has_its_class` now reads ms-codec's `pub enum Error` and fails on any variant without a row.
+- **Status:** `resolved ce20d5a`
 - **Tier:** text / exit code (non-gating)
+
+### `ms-exit-codes-manual-lockstep` — the toolkit manuals still state ms's old exit codes (repo: **mnemonic-toolkit** `docs/manual` and `docs/manual-gui`; owning phase: the toolkit PR that pins the first ms-cli release with the constellation codes)
+
+- **Surfaced:** 2026-11-26, final exit-code review M-6 (the line list lived only in the implementer's report, outside any repo).
+- **What:** ms-cli exits with the constellation codes (CHANGELOG ms-cli Unreleased "Changed (breaking: exit codes)"). The manual chapters must move in lockstep:
+  - `docs/manual/src/40-cli-reference/43-ms.md`:
+    - `:47` and `:249`: existing `--out` "exit 64" → 8.
+    - `:342` `kind: share`: a share that would not combine (index `s`, bad length) exits 2; a combinable share 0.
+    - `:368` verify `--phrase` mismatch 4 → 1.
+    - `:411` digest-shaped phrase 1 → 8.
+    - `:784-791` repair table: 0 clean (a clean share is echoed at 0 too); 20 corrected, card or share (was 4); 22 corrected but neither card nor share (printed, `--out` not written); 2 uncorrectable, or a clean string that is neither (also empty input); 8 an argv secret or `--out` is stdout; 32 I/O (was 1); 64.
+    - `:793-815` and `:837`: exit-4/5 prose → 20 (16 + 4).
+    - Repair JSON: at 22 `not_a_card: {kind, message}` follows `verdict`. For a share, `share: {threshold, index}` follows. Both fields are absent otherwise.
+    - `:889-894` gen-man I/O 1 → 32.
+    - `:900` stdout failure: adds 32 to the verb's code (0→32, 20→52, 2→34); 64 is kept. Not detected on Windows (see `ms-closed-stdout-windows-gap`).
+    - derive flag table: `--account` is 0 to 2147483647; a larger value is 64, with nothing read.
+    - `@env:` with a bad name is 64 before anything is read; unset is 32; a non-UTF-8 value is 2.
+    - Each verb's `-h`/`--help` now ends with an `Exit status:` line; mirror it if the chapter quotes the help.
+    - Empty input names itself: `the input is empty (stdin)`, exit 2.
+  - `docs/manual-gui/src/60-ms/`:
+    - `62-inspect.md:84`: 1 → 2; a would-not-decode report exits 2.
+    - `63-encode.md:272-276`: 1 → 2.
+    - `64-decode.md:158`: 1 → 2. `:160` reserved tag: was "exit 3, silent"; now 2 with the stderr error line.
+    - `65-verify.md:5-7,15,27,34,49,179,186-191`: 3 → 2 (no OK line), 4 → 1, contention 1 → 64, parse errors 1 → 2.
+    - `66-vectors.md:37`: 1 → 101.
+    - `67-split.md:231-232`: K/N 1 → 64; existing `--out` 64 → 8.
+    - `68-combine.md`, `6a-repair.md`, `6c-hashlock.md`: the same moves. For repair this includes 20/22, the share rule and the two JSON fields.
+  - New JSON `kind`s `Refused`, `Io`, `Internal`, `MnemUnknownLanguage`; an existing `--out` moved from `Usage` to `Refused` (GUI manual and mnemonic-gui).
+- **Companion:** mnemonic-toolkit `design/FOLLOWUPS.md` (to be mirrored by the toolkit agent with these lines).
+- **Status:** `open`
+- **Tier:** `cross-repo`
+
+### `ms-closed-stdout-windows-gap` — a closed stdout still exits 0 with the output lost on Windows and on Unix targets without the probe (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
+
+- **Surfaced:** 2026-11-26, exit-code impl review M4 and final review M-8.
+- **Where:** `crates/ms-cli/src/sink.rs`: the `closed_fds` constructor probe is cfg'd to linux, android, freebsd, netbsd, openbsd, dragonfly and macos, and `read_only` is `false` off unix.
+- **What:** std reopens a closed standard handle as a success on Windows. On illumos, Solaris, AIX and Haiku the probe is not built. On these platforms `ms vectors >&-` exits 0 with the output lost, against R8. Documented in the CHANGELOG and `SPEC_ms_cli_v0_1.md` §6.
+- **Fix (for later):** on Windows, check `GetStdHandle(STD_OUTPUT_HANDLE)` for null or `INVALID_HANDLE_VALUE` at the first stdout write and record an EBADF equivalent. Extend the unix cfg list once each target's constructor section is confirmed. The macOS and BSD probes were not run either; they are built only.
+- **Status:** `open`
+- **Tier:** exit code (non-gating)
+
+### `ms-out-same-file-as-input` — `ms encode --in F --out F` overwrites F, exit 0 (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
+
+- **Surfaced:** 2026-11-26, final exit-code review (cross-CLI table, "`--out` is an input"). The behaviour is older than the exit-code change.
+- **What:** md and mk refuse an `--out` that is the same file as an input (8, REFUSED). ms refuses only an `--out` that is stdout. `ms encode --in F --out F` replaces the phrase file with the card, exit 0, and `ms repair --in F --out F` exits 20. Losing the phrase file to its own card is recoverable only from the card.
+- **Fix (for later):** in `out.rs`, refuse an `--out` whose device and inode, or whose canonical path, equals `--in`'s before anything is read (8, `Refused`). Cover `encode`, `repair`, `split`, `hashlock` and `combine`, with a row per verb.
+- **Status:** `open`
+- **Tier:** exit code / data safety (non-gating)
 
 ### `ms-repair-accepts-mixed-case-with-typo` — `decode_with_correction` repairs a mixed-case string that also has an error, though the same string without the error is refused (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
 
 - **Surfaced:** 2026-10-31 bug hunt (unrated item X1); triage CONFIRMED as behaviour; graded Nit (the output is the right codeword, exit 4 UNVERIFIED; BIP-93 line 159 permits treating wrong-case characters as erasures; the defect is inconsistency with `decode`/`combine`, U4).
 - **Where:** `crates/ms-codec/src/decode.rs` `parse_ms1_symbols` (case-folds every character).
-- **Fix (for later):** `decode_with_correction` refuses a mixed-case string with the same `Codex32(InvalidCase(..))` that `decode` returns for it, naming the same character (`ms decode` names `S` for `ms10entrSqz4…` and `s` for `MS10ENTRsQZ4…`); message `mixed case at character '<c>' (codex32 strings must be all-lower or all-upper)`, exit 1. Not `fix-x1.patch` verbatim (it names the first uppercase character).
+- **Fix (for later):** `decode_with_correction` refuses a mixed-case string with the same `Codex32(InvalidCase(..))` that `decode` returns for it, naming the same character (`ms decode` names `S` for `ms10entrSqz4…` and `s` for `MS10ENTRsQZ4…`); message `mixed case at character '<c>' (codex32 strings must be all-lower or all-upper)`, exit 2 (was 1 before the 2026-11-26 constellation exit codes). Not `fix-x1.patch` verbatim (it names the first uppercase character).
 - **RED row:** `crates/ms-codec/tests/bughunt.rs::bughunt_ms_x1_mixed_case_correction`, `#[ignore = "deferred-minor: ms-repair-accepts-mixed-case-with-typo"]`.
 - **Why deferred:** Nit; the FIX PR carries only C and I.
 - **Status:** `deferred-minor`
@@ -1010,7 +1067,7 @@ can never be mistaken for BIP-48.
 - **Status:** `deferred-minor`
 - **Tier:** `cross-repo`, docs (non-gating)
 
-### `ms-repair-exit-table-char-outside-alphabet` — the `ms repair` exit table's row 2 ("structural ms1 error before correction could run") misleads for a character outside the alphabet, which exits 1 (repo: **mnemonic-toolkit** manual `43-ms.md`, companion PR; owning phase: **none — ownerless residue**)
+### `ms-repair-exit-table-char-outside-alphabet` — the `ms repair` exit table's row 2 ("structural ms1 error before correction could run") misleads for a character outside the alphabet, which exits 1, now 2 under the 2026-11-26 constellation exit codes (repo: **mnemonic-toolkit** manual `43-ms.md`, companion PR; owning phase: **none — ownerless residue**)
 
 - **Surfaced:** 2026-11-01, FIX review r1 M-6 (`design/agent-reports/bughunt-fix-review-r1-ms.md`).
 - **Where:** `docs/manual/src/40-cli-reference/43-ms.md` exit table (line 780 onward at `c2b09861`); FIX 5.3 keeps it as is. A character outside the alphabet (including a typed `?`, which the primer now discusses) is exactly that structural error, yet #7's message exits 1. It fails closed.
@@ -1031,7 +1088,7 @@ can never be mistaken for BIP-48.
 ### `ms-invalid-char-message-invisible-char` — the #7 message names the character as typed, so an invisible character prints invisibly (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
 
 - **Surfaced:** 2026-11-01, FIX review r1 N-1 (`design/agent-reports/bughunt-fix-review-r1-ms.md`).
-- **Where:** `friendly_codex32` text for `InvalidChar(c)` (`crates/ms-cli/src/error.rs`). A pasted U+200B gives `error: invalid character '​' (not in codex32 alphabet)`, exit 1 (measured); `ms decode` says `string length 53 …` for the same input.
+- **Where:** `friendly_codex32` text for `InvalidChar(c)` (`crates/ms-cli/src/error.rs`). A pasted U+200B gives `error: invalid character '​' (not in codex32 alphabet)`, exit 1 (measured; 2 since the 2026-11-26 constellation exit codes); `ms decode` says `string length 53 …` for the same input.
 - **Fix (for later):** an escaped form (`'\u{200b}'`) for non-printing characters would name it.
 - **Why deferred:** Nit; the FIX PR carries only C and I.
 - **Status:** `deferred-minor`
@@ -1246,7 +1303,7 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 
 - **Surfaced:** 2026-11-13, the crash sweep's F1 family rule (coordinator `agent-reports/grade-mk-crash-sweep-1.md` Q4) and the ms triage (`agent-reports/triage-ms-output-errors.md`); graded in `agent-reports/grade-ms-md-output-errors.md`: full stdout Important, silent exit 0 Important, closed reader Minor (fixed here at no extra cost).
 - **Where:** every `println!`/`print!` of `crates/ms-cli/src`, the four direct writers (`cmd/decode.rs` `emit_preimage`, `cmd/split.rs` `emit_text`, `cmd/derive.rs` text, `cmd/hashlock.rs`), and clap's `e.print().ok()` in `main.rs`.
-- **What:** One stdout path, `src/sink.rs` (`out.rs` is `--out FILE`): a closed pipe stops the output and keeps the verb's code; any other stdout error prints `ms: cannot write the output: <error>` and exits 1 for an `Ok` return (0, `repair`'s 4), keeping an `Err` return's code (1, 2, 3, 4, 64); a stderr error is ignored. Rows: `tests/output_errors.rs`.
+- **What:** One stdout path, `src/sink.rs` (`out.rs` is `--out FILE`): a closed pipe stops the output and keeps the verb's code; any other stdout error prints `ms: cannot write the output: <error>` and exits 1 for an `Ok` return (0, `repair`'s 4), keeping an `Err` return's code (1, 2, 3, 4, 64); a stderr error is ignored. Since the 2026-11-26 constellation exit codes it ADDS 32 to the verb's code below 64 (0 becomes 32, `repair`'s 20 becomes 52) and keeps 64 and 101. Rows: `tests/output_errors.rs`.
 - **Companion:** mnemonic-toolkit `design/FOLLOWUPS.md::ms-manual-when-stdout-fails` (the `43-ms.md` section; it lands with the toolkit PR that pins the first ms-cli release carrying this fix).
 - **Status:** `resolved cf996a7`
 - **Tier:** `cross-repo`
@@ -1292,7 +1349,7 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 - **Where:** `crates/ms-cli/src/cmd/split.rs` (`run`, `write_shares`), `crates/ms-cli/src/out.rs` (`refuse_existing_out`, `write_artifact_create_new`).
 - **What:** `--out FILE` over an existing file exited 0 and replaced the old set; a new set does not combine with the old one (`id mismatch among shares`). Now exit 64 before the secret is read, and the create is `create_new`. Rows: `tests/split_out_refuses_existing.rs`, the unit test in `cmd/split.rs`.
 - **Companion:** mnemonic-toolkit `design/FOLLOWUPS.md::ms-split-out-refuses-existing-manual` (`43-ms.md`, `67-split.md`); mnemonic-gui `design/FOLLOWUPS.md::ms-split-out-help-mirror` (`src/schema/ms.rs` split `--out` help).
-- **Status:** `open`
+- **Status:** `resolved 97d5170` (PR 27) (verified shipped 2026-11-28 incomplete-CLI survey: `split.rs:203,293`, `out.rs:97-146` `refuse_existing_out` / `write_artifact_create_new`; rows `tests/split_out_refuses_existing.rs`).
 - **Tier:** `cross-repo`
 
 ### `ms-split-out-review-minors` — Minors and Nits of the `split --out` refusal review (repo: **mnemonic-secret**; owning phase: **none — ownerless residue**)
@@ -1369,7 +1426,11 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 - [ms-mlock-unpin-not-refcounted] status=open grade=M kind=secret owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R1 repo=mnemonic-secret :: unconditional munlock on drop (mlock.rs:85-97) can unpin a page another live pin covers; latent (one caller, derive.rs:518) (2026-11-24: regraded M, converted)
 - [ms-codex32-parts-short-data-panic] status=open grade=M kind=input owner=fix-bughunt1119-ms-codex32-ctors filed=2026-11-24 src=bug-hunt-2026-11-19-R2 repo=mnemonic-secret :: Codex32String parts_inner slices unguarded (codex32/mod.rs:255-270) and panics on a long-HRP short-data checksum-valid string (2026-11-24: regraded M, converted)
 - [ms-too-many-errors-says-more-than-8] status=open grade=M kind=ux owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R3 repo=mnemonic-secret :: "more than 8 errors" for 5 substitutions (ms-codec error.rs:240, ms-cli error.rs:218); say 4 substitutions, keep bound:8 (2026-11-24: regraded M, converted)
-- [ms-cli-mnem-unknown-language-catch-all] status=open grade=M kind=ux owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R4 repo=mnemonic-secret :: reserved Mnem language code hits the catch-all (ms-cli error.rs:299), exit 1; add a typed exit-2 arm (2026-11-24: regraded M, converted)
+- [ms-cli-mnem-unknown-language-catch-all] status=resolved grade=M kind=ux owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R4 repo=mnemonic-secret :: reserved Mnem language code hit the catch-all (exit 1, then 101 under the constellation codes); typed exit-2 arm added in the exit-code fold (2026-11-24: regraded M, converted)
+- [ms-exit-codes-manual-lockstep] status=open grade=M kind=docs owner=toolkit filed=2026-11-26 src=exit-codes-final-review-M-6 repo=mnemonic-toolkit :: 43-ms.md and manual-gui 60-ms still state ms's old exit codes; line list in the full entry
+- [ms-closed-stdout-windows-gap] status=open grade=M kind=exit owner=none filed=2026-11-26 src=exit-codes-impl-review-M4 repo=mnemonic-secret :: closed stdout exits 0 with output lost on Windows and unprobed unix (sink.rs closed_fds cfg list)
+- [ms-out-same-file-as-input] status=open grade=M kind=data owner=none filed=2026-11-26 src=exit-codes-final-review-table repo=mnemonic-secret :: `ms encode --in F --out F` overwrites F at 0; md and mk refuse with 8
+- [ms-codec-corrections-on-decode-failure] status=open grade=N kind=api owner=none filed=2026-11-26 src=exit-codes-impl-review-N2 repo=mnemonic-secret :: `ms repair` re-runs the BCH steps in ms-cli (`cmd/repair.rs` `correct_only`) to show a corrected string that does not decode (exit 22); next ms-codec minor: return the corrections with the post-correction decode error (e.g. `decode_with_correction` -> `Err` carrying `Vec<CorrectionDetail>`, or a `correct(s) -> Result<Vec<CorrectionDetail>>`), then drop `correct_only`. Drift guard until then: `cmd::repair::tests::correct_only_matches_decode_with_correction`
 - [ms-repair-accepts-mixed-case-with-typo] status=open grade=N kind=input owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R5 repo=mnemonic-secret :: decode_with_correction lowercases before the case check (decode.rs:173-174), so repair accepts mixed case when one typo is also present (2026-11-24: regraded N, converted)
 - [ms-combine-accepts-non-ms-hrp] status=open grade=M kind=input owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R6 repo=mnemonic-secret :: combine_shares (shares.rs:207-229) has no HRP check; a foreign-HRP set recombines while decode refuses WrongHrp (2026-11-24: regraded M, converted)
 - [ms-length-error-lists-entr-set-only] status=open grade=M kind=ux owner=none filed=2026-11-24 src=bug-hunt-2026-11-19-R7 repo=mnemonic-secret :: decode length error lists only VALID_STR_LENGTHS (decode.rs:51, ms-cli error.rs:91,114), omitting mnem and preimage lengths; report the union (2026-11-24: regraded M, converted)
@@ -1395,3 +1456,26 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 - [ms-doclint-test-cleanup-no-force] status=open grade=N kind=test owner=none filed=2026-11-24 src=coordinator/agent-reports/whole-diff-ms43.md#n1 repo=mnemonic-secret :: ci/bh1119-doc-lint.test.sh cleanup removes the clone without a force flag, which could prompt on 0444 clone files with a tty stdin; unobserved on a pty.
 - [ms-printed-fix-gate-mktemp-leak] status=open grade=M kind=tooling owner=none filed=2026-11-24 src=coordinator/agent-reports/whole-diff-ms43.md repo=mnemonic-secret :: scripts/ms-printed-commands-fix-gate.sh:27 leaks a mktemp dir (no trap).
 - [ms-out-writes-second-look-untested-closed] status=closed@da0609d7 grade=N kind=docs owner=none filed=2026-11-24 src=coordinator/agent-reports/fold-ms42-s2-i1.md refs=ms-out-writes-second-look-untested repo=mnemonic-secret :: ms-out-writes-second-look-untested (grade I, filed open 2026-11-24 in 3334a7f4) was already fixed by da0609d7 in #42 before merge; convert that line to closed@da0609d7 when next touched.
+- [ms-codec-correct-checksum-release] status=open grade=L kind=release owner=none filed=2026-11-25 src=BugHunt-2026-11-25-fable.md#ms1 repo=mnemonic-secret :: ms-cli's K-of-N share repair (ms#1) calls the new additive `ms_codec::correct_checksum`, which is not in ms-codec 0.10.1 on crates.io while ms-cli pins `ms-codec = "=0.10.1"` (path); publishing ms-cli needs an ms-codec release carrying it and the pin moved (Brian's call).
+- [ms-bh1125-toolkit-parity] status=open grade=L kind=cross-repo owner=none filed=2026-11-25 src=BugHunt-2026-11-25-fable.md#ms2,ms3 refs=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-fable.md#minor repo=mnemonic-toolkit :: the toolkit shares the passphrase rule (vectors/passphrase_channels.json) and repair text with ms-cli: consider the same control-character passphrase warning (ms#3) and a share-specific note in `mnemonic ms-shares combine` (ms#1); the manual's ms chapter (43-ms.md) should mention the new `ms encode`/`ms split` refusal of a non-English --language with --hex, the `ms combine` default-language annotation and the `ms repair` share path. Fable review M1: three shipped manual lines are now false ("--language ... ignored under --hex"): toolkit docs/manual/src/40-cli-reference/43-ms.md:87 and :255, and docs/manual-gui/src/60-ms/67-split.md:35 (plus mnemonic-gui src/schema/ms.rs:612, see ms-bh1125-gui-split-hex-language); they fail closed (a usage error), and the manual is knowingly behind until the next ms pin bump. Companion entries in mnemonic-toolkit's and mnemonic-gui's FOLLOWUPS are owed.
+- [ms-bh1125-gui-split-hex-language] status=open grade=M kind=cross-repo owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r1.md#m1 repo=mnemonic-gui :: mnemonic-gui src/schema/ms.rs:607-616,990-996 has no conditional hiding --language under --hex for ms split and its help says --language is "ignored under --hex"; a non-English selection plus --hex now exits 64 (fails closed, help text false). Proposed fix (r1): add an `ms_split` conditional in src/form/conditional.rs mirroring `ms_encode`'s (hide --language when --hex is set) and correct the help text.
+- [ms-bh1125-spec-hex-language] status=open grade=M kind=docs owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r1.md#m2 repo=mnemonic-secret :: design/SPEC_ms_cli_v0_1.md:57 still says --language is "ignored under --hex"; ms#2 now refuses a non-English --language with --hex.
+- [ms-bh1125-correct-checksum-length] status=open grade=M kind=input owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r1.md#m4 repo=mnemonic-secret :: ms_codec::correct_checksum (decode.rs:299-350) does not bound string length. Mechanism as corrected by review r2 (design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r2.md#minor, reproduced): an error at an aliased position is refused (chien_search finds two roots, so TooManyErrors), not mis-corrected; the exposure is that on a string of the wrong length correct_checksum can return Ok with genuine short-code corrections, or Ok "clean" when an equal-magnitude error pair 93 apart cancels, for a string that is no valid codex32/ms1. ms repair cannot use it (the share path needs decode's IsShareNotSingleString, which requires a valid length), but ms combine's new note can wrongly send the holder to ms repair, and a library caller that treats Ok as validity is misled. Proposed fix: refuse lengths outside the ms1 set inside correct_checksum. Note (r2): that also changes decode_with_correction, so an over-long string with an aliased error would get UnexpectedStringLength instead of TooManyErrors (ms repair exit 2 "more than 8 errors" today), an error kind the toolkit's RepairError mapping consumes; it needs a toolkit parity check and tests for r2's probes P2b, P2c and P2d. (r1 M3, the release of this API, is already ms-codec-correct-checksum-release.)
+- [ms-bh1125-review-nits] status=open grade=N kind=docs owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r1.md#nits refs=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-fable.md#nit repo=mnemonic-secret :: (1) ms repair --help omits the share path; (2) the ms#2 refusal's printed remedy drops --json and --group-size (corrected by the Fable review N3: --out is kept, e.g. `ms encode --out='e.out' --phrase - --language japanese`); (3) the corrected share is briefly in an unscrubbed buffer (repair.rs:170, matches existing posture); (4) the ms#3 warning says "--passphrase from stdin" for --passphrase-stdin (side note, out of scope: `char::is_control` misses U+200B, U+00A0 and U+2028, so those still draw no warning); (5) no regression test for a damaged index-s share; (6) repair JSON cannot tell a corrected share from a corrected single card (schema shared with the toolkit).
+- [ms-bh1125-review-r2-nits] status=open grade=N kind=docs owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-r2.md#nit repo=mnemonic-secret :: (1) `ms-codec-correct-checksum-release` carries grade=L (outside the I/M/N scale) and does not cite review r1, which folded r1 M3 into it; add the r1 src; (2) `ms-bh1125-gui-split-hex-language` has no companion line in mnemonic-gui's FOLLOWUPS.md (its `bh1125-gui-review-r1-residue` section), against the mirrored-companion convention; (3) the new share path in ms repair (repair.rs:161-175) inherits `ms-repair-accepts-mixed-case-with-typo`: a mixed-case damaged share is repaired (exit 4) while the same undamaged share is refused as mixed case; when that is fixed, put the case check in correct_checksum so the share path and the combine note are covered.
+- [ms-bh1125-review-fable-nits] status=open grade=N kind=docs owner=none filed=2026-11-25 src=design/agent-reports/bughunt-2026-11-25-mnemonic-secret-review-fable.md#nit repo=mnemonic-secret :: (N1) `ms combine`'s note (combine.rs:238) says "share I of N is not an ms1 share string" for a share with one character outside the codex32 alphabet (b, i, o, 1); for Error::Codex32(InvalidChar) say it holds a character not in the codex32 alphabet that `ms repair` cannot correct, keeping the current text for WrongHrp; (N2) no regression rows in tests/bh1125_share_repair.rs for header damage on a share (threshold 2 to 0, index to s), which work by probe through decode_with_correction and the `index != 's'` guard (repair.rs:162); add two rows.
+- [ms-seed-xprv-payload-framing-plan] status=open grade=M kind=ux owner=none filed=2026-11-28 src=ms#52 :: Plan framing for the seed (64 B) and xprv (78 B) payloads (Brian 2026-11-28: keep, do not retire; warn and never exit 0 until they work); toolkit @N.xprv slot depends on it.
+- [ms-cli-spec-exit3-stale] status=open grade=M kind=docs owner=none filed=2026-11-29 src=rv-ms52-s1-1129#m1 :: design/SPEC_ms_cli_v0_1.md:208 and :466 still specify verify's stdout `OK: valid future format` for a reserved tag; ms#52 removed it.
+- [ms-repair-reserved-tag-hides-correction] status=open grade=M kind=ux owner=none filed=2026-11-29 src=rv-ms52-s1-1129#m4 :: ms repair on a reserved-tag card with a correctable error corrects it, then exits 3 without saying an error was corrected.
+- [ms-inspect-reserved-tag-exit0] status=open grade=M kind=ux owner=none filed=2026-11-29 src=rv-ms52-s1-1129#m5 :: ms inspect exits 0 with FAIL on a reserved-tag card; confirm Brian ruling 8 (never exit 0) does not reach inspect.
+- [ms-verify-future-format-dead-ok0] status=open grade=N kind=tooling owner=none filed=2026-11-29 src=rv-ms52-s1-1129#n1 :: verify.rs reserved-tag arm keeps an unreachable `return Ok(0)`; return Err(FutureFormat) directly and drop emit_future_format.
+- [ms-argv-guard-accept-warn] status=open grade=M kind=ux owner=after-w3 filed=2026-11-29 src=design/SPEC_repair_move.md#32 refs=toolkit-argv-guard-accept-warn repo=mnemonic-secret :: ms's argv guard changes from refusing (8) a secret ms1 share on argv to accept + warn per Brian 2026-11-29 (Batch 5b): used as given, normal output and exit code, stderr warning that never echoes it plus the purge block; in lockstep with the toolkit (SPEC_repair_move section 3.2 item 4).
+- [ms-verify-comment-nothing-checked] status=open grade=M kind=docs owner=none filed=2026-11-29 src=re-rv-ms52-s1-1129 :: crates/ms-cli/src/cmd/verify.rs:113 comment still says "nothing was checked"; reword to "only the checksum was checked" (or drop with the literal `return Ok(0)`, rv-ms52-s1 N1).
+- [ms-hide-repair-subcommand] status=open grade=M kind=ux owner=repair-move filed=2026-11-30 src=coordinator/agent-reports/unfinished-sweep-1201.md#a16 refs=repair-move repo=ms :: Hide ms repair (ms-cli/src/main.rs:166-182 still shows Repair) now that repair moves to mnemonic repair. Held by the no-crates.io rule: ms-codec-v0.10.2 is tagged but not published. Only the broad repair-move slug covers it.
+- [ms-46-secmn-batch-draft] status=open grade=M kind=tooling owner=after-w4 filed=2026-11-30 src=coordinator/agent-reports/unfinished-sweep-1201.md#a25 repo=ms :: ms #46 (Secret M/N batch ms-2, branch fix/secmn-ms-2-1125) is a stale open draft since 2026-11-25; #45 is merged. Only continuity mentions it. Rebase and land it, or close it with a recorded reason.
+- [ms-out-stream-alias-macos] status=open grade=M kind=input owner=none filed=2026-11-30 src=descriptor-mnemonic/design/FIX_md_macos_out_stdio_alias.md#8 refs=io-lib-stdio-alias-identity repo=ms :: macOS: crates/ms-cli/src/out.rs:86 same_file(Endpoint::Path(path), [Stdout]) stats the --out path, so a stream-alias --out never matches stdout there; untested; fixed by io-lib-stdio-alias-identity.
+- [ms-flaky-share-plate-test] status=open grade=M kind=test owner=alpha-residue filed=2026-12-01 src=crates/ms-cli/tests/exit_codes_constellation.rs:409 repo=ms :: repair_of_a_share_plate_is_0_or_20 asserts !share.starts_with("ms12s") on a share whose id char is random, so it fails about 1 run in 32; it stopped the ms-r4c release (ci/staging run 46442586967, aarch64 musl); make the share deterministic or drop the prefix assertion. (reports: release-ms-r4c-1130.md)
+- [ms-readme-status-line-stale] status=open grade=N kind=docs owner=alpha-residue filed=2026-12-01 src=README.md:5 repo=ms :: the Status line still reads "ms-codec 0.10.1 / ms-cli 0.21.0" though ms-codec 0.10.2 and ms-cli 0.22.0 are out (rv-prep-ms-r4 Minor); bump it in each release-prep PR. (reports: prep-ms-r4-1130.md, rv-prep-ms-r4-1130.md)
+- [ms-fuzz-lock-codec-version-drift] status=open grade=N kind=tooling owner=alpha-residue filed=2026-12-01 src=fuzz/Cargo.lock:133 repo=ms :: the tracked fuzz/Cargo.lock keeps ms-codec at 0.10.1 and drifts on every release, and the gate's fuzz-build then dirties the tree; bump it in the prep PR or stop tracking the version. (reports: prep-ms-r4-1130.md, rv-prep-ms-r4-1130.md)
+- [ms-io-lib-pin-behind] status=open grade=N kind=supply owner=alpha-residue filed=2026-12-01 src=crates/ms-cli/Cargo.toml:29 repo=ms :: mnemonic-io-lib is pinned at "0.1.3" (comment :21-22: published from mnemonic-engrave 12adba30) while mnemonic-engrave has released 0.1.4 with stdio_alias_of still private; decide whether to move to 0.1.4 or record why 0.1.3 stays (sibling-ref scan of io-lib v0.1.3). (reports: release-ms-r4c-1130.md)
+- [ms-claude-md-codex32-contact-surface-stale] status=open grade=M kind=docs owner=alpha-residue filed=2026-12-01 src=coordinator/agent-reports/rv-docs-g4-ms-1201.md#m1 :: CLAUDE.md:60 still says the vendored codex32 contact surface "is concentrated in crates/ms-codec/src/envelope.rs", but crate::codex32:: is also used in decode.rs, error.rs, inspect.rs and shares.rs (e.g. shares.rs:233, error.rs:303); say "mostly envelope.rs (also decode.rs, error.rs, inspect.rs, shares.rs use crate::codex32::)" or drop "concentrated".

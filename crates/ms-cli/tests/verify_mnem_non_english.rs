@@ -133,22 +133,23 @@ fn round_trip_label_shows_wire_language() {
     );
 }
 
-/// EXIT-3 NO-REGRESSION: a reserved-tag future-format string still exits 3 via
-/// `emit_future_format` (the Err-leg is preserved verbatim; the Ok-arm refactor
-/// did NOT drop it). Built like the existing `verify_future_format.rs` fixture.
+/// NO-REGRESSION: a reserved-tag future-format string still exits 2 (INVALID)
+/// through the `CliError::FutureFormat` error (the Err-leg is preserved; the
+/// Ok-arm refactor did NOT drop it). Built like the existing `verify_future_format.rs` fixture.
 #[test]
-fn reserved_tag_still_exits_3() {
+fn reserved_tag_exits_2() {
     let mut data = vec![0x00u8];
     data.extend_from_slice(&[0xAAu8; 16]);
     let s = Codex32String::from_seed("ms", 0, "seed", Fe::S, &data)
         .unwrap()
         .to_string();
     let o = ms(&["verify", &s]);
-    assert_eq!(code(&o), 3, "reserved tag must exit 3; stderr: {}", err(&o));
+    assert_eq!(code(&o), 2, "reserved tag must exit 2; stderr: {}", err(&o));
     assert!(
-        out(&o).contains("OK: valid future format (v0.2+, tag seed)"),
-        "exit-3 future-format message: {}",
-        out(&o)
+        out(&o).is_empty() && err(&o).contains("is planned but not yet supported"),
+        "future-format: stdout {:?}, stderr {:?}",
+        out(&o),
+        err(&o)
     );
 }
 
