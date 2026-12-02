@@ -137,8 +137,9 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
     #[cfg(unix)]
     let _echo = {
         use std::os::fd::AsRawFd;
-        file.is_terminal()
-            .then(|| crate::passphrase_input::EchoOff::new_on(file.as_raw_fd()))
+        file.is_terminal().then(|| {
+            crate::passphrase_input::echo_off_or_warn(file.as_raw_fd(), &mut io::stderr().lock())
+        })
     };
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
     file.read_to_string(&mut buf).map_err(fail)?;
@@ -194,7 +195,7 @@ pub(crate) fn read_stdin() -> Result<Zeroizing<String>> {
     // At a terminal, echo off for the read (restored by the guard's drop).
     let _echo = io::stdin()
         .is_terminal()
-        .then(crate::passphrase_input::EchoOff::new);
+        .then(|| crate::passphrase_input::echo_off_or_warn(0, &mut io::stderr().lock()));
     io::stdin()
         .read_to_string(&mut buf)
         .map_err(|e| read_error(format!("failed to read stdin: {}", e), &e))?;

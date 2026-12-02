@@ -300,8 +300,10 @@ pub(crate) const ECHO_SHOWN_WARNING: &str =
 /// only way a read site turns echo off: no caller sees the `bool`.
 pub(crate) fn echo_off_or_warn(fd: i32, err: &mut impl std::io::Write) -> EchoOff {
     let (guard, off) = EchoOff::new_on(fd);
-    // RED stub: never warns.
-    let _ = (off, &err);
+    if !off {
+        // A closed stderr loses only the warning.
+        let _ = writeln!(err, "{ECHO_SHOWN_WARNING}");
+    }
     guard
 }
 
