@@ -137,6 +137,10 @@ fn hashlock_phrase_stdin_does_not_echo_at_a_terminal() {
         !shown.contains(PHRASE),
         "the terminal displayed the phrase:\n{shown}"
     );
+    assert!(
+        !shown.contains("echo cannot be turned off"),
+        "echo was turned off, yet the warning was shown:\n{shown}"
+    );
 }
 
 /// HD-E. MUTATION: `--hashlock-phrase -` through `prompt_if_terminal` +
@@ -172,6 +176,10 @@ fn ms1_read_from_stdin_does_not_echo_at_a_terminal() {
         !shown.contains(MS1),
         "the terminal displayed the ms1 string:\n{shown}"
     );
+    assert!(
+        !shown.contains("echo cannot be turned off"),
+        "echo was turned off, yet the warning was shown:\n{shown}"
+    );
 }
 
 /// MUTATION: drop the echo-off guard `let _echo = ...` (the `is_terminal()` branch)
@@ -199,6 +207,10 @@ fn ms1_read_in_dev_tty_does_not_echo_at_a_terminal() {
     assert!(
         !shown.contains(MS1),
         "the terminal displayed the ms1 string:\n{shown}"
+    );
+    assert!(
+        !shown.contains("echo cannot be turned off"),
+        "echo was turned off, yet the warning was shown:\n{shown}"
     );
 }
 

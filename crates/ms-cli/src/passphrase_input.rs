@@ -289,6 +289,22 @@ impl EchoOff {
     }
 }
 
+/// hashlock-echo-bool-ignored: the line printed, before the read, when a
+/// terminal's echo cannot be turned off (the sibling mr-cli prints the same
+/// shape, mr noecho.rs SHOWN). The read goes on with the echo on.
+pub(crate) const ECHO_SHOWN_WARNING: &str =
+    "warning: the terminal's echo cannot be turned off here: what you type will be shown as it is typed";
+
+/// Echo off on terminal `fd` for a secret read. When the terminal refuses,
+/// [`ECHO_SHOWN_WARNING`] goes to `err` and the read proceeds visible. The
+/// only way a read site turns echo off: no caller sees the `bool`.
+pub(crate) fn echo_off_or_warn(fd: i32, err: &mut impl std::io::Write) -> EchoOff {
+    let (guard, off) = EchoOff::new_on(fd);
+    // RED stub: never warns.
+    let _ = (off, &err);
+    guard
+}
+
 impl Drop for EchoOff {
     fn drop(&mut self) {
         #[cfg(unix)]
@@ -631,6 +647,38 @@ pub(crate) fn control_char_warning(origin: &str) -> String {
          (after removing one trailing newline); it is used exactly as read, and most wallets \
          cannot type it -- check for an extra blank line or a second line"
     )
+}
+
+#[cfg(all(test, unix))]
+mod echo_warn_tests {
+    use super::*;
+
+    /// A pipe is not a terminal, so tcgetattr fails on it: the real
+    /// echo-off path reports "not disabled" and the warning is printed.
+    #[test]
+    fn echo_off_or_warn_warns_when_echo_stays_on() {
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+        let mut err: Vec<u8> = Vec::new();
+        let g = echo_off_or_warn(fds[0], &mut err);
+        drop(g);
+        unsafe {
+            libc::close(fds[0]);
+            libc::close(fds[1]);
+        }
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            format!("{ECHO_SHOWN_WARNING}\n")
+        );
+    }
+
+    #[test]
+    fn echo_shown_warning_text() {
+        assert_eq!(
+            ECHO_SHOWN_WARNING,
+            "warning: the terminal's echo cannot be turned off here: what you type will be shown as it is typed"
+        );
+    }
 }
 
 #[cfg(test)]
