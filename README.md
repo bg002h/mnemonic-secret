@@ -2,7 +2,7 @@
 
 Reference implementation of the **ms1** backup format — BIP-93 codex32 directly applied to **BIP-39 entropy** (and to hashlock preimages) for steel-engravable backups with strong BCH error correction. Sibling to [`md1`](https://github.com/bg002h/descriptor-mnemonic) (wallet descriptors) and [`mk1`](https://github.com/bg002h/mnemonic-key) (xpubs); the three engrave together as a coherent restoration bundle.
 
-Status: ms-codec 0.10.1 / ms-cli 0.21.0. Three payload kinds ship: `entr` (BIP-39 entropy), `mnem` (BIP-39 entropy plus its wordlist language) and the hashlock `preimage` (32 bytes, id `hash`). K-of-N share encoding of `entr` and `mnem` secrets ships too (`encode_shares` / `combine_shares`; `ms split` / `ms combine`). See [`MIGRATION.md`](MIGRATION.md) for when each arrived.
+Status: ms-codec 0.10.2 / ms-cli 0.23.0. Three payload kinds ship: `entr` (BIP-39 entropy), `mnem` (BIP-39 entropy plus its wordlist language) and the hashlock `preimage` (32 bytes, id `hash`). K-of-N share encoding of `entr` and `mnem` secrets ships too (`encode_shares` / `combine_shares`; `ms split` / `ms combine`). See [`MIGRATION.md`](MIGRATION.md) for when each arrived.
 
 ## What it does
 
