@@ -18,14 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   At the three secret read sites (a stdin read, `--in FILE` including `/dev/stdin`, `ms hashlock --hashlock-phrase-stdin`),
   when the terminal's echo cannot be turned off, stderr gets one line before the read and the read goes on with
   echo on: `warning: the terminal's echo cannot be turned off here: what you type will be shown as it is typed`.
-  Before, the read went on visible without a word. On a build without unix termios the line prints on every
-  terminal read.
+  Before, the read went on visible without a word. On a build without unix termios (the Windows binary) the line
+  prints at every terminal read of the two stdin sites (a stdin read; `ms hashlock --hashlock-phrase-stdin` or
+  `--hashlock-phrase -`); `--in FILE` there turns no echo off and prints no line.
 - **`--in /dev/tty` (and `/dev/pts/N`) turns echo off** on that handle for the read, restored when the read
   ends. It echoed a typed secret before (`in-dev-tty-echoes`). A signal while echo is off restores the mode of
   that same handle.
 
 ### Security
-- Every block the process frees is zeroed first (a `ZeroFree` global allocator), so freed copies of secrets
+- Every block ms-cli's Rust code frees is zeroed first (a `ZeroFree` global allocator), so freed copies of secrets
   (clap's argument strings, plain `String`s) no longer stay in freed memory.
 - mlock pins are counted per page: a page stays locked until its last live pin drops, where the first drop used to
   unlock it under a pin still held (`ms-mlock-unpin-not-refcounted`).
