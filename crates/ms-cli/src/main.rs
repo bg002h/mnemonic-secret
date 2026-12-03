@@ -379,8 +379,11 @@ fn emit_error(e: &CliError, json_mode: bool) {
 /// The freed block is read back through `/proc/self/mem` (a file read, not a
 /// Rust read of freed memory), with a live guard block after it so it stays a
 /// heap chunk; bytes `[32, N)` are checked, clear of glibc's free-list words.
-/// Linux only (`/proc`).
-#[cfg(all(test, target_os = "linux"))]
+/// Linux only (`/proc`). Runs on glibc only, because musl's allocator may
+/// return the freed page to the system (reading it then fails) and the byte
+/// offsets are glibc's; `ZeroFree` itself is covered on every target by
+/// `zero_free.rs`'s tests.
+#[cfg(all(test, target_os = "linux", target_env = "gnu"))]
 mod zero_free_main_tests {
     use std::fs::File;
     use std::hint::black_box;
