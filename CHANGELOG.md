@@ -4,7 +4,7 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-cli [Unreleased]
+## ms-cli [0.23.0] — 2026-12-02
 
 ### Changed
 - **`ms hashlock --hashlock-phrase -` reads the phrase from stdin** (Brian 2026-12-01, ms-3), byte-identical to
@@ -14,6 +14,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   literal two bytes at exit 0 without the allow flag. `--hashlock-phrase '- '` and `--hashlock-phrase $'-\n'`
   are refused without the allow flag (exit 8) and, with it, are a flag and not a value (exit 64), as
   `--passphrase '- '` is.
+- **A terminal that refuses echo-off now says so before the read** (Brian 2026-12-01, hashlock-echo-bool-ignored).
+  At the three secret read sites (a stdin read, `--in FILE` including `/dev/stdin`, `ms hashlock --hashlock-phrase-stdin`),
+  when the terminal's echo cannot be turned off, stderr gets one line before the read and the read goes on with
+  echo on: `warning: the terminal's echo cannot be turned off here: what you type will be shown as it is typed`.
+  Before, the read went on visible without a word. On a build without unix termios the line prints on every
+  terminal read.
+- **`--in /dev/tty` (and `/dev/pts/N`) turns echo off** on that handle for the read, restored when the read
+  ends. It echoed a typed secret before (`in-dev-tty-echoes`). A signal while echo is off restores the mode of
+  that same handle.
+
+### Security
+- Every block the process frees is zeroed first (a `ZeroFree` global allocator), so freed copies of secrets
+  (clap's argument strings, plain `String`s) no longer stay in freed memory.
+- mlock pins are counted per page: a page stays locked until its last live pin drops, where the first drop used to
+  unlock it under a pin still held (`ms-mlock-unpin-not-refcounted`).
 
 ## ms-codec [0.10.2] — 2026-11-30
 

@@ -510,7 +510,7 @@ checksum = "82f069b781d77f77f7f35fc4e3bca2b88995e5f6235222f3a6aecc988b5127be"
 
 [[package]]
 name = "ms-cli"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "assert_cmd",
  "bip39",

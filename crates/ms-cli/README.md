@@ -7,7 +7,7 @@ Companion CLI to the [`ms-codec`](https://crates.io/crates/ms-codec) library —
 ## Installation
 
 ```bash
-cargo install --locked --git https://github.com/bg002h/mnemonic-secret --tag ms-cli-v0.22.0 ms-cli
+cargo install --locked --git https://github.com/bg002h/mnemonic-secret --tag ms-cli-v0.23.0 ms-cli
 ```
 
 This builds the tagged release from source. The crates.io copy (`cargo install ms-cli`) is ms-cli 0.14.0, which lacks every fix since; do not use it.
