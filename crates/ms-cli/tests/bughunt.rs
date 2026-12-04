@@ -41,7 +41,10 @@ fn err_s(o: &Output) -> String {
 // still needs. (Secret-handling class: never C/I per the 2026-08-27 ruling.)
 // ---------------------------------------------------------------------------
 
+// Linux-only: the check reads /proc/self/smaps, which macOS and Windows lack
+// (nightly macos-latest failed with NotFound). Not weakened on Linux.
 /// `Locked:` kB of the VMA containing `addr`, from /proc/self/smaps.
+#[cfg(target_os = "linux")]
 fn locked_kb_of_vma_containing(addr: usize) -> u64 {
     let smaps = std::fs::read_to_string("/proc/self/smaps").expect("read smaps");
     let mut in_vma = false;
@@ -62,6 +65,7 @@ fn locked_kb_of_vma_containing(addr: usize) -> u64 {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn bughunt_ms_02_mlock_unpin_not_refcounted() {
     let page = mlock::page_size_for_test();
     // One private anonymous mapping of two pages: a page nothing else touches.
