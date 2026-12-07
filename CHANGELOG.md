@@ -4,6 +4,32 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
+## ms-codec [Unreleased]
+
+### Security
+- **`encode_shares` draws every character of a random defining share uniformly** (cc1205 ms#1; BIP-93 "Choose
+  the next ceil(bitlength / 5) characters uniformly at random"). It drew random bytes and zero-padded the last
+  character, so for every secret whose bit length is not a multiple of 5 a distributed share's last character
+  carried information about the secret's last bits (measured: one interpolated share of a 2-of-3 split of 16
+  bytes of entropy revealed the last entropy bit). Shares made before this release still combine.
+
+## ms-cli [Unreleased]
+
+### Changed
+- **The discarded-input note shows none of the discarded text** (cc1205 ms#2; pp-s2-4, as in mnemonic-toolkit):
+  one line, `note: discarded N line(s) typed after the passphrase (not run, not used; not shown)`. The F-687d
+  masked preview is gone; `vectors/drain_preview.json` is byte-identical with the toolkit's again.
+
+### Fixed
+- **`ms hashlock --random --out FILE` and `ms split --out FILE` sync FILE and its directory before they report
+  success** (cc1205 ms#3). The digest, the shares and the labels print only after both syncs; a failed sync
+  removes FILE and exits 32 with `ms: cannot write the output: FILE: <error>. Nothing was written.`
+- **`ms split` uses the fixed ms-codec `encode_shares`** (cc1205 ms#1; see ms-codec 0.10.3).
+
+### Security
+- **bip39 is built with its `zeroize` feature** (cc1205 ms low-5): a dropped `bip39::Mnemonic` scrubs its word
+  indices.
+
 ## ms-cli [0.23.0] — 2026-12-02
 
 ### Changed

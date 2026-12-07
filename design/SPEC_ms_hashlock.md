@@ -363,6 +363,10 @@ draws a new share set, so the 2026-08-26 premise fails for it too. Its message
 says `a new share set will not overwrite it`, and it refuses before the secret
 is read. `encode` and `repair` keep the 2026-08-26 semantics.
 
+**Success, and the digest, are reported only after the file and its directory are synced. A failed sync removes
+the new file and exits with the write-failure code.** (cc1205 ms#3, R7; both `hashlock --random --out` and
+`split --out`; the write-failure code is 32, `ms: cannot write the output: FILE: <error>. Nothing was written.`)
+
 **Zero sources is exit 64**, listing the five sources — the same treatment two
 sources gets. It must not default to stdin: a bare `ms hashlock` at a terminal
 would then block with no prompt, which is the `mt` finding §4.3 fixes for one
