@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms split` uses the fixed ms-codec `encode_shares`** (cc1205 ms#1; see ms-codec 0.10.3).
 
 ### Security
+- **An unquoted BIP-39 phrase on argv (12 or more consecutive wordlist words) is refused (exit 8) by position range; under --allow-argv-secret it is one positional, as a quoted phrase is** (ms-unquoted-phrase-argv).
+- **A flag-shaped `--passphrase` value is named by its position in the usage error, never shown** (ms-argv-flaglike-passphrase-echo).
+- **A phrase- or hex-shaped `--in`/`--out` value under --allow-argv-secret is named `the --in value (argument N, L characters)` in read/write errors, not echoed** (fixdoc-bh-ms-argv-r8-echo). A phrase-shaped `--out` is still used as the file name (review-ms-argv-r1-out-material-name, accepted).
 - **bip39 is built with its `zeroize` feature** (cc1205 ms low-5): a dropped `bip39::Mnemonic` scrubs its word
   indices.
 

@@ -614,9 +614,11 @@ fn a_dash_space_argument_is_a_usage_error_under_the_override() {
         .unwrap();
     assert_eq!(out.status.code(), Some(64));
     assert!(out.stdout.is_empty());
-    // Review N2: the message shows the value as typed, not trimmed.
+    // ms-argv-flaglike-passphrase-echo: the value is named by position only.
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("was given \"- \""),
+        String::from_utf8_lossy(&out.stderr).contains(
+            "was given argument 6 on ARGV (arguments count from 0, and 0 is `ms` itself), which is a flag"
+        ),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

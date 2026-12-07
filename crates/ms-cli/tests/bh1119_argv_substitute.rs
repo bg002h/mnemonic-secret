@@ -121,7 +121,11 @@ fn argv_sub_in_ms1_shaped_name_reads_named_file() {
 
 #[test]
 fn argv_sub_in_missing_named_file_fails() {
-    let want = format!("error: failed to read --in {N}: No such file or directory (os error 2)\n");
+    // fixdoc-bh-ms-argv-r8-echo: the hex-shaped value is named, never shown.
+    let tail = format!(
+        "{} characters): No such file or directory (os error 2)\n",
+        N.len()
+    );
     for v in [
         "encode", "decode", "inspect", "verify", "derive", "hashlock", "repair", "split", "combine",
     ] {
@@ -163,7 +167,14 @@ fn argv_sub_in_missing_named_file_fails() {
         };
         let o = run(d.path(), &args);
         assert_eq!(o.rc, 32, "case {v}: {}", o.err);
-        assert_eq!(o.err, want, "case {v}");
+        assert!(
+            o.err
+                .starts_with("error: failed to read the --in value (argument ")
+                && o.err.ends_with(&tail)
+                && !o.err.contains(N),
+            "case {v}: {}",
+            o.err
+        );
         assert!(o.out.is_empty(), "case {v}: stdout {}", o.out);
     }
 }
