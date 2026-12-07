@@ -265,3 +265,66 @@ fn e6_6_verb_at_argv1_not_counted() {
         assert_ne!(run(&b).rc, 8, "{verb}: verb counted toward the run");
     }
 }
+
+// ---- ms-unquoted-phrase-nfc-escapes: composed (NFC) words, as typed ----
+
+#[test]
+fn secmn_ms_unquoted_phrase_window_nfc_input() {
+    use unicode_normalization::UnicodeNormalization;
+    for lang in [
+        bip39::Language::Korean,
+        bip39::Language::Spanish,
+        bip39::Language::French,
+    ] {
+        // Twelve list words whose stored (NFD) bytes differ from the NFC form
+        // a holder types.
+        let words: Vec<String> = lang
+            .word_list()
+            .iter()
+            .map(|w| w.nfc().collect::<String>())
+            .filter(|w| lang.find_word(w).is_none())
+            .take(12)
+            .collect();
+        assert_eq!(words.len(), 12, "{lang:?}");
+        let mut a: Vec<&str> = vec!["encode"];
+        a.extend(words.iter().map(String::as_str));
+        let o = run(&a);
+        assert_eq!(o.rc, 8, "{lang:?} stderr: {}", o.err);
+        assert!(
+            o.err.contains(&format!(
+                "ms: arguments 2 through 13 {POS} are a BIP-39 mnemonic.\n"
+            )),
+            "{lang:?} stderr: {}",
+            o.err
+        );
+        assert!(
+            words.iter().all(|w| !o.err.contains(w.as_str())),
+            "{lang:?} echoed a word"
+        );
+    }
+}
+
+#[test]
+fn secmn_ms_quoted_phrase_nfc_input() {
+    use unicode_normalization::UnicodeNormalization;
+    for lang in [
+        bip39::Language::Korean,
+        bip39::Language::Spanish,
+        bip39::Language::French,
+    ] {
+        let phrase: String = lang
+            .word_list()
+            .iter()
+            .map(|w| w.nfc().collect::<String>())
+            .filter(|w| lang.find_word(w).is_none())
+            .take(12)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let o = run(&["repair", phrase.as_str()]);
+        assert_eq!(o.rc, 8, "{lang:?} stderr: {}", o.err);
+        assert!(
+            !o.err.contains(phrase.split(' ').next().unwrap()),
+            "{lang:?} echoed"
+        );
+    }
+}
