@@ -56,6 +56,12 @@ created with exact capacity (no regrowth, so no unscrubbed freed block), and pas
 since 452e4da). The secret-at-S keeps `from_seed` (its pad bits are the payload's zero pad; the recovered secret
 is unchanged). Nothing else in `encode_shares` changes; no API change. Measured: 233/233 ms-codec tests pass.
 
+**C1b (secret S-I1, review r1):** `crates/ms-codec/src/codex32/mod.rs:408` `let mut ret = String::with_capacity(hrp.len() + 6 + (data.len() * 8 + 4) / 5);`
+becomes `let mut ret = String::with_capacity(hrp.len() + 7 + (data.len() * 8 + 4) / 5 + 15);` (room for the header's seventh character and the long
+checksum, so the string never regrows and frees no unscrubbed copy). No public-API RED row: the capacity is private. Evidence: review r1's probe
+(`assert_eq!(ret.capacity(), cap0)` after the checksum) fails 5/5 in `--test round_trip` on the old line and passes 233/233 with C1b
+(/scratch/cache/rvfix-ms-b/logs/PROBE-old.log, PROBE-fix.log). The 0.7.1 backport carries C1b too (same line at tag ms-codec-v0.7.0).
+
 **C2 (ms#3, R7, `crates/ms-cli/src/out.rs` `write_artifact_create_new`).** After `write_all`: `f.sync_all()`, then
 on Unix open the parent directory (`path.parent()`, or `.` when empty) and `sync_all()` it. Any error from the
 write, the file sync, the directory open or the directory sync takes the existing path: remove the file this run
@@ -128,7 +134,7 @@ No `--help`, flag or JSON field changes; mnemonic-gui's ms schema mirror is unto
 
 ### 3.5 `CHANGELOG.md` (this repo's PR)
 
-Under the next `## ms-codec` section (DECIDED D6: 0.10.3), `### Security`:
+At the top of CHANGELOG.md, above `## ms-cli [0.23.0] — 2026-12-02`, add `## ms-codec [Unreleased]` and under it `### Security`:
 
 > - **`encode_shares` draws every character of a random defining share uniformly** (cc1205 ms#1; BIP-93 "Choose
 >   the next ceil(bitlength / 5) characters uniformly at random"). It drew random bytes and zero-padded the last
@@ -136,7 +142,7 @@ Under the next `## ms-codec` section (DECIDED D6: 0.10.3), `### Security`:
 >   carried information about the secret's last bits (measured: one interpolated share of a 2-of-3 split of 16
 >   bytes of entropy revealed the last entropy bit). Shares made before this release still combine.
 
-Under the next `## ms-cli` section (DECIDED D6: 0.24.0):
+Then, below that ms-codec section and still above `## ms-cli [0.23.0]`, add `## ms-cli [Unreleased]`:
 
 > ### Changed
 > - **The discarded-input note shows none of the discarded text** (cc1205 ms#2; pp-s2-4, as in mnemonic-toolkit):
@@ -224,7 +230,7 @@ bound (fewer than 28 of 32 values in 600 draws) is below 1e-9. Run time 3.6 s (i
 | `every_canonical_zeroize_row_has_evidence_anchor` | `crates/ms-codec/tests/lint_zeroize_discipline.rs:122` | unchanged; stays green only because C1 keeps `let mut filler: Zeroizing<Vec<u8>>`. |
 
 New test files (appendix A, verbatim): `crates/ms-codec/tests/cc1205_ms1_share_one_bit.rs`,
-`crates/ms-cli/tests/cc1205_ms3_hashlock_fsync.rs` (Linux only; needs `cc`, present on ubuntu-latest),
+`crates/ms-cli/tests/cc1205_ms3_hashlock_fsync.rs` (Linux glibc only; needs `cc`, present on ubuntu-latest),
 `crates/ms-cli/tests/cc1205_ms4_bip39_zeroize_feature.rs`; one new unit test inside `mod tests` of
 `crates/ms-cli/src/passphrase_input.rs`, placed first (appendix A.4). No other test changed in the scratch run.
 
@@ -253,7 +259,7 @@ tests-can-fail.
 ## 9. Gate (the builder; once, to a file, then grep)
 
 Every job of `.github/workflows/rust.yml` the change triggers, locally or green on the head: `fmt` (1.95.0),
-`test-ms-codec` (nextest + doc tests), `clippy-ms-codec`, `test (ubuntu-latest)`, `clippy`, `test-release-mlock-einval`;
+`test-ms-codec` (nextest + doc tests), `clippy-ms-codec`, `test (ubuntu-latest)`, `clippy`, `test-release-mlock-einval`, `musl-check` (x86_64 and aarch64), `miri`, `history-purge`, `g6-invariant`, `freebsd-compile-gate`;
 `fuzz-smoke.yml` and `vendor-freshness.yml` if their paths fire; plus `cmp crates/ms-cli/vectors/drain_preview.json`
 against the toolkit file. The macOS leg (`test-nightly`, schedule or `workflow_dispatch` with `full=true` only)
 must be green on the head before merge (DECIDED D2: C2's syncs are Apple-specific code). The tk manual PR runs its
@@ -297,7 +303,7 @@ own CI.
 - **D5** The builder prepares the 0.7.1 backport branch; Brian tags and publishes. Reason: the commit needs the
   build gate; publishing stays Brian's.
 - **D6** Versions: ms-codec 0.10.3 (no API change), ms-cli 0.24.0 (printed-text change; precedent: F-687d took
-  0.20.0), bumped in release prep, not in this PR. Reason: repo precedent (874a955).
+  0.20.0), bumped in release prep, not in this PR. Reason: repo precedent (874a955). release prep renames them `## ms-codec [0.10.3] — <date>` and `## ms-cli [0.24.0] — <date>`, as f998b7c and 874a955 did.
 - **D7** Review class B with the A lens. Reason: section 8.
 - **D8** 0.7.1 also carries the one-line `input_own_target` fix in `from_unchecksummed_string`. Reason: without it
   the shares fix produces invalid shares (measured); it is the smallest change that makes the R11 fix work, and no
@@ -462,8 +468,8 @@ fn cc1205_ms1_share_one_bit_interpolated_share_hides_the_final_bit() {
 //! synced; a failed sync removes F and exits with the write-failure code (32).
 //! Public CLI. An LD_PRELOAD shim (built with `cc`) logs the target of every
 //! fsync/fdatasync and, under FSYNC_FAIL, makes fsync return EIO: `all` fails
-//! every fsync, `dir` only an fsync of a directory. Linux only.
-#![cfg(target_os = "linux")]
+//! every fsync, `dir` only an fsync of a directory. Linux with glibc only (a static musl binary ignores LD_PRELOAD).
+#![cfg(all(target_os = "linux", target_env = "gnu"))]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
