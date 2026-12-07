@@ -685,6 +685,16 @@ mod echo_warn_tests {
 
 #[cfg(test)]
 mod tests {
+    /// cc1205 ms#2 (cc1205-ms2-drain-note-echoes-words): the note carries the
+    /// line count and none of the discarded text (pp-s2-4).
+    #[test]
+    fn cc1205_ms2_drain_note_echoes_words_shows_the_count_only() {
+        let note = super::drain_note("passphrase", b"zxqvsentinelwordone\nabandon\nability\n");
+        assert_eq!(
+            note,
+            "note: discarded 3 line(s) typed after the passphrase (not run, not used; not shown)\n"
+        );
+    }
 
     /// F-687d: the masked drain note, against the golden file that
     /// mnemonic-toolkit and mnemonic-secret carry byte-identically.
