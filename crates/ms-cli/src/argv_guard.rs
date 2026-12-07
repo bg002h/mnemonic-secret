@@ -250,7 +250,11 @@ pub(crate) fn looks_like_ms1(raw: &str) -> bool {
 /// "not a mnemonic" — and a phrase one character wrong is still the operator's
 /// seed sitting in `/proc` and in their shell history.
 fn is_phrase_shaped(s: &str) -> bool {
-    let words: Vec<&str> = s.split_whitespace().collect();
+    use unicode_normalization::UnicodeNormalization;
+    let words: Vec<String> = s
+        .split_whitespace()
+        .map(|w| w.nfkd().collect::<String>().to_lowercase())
+        .collect();
     if !matches!(words.len(), 12 | 15 | 18 | 21 | 24) {
         return false;
     }

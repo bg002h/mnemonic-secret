@@ -307,13 +307,24 @@ fn secmn_ms_unquoted_phrase_window_nfc_input() {
 #[test]
 fn secmn_ms_quoted_phrase_nfc_input() {
     use unicode_normalization::UnicodeNormalization;
-    for lang in [bip39::Language::Korean, bip39::Language::Spanish, bip39::Language::French] {
-        let phrase: String = lang.word_list().iter()
+    for lang in [
+        bip39::Language::Korean,
+        bip39::Language::Spanish,
+        bip39::Language::French,
+    ] {
+        let phrase: String = lang
+            .word_list()
+            .iter()
             .map(|w| w.nfc().collect::<String>())
             .filter(|w| lang.find_word(w).is_none())
-            .take(12).collect::<Vec<_>>().join(" ");
+            .take(12)
+            .collect::<Vec<_>>()
+            .join(" ");
         let o = run(&["repair", phrase.as_str()]);
         assert_eq!(o.rc, 8, "{lang:?} stderr: {}", o.err);
-        assert!(!o.err.contains(phrase.split(' ').next().unwrap()), "{lang:?} echoed");
+        assert!(
+            !o.err.contains(phrase.split(' ').next().unwrap()),
+            "{lang:?} echoed"
+        );
     }
 }
