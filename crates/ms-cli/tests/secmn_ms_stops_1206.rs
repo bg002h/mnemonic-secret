@@ -247,3 +247,21 @@ fn e6_5_override_run_is_one_positional() {
         );
     }
 }
+
+#[test]
+fn e6_6_verb_at_argv1_not_counted() {
+    for verb in ["combine", "split"] {
+        let mut a = vec![verb];
+        a.extend(words());
+        let o = run(&a);
+        assert_eq!(o.rc, 8, "{verb}: {}", o.err);
+        assert!(
+            o.err.contains(&format!("arguments 2 through 13 {POS} are")),
+            "{verb}: {}",
+            o.err
+        );
+        let mut b = vec![verb];
+        b.extend(words().into_iter().take(11));
+        assert_ne!(run(&b).rc, 8, "{verb}: verb counted toward the run");
+    }
+}

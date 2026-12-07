@@ -59,3 +59,17 @@ fn ms_codex32_error_debug_safe_variants_unchanged() {
         assert_eq!(format!("{e:?}"), want);
     }
 }
+
+#[test]
+fn ms_codex32_error_debug_invalidcase_unchanged() {
+    use ms_codec::codex32::Case;
+    assert_eq!(
+        format!("{:?}", Error::InvalidCase(Case::Upper, 'a')),
+        "InvalidCase(Upper, 'a')"
+    );
+    let e = Codex32String::from_string(
+        "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7B".to_string(),
+    )
+    .unwrap_err();
+    assert_eq!(format!("{e:?}"), "InvalidCase(Lower, 'B')");
+}
