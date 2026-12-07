@@ -4,6 +4,15 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
+## ms-codec [0.7.1] — 2026-12-06
+
+### Security
+- **`encode_shares` draws every character of a random defining share uniformly** (cc1205 ms#1; BIP-93 "Choose
+  the next ceil(bitlength / 5) characters uniformly at random"). It drew random bytes and zero-padded the last
+  character, so for every secret whose bit length is not a multiple of 5 a distributed share's last character
+  carried information about the secret's last bits (measured: one interpolated share of a 2-of-3 split of 16
+  bytes of entropy revealed the last entropy bit). Shares made before this release still combine.
+
 ## ms-cli [0.11.0] — 2026-06-22
 
 **SemVer-MINOR — secret-memory-hygiene: `ms derive` best-effort byte-scrubs the derived master/account `Xpriv` (Wave-2 ms lane).**
