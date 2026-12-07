@@ -149,10 +149,13 @@ fn argv_candidates(token: &str) -> Vec<String> {
 /// (architect-secret-mn-decisions-1124 E6).
 const PHRASE_RUN: usize = 12;
 
-/// Is this token, under the guard's trim and lowercase, a word of any shipped
-/// BIP-39 list?
+/// Is this token, under the guard's trim, NFKD and lowercase, a word of any
+/// shipped BIP-39 list? The Korean, Spanish and French lists hold NFKD bytes,
+/// and a typed phrase is usually NFC, so a lookup without NFKD would let a
+/// composed phrase escape the window (as mnemonic-toolkit's argv guard does).
 fn is_bip39_word(token: &str) -> bool {
-    let w = token.trim().to_ascii_lowercase();
+    use unicode_normalization::UnicodeNormalization;
+    let w = token.trim().nfkd().collect::<String>().to_lowercase();
     !w.is_empty()
         && bip39::Language::ALL
             .iter()
