@@ -270,7 +270,7 @@ own CI.
 1. **ms-codec 0.7.1** (R11), for the toolkit's `ms-codec = "0.7"`: from tag `ms-codec-v0.7.0` (tag object
    `cf544b3c`, commit `43ca9a61`). The builder prepares branch `backport/ms-codec-0.7.1` from `43ca9a61` and pushes
    it, unmerged and untagged (DECIDED D5). Its content: C1 (with the body's capacity raised by 15, see below), the
-   one-line fix below, the R1 test file without the preimage case (0.7.0 has no preimage kind; appendix A.1
+   one-line fix below, C1b (the same `from_seed` capacity line exists at the tag), the R1 test file without the preimage case (0.7.0 has no preimage kind; appendix A.1
    with that entry removed: `/scratch/cache/cc1205-ms/tests-saved/backport-0.7.1_cc1205_ms1_share_one_bit.rs`,
    sha256 `1f2d1d36eb24d3b11d9738c4f870c97b0082d04ab88365331f16e4e8e7390ebb`), ms-codec `version = "0.7.1"`, ms-cli's pin `=0.7.0` -> `=0.7.1` in that tree only (ms-cli
    is not released from it), the lock, and a `## ms-codec [0.7.1]` CHANGELOG entry with section 3.5's ms-codec text.
@@ -303,11 +303,12 @@ own CI.
 - **D5** The builder prepares the 0.7.1 backport branch; Brian tags and publishes. Reason: the commit needs the
   build gate; publishing stays Brian's.
 - **D6** Versions: ms-codec 0.10.3 (no API change), ms-cli 0.24.0 (printed-text change; precedent: F-687d took
-  0.20.0), bumped in release prep, not in this PR. Reason: repo precedent (874a955). release prep renames them `## ms-codec [0.10.3] — <date>` and `## ms-cli [0.24.0] — <date>`, as f998b7c and 874a955 did.
+  0.20.0), bumped in release prep, not in this PR. Reason: repo precedent (874a955). Release prep renames them `## ms-codec [0.10.3] — <date>` and `## ms-cli [0.24.0] — <date>`, as f998b7c and 874a955 did.
 - **D7** Review class B with the A lens. Reason: section 8.
 - **D8** 0.7.1 also carries the one-line `input_own_target` fix in `from_unchecksummed_string`. Reason: without it
   the shares fix produces invalid shares (measured); it is the smallest change that makes the R11 fix work, and no
-  consumer of 0.7 calls that ctor (grep of mnemonic-toolkit, mnemonic-engrave, mnemonic-refugium: none).
+  consumer of 0.7 calls that ctor (grep of mnemonic-toolkit, mnemonic-engrave, mnemonic-refugium: none). 0.7.1 also
+  carries C1b (review r1, secret S-I1): every ms1 encode through 0.7 reaches the same under-sized `from_seed` buffer.
 - **D9** Manual wording of the four 43-ms.md edits (section 4); the CHANGELOG texts (section 3.5); the
   SPEC_ms_v0_2_kofn sentence (section 3.2). Reason: new wording beyond the grading's texts; listed as W rows below.
 
