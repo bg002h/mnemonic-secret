@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## ms-codec [Unreleased]
 
 ### Security
+- **`codex32::Error`'s `Debug` no longer prints the input string of `InvalidChecksum` or the strings of `MismatchedHrp`/`MismatchedId`** (each shows `[REDACTED; N chars]`); other variants unchanged (ms-codex32-error-debug-full-string).
 - **`encode_shares` draws every character of a random defining share uniformly** (cc1205 ms#1; BIP-93 "Choose
   the next ceil(bitlength / 5) characters uniformly at random"). It drew random bytes and zero-padded the last
   character, so for every secret whose bit length is not a multiple of 5 a distributed share's last character
