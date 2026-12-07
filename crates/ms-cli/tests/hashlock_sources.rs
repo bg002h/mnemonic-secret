@@ -850,7 +850,7 @@ fn hd_d3_dash_space_admitted_is_flag_shaped() {
     assert_eq!(code, Some(64), "{se}");
     assert!(so.is_empty(), "{so}");
     assert!(
-        se.contains("--hashlock-phrase was given \"- \", which is a flag and not a value"),
+        se.contains("--hashlock-phrase was given argument 6 on ARGV (arguments count from 0, and 0 is `ms` itself), which is a flag and not a value"),
         "{se}"
     );
 }
@@ -875,7 +875,7 @@ fn hd_d4_dash_newline_admitted_is_flag_shaped() {
     assert!(so.is_empty(), "{so}");
     // The Debug form: backslash and n as two characters.
     assert!(
-        se.contains("--hashlock-phrase was given \"-\\n\", which is a flag and not a value"),
+        se.contains("--hashlock-phrase was given argument 6 on ARGV (arguments count from 0, and 0 is `ms` itself), which is a flag and not a value"),
         "{se}"
     );
 }

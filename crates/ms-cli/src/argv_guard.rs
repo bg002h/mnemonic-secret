@@ -46,11 +46,10 @@
 //!   an `ms1` by HRP and charset (warned about, not refused), a BIP-39 phrase by
 //!   wordlist, hex by charset and length.
 //!
-//! **Granularity is traded knowingly in one direction.** An UNQUOTED twelve-word
-//! phrase is twelve separate argv tokens, each a single word, so the shape layer
-//! does not reach it; only the quoted, single-token phrase is in reach. That is
-//! the same cost the donor accepted, and it is what keeps `combine` (a BIP-39
-//! word) from being refused as a subcommand.
+//! An UNQUOTED phrase is N separate tokens, each a single word, so the shape layer
+//! does not reach it; a window does: twelve or more consecutive BIP-39 words (any
+//! shipped list) are refused by position (E6), and under the override they are one
+//! admitted positional. A single word never refuses, so `combine` stays a subcommand.
 //!
 //! ## Every token is normalised FOUR ways
 //!
@@ -144,6 +143,44 @@ fn argv_candidates(token: &str) -> Vec<String> {
         v.extend(token.split('=').map(norm));
     }
     v
+}
+
+/// The shortest run of consecutive argv tokens taken as an unquoted phrase
+/// (architect-secret-mn-decisions-1124 E6).
+const PHRASE_RUN: usize = 12;
+
+/// Is this token, under the guard's trim and lowercase, a word of any shipped
+/// BIP-39 list?
+fn is_bip39_word(token: &str) -> bool {
+    let w = token.trim().to_ascii_lowercase();
+    !w.is_empty()
+        && bip39::Language::ALL
+            .iter()
+            .any(|l| l.find_word(&w).is_some())
+}
+
+/// How many tokens from `i` on are BIP-39 words, in a row.
+fn word_run_len(argv: &[String], i: usize) -> usize {
+    argv[i..].iter().take_while(|t| is_bip39_word(t)).count()
+}
+
+/// E6: the first run of [`PHRASE_RUN`] or more consecutive BIP-39 words, as
+/// `(first, last)` argv positions. The subcommand word at argv[1] is never
+/// part of a run (`split` is a BIP-39 word); a single word never refuses.
+fn first_word_run(argv: &[String]) -> Option<(usize, usize)> {
+    let start = match argv.get(1).map(|t| t.trim().to_ascii_lowercase()) {
+        Some(w) if SUBCOMMANDS.contains(&w.as_str()) => 2,
+        _ => 1,
+    };
+    let mut i = start;
+    while i < argv.len() {
+        let n = word_run_len(argv, i);
+        if n >= PHRASE_RUN {
+            return Some((i, i + n - 1));
+        }
+        i += n.max(1);
+    }
+    None
 }
 
 /// What a token looks like, or `None`. The returned string NAMES A CLASS and
@@ -328,6 +365,59 @@ struct Plan {
     /// Index of the first literal `--` in the argv clap parses (clap does not
     /// count it in `indices_of`).
     dashdash: Option<usize>,
+    /// A phrase- or hex-shaped `--in`/`--out` value (only reachable under
+    /// `--allow-argv-secret`): a path used as given, never warned about, but
+    /// named like a warned one in every message (fixdoc-bh-ms-argv-r8-echo).
+    named: Vec<Ms1Tok>,
+}
+
+/// The `--in`/`--out` values (before any `--`) that carry phrase or hex
+/// material and are not ms1-shaped (those are [`ms1_tokens`]' `Path`s).
+///
+/// A material-shaped --out is used as the name given (S3 superseded by Q1(b)); only the messages withhold it.
+fn material_paths(argv: &[String]) -> Vec<Ms1Tok> {
+    let is_material = |t: &str| {
+        !token_is_ms1(t)
+            && argv_candidates(t)
+                .iter()
+                .any(|c| material_class(c).is_some())
+    };
+    let mut v = Vec::new();
+    let mut i = 1;
+    while i < argv.len() {
+        let token = &argv[i];
+        if token == "--" {
+            break;
+        }
+        for flag in ["--in", "--out"] {
+            if token == flag {
+                if let Some(next) = argv.get(i + 1).filter(|n| *n != ALLOW_FLAG) {
+                    if is_material(next) {
+                        v.push(Ms1Tok {
+                            orig: i + 1,
+                            len: next.chars().count(),
+                            kind: Ms1Kind::Path(flag),
+                            sub: None,
+                            value: next.clone(),
+                        });
+                    }
+                    i += 1;
+                }
+            } else if let Some(rest) = token.strip_prefix(&format!("{flag}=")) {
+                if is_material(token) {
+                    v.push(Ms1Tok {
+                        orig: i,
+                        len: token.chars().count(),
+                        kind: Ms1Kind::Path(flag),
+                        sub: None,
+                        value: rest.to_string(),
+                    });
+                }
+            }
+        }
+        i += 1;
+    }
+    v
 }
 
 static PLAN: std::sync::OnceLock<Plan> = std::sync::OnceLock::new();
@@ -452,6 +542,7 @@ fn record_plan(
         surface,
         allowlisted,
         dashdash: parsed.iter().skip(2).position(|t| t == "--").map(|p| p + 2),
+        named: material_paths(argv),
     });
 }
 
@@ -476,6 +567,10 @@ pub fn decide(argv: &[String]) -> Decision {
     let skip: std::collections::HashSet<usize> = toks.iter().map(|t| t.orig).collect();
     match find_argv_material(argv, &skip) {
         Some((i, class)) => Decision::Refuse(refusal(argv, i, class)),
+        None if first_word_run(argv).is_some() => {
+            let (a, b) = first_word_run(argv).unwrap_or_default();
+            Decision::Refuse(refusal_run(argv, a, b))
+        }
         None if toks.is_empty() => Decision::Proceed(argv.to_vec()),
         None => match substitute_with(argv, true) {
             Ok((v, sub_of)) => {
@@ -623,13 +718,16 @@ pub fn announce(matches: Option<&clap::ArgMatches>) {
 pub(crate) fn warned_name(flag: &str, p: &std::path::Path) -> Option<String> {
     let plan = PLAN.get()?;
     let p = p.to_str()?;
-    plan.toks.iter().find_map(|t| match t.kind {
-        Ms1Kind::Path(f) if f == flag && t.value == p => Some(format!(
-            "the {flag} value (argument {}, {} characters)",
-            t.orig, t.len
-        )),
-        _ => None,
-    })
+    plan.toks
+        .iter()
+        .chain(plan.named.iter())
+        .find_map(|t| match t.kind {
+            Ms1Kind::Path(f) if f == flag && t.value == p => Some(format!(
+                "the {flag} value (argument {}, {} characters)",
+                t.orig, t.len
+            )),
+            _ => None,
+        })
 }
 
 /// `--in P` (or the name of a warned value): the phrase messages put before a path.
@@ -754,12 +852,12 @@ fn substitute_with(
                     v != "-" && v.starts_with('-')
                 };
                 if flag_shaped {
-                    // Review N2: show the value as TYPED on `--passphrase`
-                    // (where the test is exact), so `"- "` is not reported
-                    // as `"-"`.
-                    let shown = if exact { value.as_str() } else { v };
+                    // ms-argv-flaglike-passphrase-echo: the value is named by
+                    // its position, never shown (passphrase convention rule 9).
+                    let n = i + 1;
                     return Err(format!(
-                        "{whole} was given {shown:?}, which is a flag and not a value. \
+                        "{whole} was given argument {n} on ARGV (arguments count from 0, \
+                         and 0 is `ms` itself), which is a flag and not a value. \
                          Refusing rather than taking a flag's own name as the secret. \
                          If the value really begins with `-`, spell it {whole}=<value>; \
                          otherwise pass the secret on a private channel."
@@ -804,6 +902,18 @@ fn substitute_with(
                         continue;
                     }
                 }
+            }
+            // E6: under the override an unquoted phrase is ONE admitted
+            // positional, as the quoted phrase is; clap sees `-`, never a word.
+            let run = if i >= 2 { word_run_len(argv, i) } else { 0 };
+            if run >= PHRASE_RUN {
+                map.entry(CH_POSITIONAL.to_string())
+                    .or_default()
+                    .push(argv[i..i + run].join(" "));
+                out.push("-".to_string());
+                sub_of.insert(i, out.len() - 1);
+                i += run;
+                continue;
             }
             let is_material = argv_candidates(&token)
                 .iter()
@@ -987,6 +1097,31 @@ fn flag_class(flag: &str) -> &'static str {
 /// that partly closed the hole. The live reasons on `ms` are shell history and
 /// the same-UID process table, and those are what this says.
 fn refusal(argv: &[String], index: usize, class: &str) -> String {
+    refusal_with(
+        argv,
+        index,
+        &format!(
+            "argument {index} on ARGV (arguments count from 0, and 0 is `ms` itself) is {class}"
+        ),
+        class,
+    )
+}
+
+/// E6: an unquoted phrase, named by its first and last positions.
+fn refusal_run(argv: &[String], first: usize, last: usize) -> String {
+    let class = "a BIP-39 mnemonic";
+    refusal_with(
+        argv,
+        first,
+        &format!(
+            "arguments {first} through {last} on ARGV (arguments count from 0, and 0 is \
+             `ms` itself) are {class}"
+        ),
+        class,
+    )
+}
+
+fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> String {
     let (surface, allowlisted) = argv_surface(argv);
     let verb = surface.strip_prefix("ms ").unwrap_or("encode").to_string();
     let purge = mnemonic_io_lib::remedy::history_purge_block(&surface);
@@ -1006,8 +1141,7 @@ fn refusal(argv: &[String], index: usize, class: &str) -> String {
         format!("      {}\n      ", breadth_sentence(&surface))
     };
     format!(
-        "argument {index} on ARGV (arguments count from 0, and 0 is `ms` itself) \
-         is {class}.\n      \
+        "{subject}.\n      \
          Refused BEFORE the command line was parsed; nothing was read and nothing \
          was written.\n      \
          `ms` already sets PR_SET_DUMPABLE to 0, so /proc/$PID/ is closed to OTHER \
