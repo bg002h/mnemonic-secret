@@ -405,7 +405,7 @@ impl Codex32String {
             return Err(Error::IdNotLength4(id.len()));
         }
 
-        let mut ret = String::with_capacity(hrp.len() + 6 + (data.len() * 8 + 4) / 5);
+        let mut ret = String::with_capacity(hrp.len() + 7 + (data.len() * 8 + 4) / 5 + 15);
         ret.push_str(hrp);
         ret.push('1');
         let k = match threshold {
