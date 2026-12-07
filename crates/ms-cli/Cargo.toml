@@ -27,7 +27,7 @@ ms-codec = { path = "../ms-codec", version = "=0.10.2" }
 # `remedy::history_purge_block`, `remedy::history_purge_recipes`,
 # `write::write_private`; `tests/crate_items_resolve.rs` goes RED if not.
 mnemonic-io-lib = "0.1.3"
-bip39 = { version = "2", features = ["all-languages"] }
+bip39 = { version = "2", features = ["all-languages", "zeroize"] }
 bitcoin = "0.32"
 clap = { version = "4", features = ["derive"] }
 clap_mangen = "0.3"

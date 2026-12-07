@@ -144,7 +144,23 @@ pub(crate) fn write_artifact_create_new(
         }
         Err(e) => return Err(write_failure(path, &e, &Before::Absent)),
     };
-    if let Err(e) = f.write_all(body.as_bytes()) {
+    // cc1205 ms#3 (R7): the file, then its directory entry, are durable before
+    // success is reported; any failure takes the removal below.
+    let res = f
+        .write_all(body.as_bytes())
+        .and_then(|()| sync_durable(&f))
+        .and_then(|()| {
+            #[cfg(unix)]
+            {
+                let parent = match path.parent() {
+                    Some(p) if !p.as_os_str().is_empty() => p,
+                    _ => std::path::Path::new("."),
+                };
+                sync_durable(&std::fs::File::open(parent)?)?;
+            }
+            Ok(())
+        });
+    if let Err(e) = res {
         // R4: remove the partial file this run created (the same file the handle
         // holds), so a retry is not refused as "already exists".
         #[cfg(unix)]
@@ -159,6 +175,29 @@ pub(crate) fn write_artifact_create_new(
         return Err(write_failure(path, &e, &Before::Absent));
     }
     Ok(())
+}
+
+/// `sync_all`, with mnemonic-io-lib's Apple rule (`write.rs` `sync_temp`): on
+/// Apple targets std's `sync_all` is `F_FULLFSYNC`, which SMB and some FUSE
+/// volumes refuse with ENOTSUP (45); there a plain `fsync(2)` runs and its
+/// result stands. Any other error is returned unchanged.
+fn sync_durable(f: &std::fs::File) -> std::io::Result<()> {
+    let r = f.sync_all();
+    #[cfg(target_vendor = "apple")]
+    if matches!(&r, Err(e) if e.raw_os_error() == Some(45)) {
+        use std::os::unix::io::AsRawFd;
+        loop {
+            // SAFETY: the descriptor belongs to `f`, which outlives the call.
+            if unsafe { libc::fsync(f.as_raw_fd()) } == 0 {
+                return Ok(());
+            }
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                return Err(e);
+            }
+        }
+    }
+    r
 }
 
 /// Write `body` to `path`, owner-only, replacing an existing file through a
