@@ -138,7 +138,14 @@ const DERIVE_TWO_STDIN: &str =
 #[test]
 fn in_dash_r10_derive_passphrase_stdin_refused() {
     let r = run(
-        &["derive", "--in", "-", "--passphrase-stdin", "--network", "testnet"],
+        &[
+            "derive",
+            "--in",
+            "-",
+            "--passphrase-stdin",
+            "--network",
+            "testnet",
+        ],
         &line(MS1),
     );
     let o = run(
@@ -153,7 +160,15 @@ fn in_dash_r10_derive_passphrase_stdin_refused() {
 #[test]
 fn in_dash_r11_derive_passphrase_dash_refused() {
     let r = run(
-        &["derive", "--in", "-", "--passphrase", "-", "--network", "testnet"],
+        &[
+            "derive",
+            "--in",
+            "-",
+            "--passphrase",
+            "-",
+            "--network",
+            "testnet",
+        ],
         &line(MS1),
     );
     assert_eq!(code(&r), 64, "{}", err(&r));
@@ -185,7 +200,9 @@ fn in_dash_r14_dot_slash_dash_is_a_file() {
     std::fs::write(d.path().join("-"), line(MS1)).unwrap();
     let r = run_in(d.path(), &["decode", "--in", "./-"], "");
     assert_eq!(code(&r), 0, "{}", err(&r));
-    assert!(String::from_utf8_lossy(&r.stdout).contains("entropy: 00000000000000000000000000000000"));
+    assert!(
+        String::from_utf8_lossy(&r.stdout).contains("entropy: 00000000000000000000000000000000")
+    );
 }
 
 #[test]
@@ -205,7 +222,11 @@ fn in_dash_r16_encode_bad_phrase_no_note() {
     let r = run(&["encode", "--in", "-"], &line(bad));
     let o = run(&["encode", "--phrase", "-"], &line(bad));
     assert_eq!(code(&o), 2);
-    assert!(!err(&r).contains("note: --in reads a PHRASE"), "{}", err(&r));
+    assert!(
+        !err(&r).contains("note: --in reads a PHRASE"),
+        "{}",
+        err(&r)
+    );
     assert_same(&r, &o);
 }
 
