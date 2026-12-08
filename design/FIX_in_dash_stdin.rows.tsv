@@ -27,3 +27,5 @@ R15	ms combine --in - < /dev/null
 O15	ms combine - < /dev/null
 R16	printf '%s\n' 0000000000000000000000000000000000 | ms encode --in -
 O16	printf '%s\n' 0000000000000000000000000000000000 | ms encode --phrase -
+R17	printf 'legal winner thank year wave sausage worth useful legal winner thank yellow\n' | ms encode --in --allow-argv-secret 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+R18	ms decode --in --allow-argv-secret ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f < /dev/null 2>&1 | tail -n 3

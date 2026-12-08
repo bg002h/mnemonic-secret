@@ -50,6 +50,11 @@ D3. `ms encode --in -` and `ms split --in -` with input that is not a phrase pri
     the BIP-39 error only, without the `note: --in reads a PHRASE ...` redirect (R16). That note's command
     (`ms encode --hex - < 'FILE'`) redirects from a file, which a stdin read has none of.
 D4. Help text: the first paragraph of each of the nine `--in` doc comments gains one sentence (§3.2).
+D5. Under `--allow-argv-secret`, a material placeholder `-` never becomes the value of `--in`. `--in` written
+    directly before `--allow-argv-secret` keeps that token as its next argument, so clap refuses the missing
+    value: exit 64, `error: a value is required for '--in <FILE>' but none was supplied` (R17, R18). Without
+    this, `ms encode --in --allow-argv-secret '<phrase>'` dropped the argv phrase and encoded stdin's phrase at
+    exit 0. `--out` is unchanged here (J6 owns it).
 
 ## 3. Changes
 
@@ -74,6 +79,13 @@ D4. Help text: the first paragraph of each of the nine `--in` doc comments gains
   the path as given; the test is `p == Path::new("-")`.
 - `crates/ms-cli/src/cmd/derive.rs:452-456`: nothing to add. `ms1_src.reads_stdin()` is true for `--in -`
   after the `Source::new` change; the `path_is_stdin` arm stays for `/dev/stdin` and fd-0 paths.
+- `crates/ms-cli/src/argv_guard.rs` `substitute_with`, the bh-ms-C1 arm (`if token == "--in" || token == "--out"`):
+  between the arm `Some(next) if next != ALLOW_FLAG => { out.push(next.clone()); i += 2; }` and `_ => i += 1,`
+  add the arm
+  `Some(next) if argv[i] == "--in" => { out.push(next.clone()); i += 2; }`
+  with the comment "§6j J1: `--in -` is stdin, so a material placeholder `-` must never become the value of
+  `--in`. Keep the override token after it; clap refuses the missing value (exit 64)." (`token` is moved by the
+  `out.push(token)` above, hence `argv[i]`.) (D5)
 
 ### 3.2 Help text (`--help`; each "old" matches once in its file)
 
@@ -98,6 +110,8 @@ unreadable; stdin unreadable") and `:460` (exit 64: "two readers on one stdin, `
 hold word for word. The channel rule lives in the constellation spec (§6b, §6j J1), which the §6j branch already
 carries. `design/SPEC_ms_hashlock.md:472`, `:883` and `:936` record a measurement of `me` 0.8.0 (`--in -` is a
 path there); they stay as history. Recorded, not edited.
+`design/FIX_bughunt1119_ms_argv_substitute.md:22-23` and `:55` record that `--in -` named a file `./-`; D5 keeps
+that FIX's guarantee (the value of `--in` is never material) now that `--in -` is stdin. Recorded, not edited.
 
 ### 3.4 CHANGELOG
 
@@ -114,6 +128,7 @@ refused as two readers on one stdin (exit 64), as the positional `-` already is.
 | `ms derive --in - --passphrase-stdin` / `--passphrase -` | exit 32 (same ENOENT text) | exit 64, existing derive text (D2) |
 | `ms verify --in - --phrase -` | exit 32 | exit 64, existing verify text (D2) |
 | `ms <verb> --in -` with empty stdin | exit 32 | exit 2, the positional `-`'s empty text |
+| `ms <verb> --in --allow-argv-secret <material>` | exit 32 (ENOENT text) | exit 64, `error: a value is required for '--in <FILE>' but none was supplied` (D5) |
 | `--help` of the nine verbs | §3.2 old | §3.2 new |
 
 No new exit code; no new error text (every text after the change is one the positional `-` prints today).
@@ -144,8 +159,10 @@ for byte). Measured RED output is in the appendix.
 | R14 | `printf … > ./-; ms decode --in ./- …` | exit 0 (passes today; pin) | unchanged |
 | R15 | `ms combine --in - < /dev/null` | exit 32 | = O15 (exit 2, `error: the input is empty: expected at least one share (positional or via stdin with '-')`) |
 | R16 | `printf '%s\n' 000…0 \| ms encode --in -` | exit 32 | = O16 (exit 2, the BIP-39 word-count error, no note) |
+| R17 | `printf '<legal winner phrase>\n' \| ms encode --in --allow-argv-secret '<abandon phrase>'` | exit 32, ENOENT text | exit 64, `error: a value is required for '--in <FILE>' but none was supplied` (D5) |
+| R18 | `ms decode --in --allow-argv-secret <ms1> < /dev/null 2>&1 \| tail -n 3` | exit 0 (pipeline), stdout `error: failed to read the --in file: …` | stdout `error: a value is required for '--in <FILE>' but none was supplied` then the clap help line (D5) |
 
-RED rows run: 16 R rows plus 13 O rows (29), all as printed, on `a0590f5`.
+RED rows run: 18 R rows plus 13 O rows (31), all as printed, on `a0590f5`.
 
 ## 6. Tests
 
@@ -155,12 +172,17 @@ New file `crates/ms-cli/tests/in_dash_stdin.rs`, one test per row, named exactly
 `in_dash_r7_encode_reads_stdin`, `in_dash_r8_split_reads_stdin`, `in_dash_r9_combine_reads_stdin`,
 `in_dash_r10_derive_passphrase_stdin_refused`, `in_dash_r11_derive_passphrase_dash_refused`,
 `in_dash_r12_verify_phrase_dash_refused`, `in_dash_r13_empty_stdin_text`, `in_dash_r14_dot_slash_dash_is_a_file`,
-`in_dash_r15_combine_empty_stdin_text`, `in_dash_r16_encode_bad_phrase_no_note`. Each R test runs its O form in
+`in_dash_r15_combine_empty_stdin_text`, `in_dash_r16_encode_bad_phrase_no_note`,
+`in_dash_r17_override_placeholder_never_binds_to_in` (R17: exit 64, stderr contains `a value is required for
+'--in <FILE>'`, stdout empty), `in_dash_r18_decode_override_placeholder_refused` (R18 without the pipe: exit 64,
+same text). Each R test runs its O form in
 the same test and asserts equal stdout, stderr and exit (R8: stdout lines = 3; R11: O10's text; R14: exit 0).
 Unit test in `parse.rs`: `in_dash_source_reads_stdin` (`Source::new(None, Some("-")).reads_stdin()` is true;
 `Source::new(None, Some("./-"))` is false).
-Tests that change: none (no test pins `--in -` today; `argv_guard.rs:1200` `substitute_path_rule_stops_at_dashdash`
-has `-` as an override placeholder after `--`, not an `--in` value, and is unchanged).
+Tests that change: one. `argv_guard.rs` `substitute_in_before_allow_flag_takes_no_value` expects
+`argv(&["encode", "--in", ALLOW_FLAG])` (was `argv(&["encode", "--in"])`), D5. `argv_guard.rs:1200`
+`substitute_path_rule_stops_at_dashdash` has `-` as an override placeholder after `--`, not an `--in` value, and
+is unchanged.
 
 ## 7. Manual lockstep
 
