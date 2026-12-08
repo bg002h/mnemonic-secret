@@ -49,7 +49,7 @@ pub struct CombineArgs {
     /// The distributed share strings to recombine (K or more, distinct indices).
     pub shares: Vec<String>,
 
-    /// Read the shares from FILE, ONE PER LINE, instead of argv or stdin.
+    /// Read the shares from FILE, ONE PER LINE, instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
     /// Display separators are stripped per line exactly as the stdin path
     /// already does, so a grouped card typed back off metal re-ingests.
@@ -77,6 +77,13 @@ fn read_shares(
     let mut out: Vec<String> = Vec::with_capacity(args.len());
     // `--in` reads one share per line, separators stripped per line -- the
     // SAME loop the `-` path runs, so a grouped card re-ingests either way.
+    // §6j J1: `--in -` with no positional shares is the positional `-` branch below.
+    let in_path = match in_path {
+        Some(p) if p == std::path::Path::new("-") && args.is_empty() => {
+            return read_shares(&["-".to_string()], None);
+        }
+        other => other,
+    };
     if let Some(p) = in_path {
         if !args.is_empty() {
             return Err(CliError::Usage(format!(

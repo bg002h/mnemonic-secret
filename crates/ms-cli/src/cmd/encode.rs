@@ -63,7 +63,7 @@ pub struct EncodeArgs {
     #[arg(long)]
     pub hex: Option<String>,
 
-    /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`).
+    /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`). `-` reads stdin; a file named `-` is `./-`.
     ///
     /// **`--in` means a phrase, and refuses to sniff.** A sniffing `--in` would
     /// be safe today only because a phrase always contains whitespace, and that
@@ -355,7 +355,8 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
 /// and no way forward except `--allow-argv-secret`, which is the exposure this
 /// phase exists to close.
 fn phrase_parse_error(e: bip39::Error, in_path: Option<&std::path::Path>, verb: &str) -> CliError {
-    if let Some(p) = in_path {
+    // §6j J1: `--in -` reads stdin; the note's `--hex - < FILE` has no file to name.
+    if let Some(p) = in_path.filter(|p| *p != std::path::Path::new("-")) {
         let mut stderr = std::io::stderr().lock();
         let _ = writeln!(
             stderr,
