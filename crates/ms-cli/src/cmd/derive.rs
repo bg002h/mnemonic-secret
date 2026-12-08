@@ -39,7 +39,7 @@ pub struct DeriveArgs {
     /// ms1 string. Use `-` or omit to read from stdin.
     pub ms1: Option<String>,
 
-    /// Read the ms1 string from FILE instead of argv or stdin.
+    /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
     /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private

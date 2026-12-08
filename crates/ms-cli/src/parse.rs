@@ -37,6 +37,14 @@ impl<'a> Source<'a> {
     /// `arg` is the verb's own argv channel (`None` when omitted, `Some("-")`
     /// for explicit stdin, `Some(v)` for a value). `in_path` is `--in`.
     pub fn new(arg: Option<&'a str>, in_path: Option<&'a Path>) -> Self {
+        // §6j J1: `--in -` is stdin. With no argument channel it becomes the
+        // stdin form (the positional `-`), so `reads_stdin`, `empty` and
+        // `read_raw` all treat it as such. With an argument channel the pair
+        // is left as given, so the "cannot read from both" refusal still fires.
+        let (arg, in_path) = match (arg, in_path) {
+            (None, Some(p)) if p == Path::new("-") => (Some("-"), None),
+            other => other,
+        };
         Self {
             arg,
             in_path,
@@ -116,10 +124,9 @@ fn read_error(msg: String, e: &io::Error) -> CliError {
 
 /// Read `path` whole, naming it by its flag on failure (MSE-W2).
 ///
-/// **It never falls back to stdin, and that is the control the row-1 gate
-/// carries.** A `--in` typo that quietly read a terminal would look like a hang;
-/// one that quietly read the previous stage of a pipeline would engrave the
-/// wrong card at exit 0.
+/// **It never falls back to stdin.** `--in -` is stdin, but `Source::new` turns it into the stdin form
+/// before this function is reached (§6j J1); only a path gets here, so a mistyped `--in` path still fails
+/// rather than reading a terminal or the previous stage of a pipeline.
 pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
     let fail = |e: io::Error| {
         read_error(
@@ -228,6 +235,12 @@ pub fn is_stdin_arg(arg: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_dash_source_reads_stdin() {
+        assert!(Source::new(None, Some(Path::new("-"))).reads_stdin());
+        assert!(!Source::new(None, Some(Path::new("./-"))).reads_stdin());
+    }
 
     #[test]
     fn strip_whitespace_handles_all_three_workflows() {

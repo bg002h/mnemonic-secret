@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Usage and file errors no longer print argument text** (MSE-W1..W3). A usage error names the argument's position, not its text; a file error names the file by its flag. Exit codes are unchanged.
 
+### Fixed
+
+- **`--in -` reads stdin** on every verb that takes `--in` (§6j J1). It used to open a file named `-` and exit 32. A file named `-` is `--in ./-`. `ms derive --in - --passphrase-stdin` and `ms verify --in - --phrase -` are refused as two readers on one stdin (exit 64), as the positional `-` already is.
+
 ## ms-codec [0.10.3] — 2026-12-07
 
 ### Security

@@ -62,7 +62,7 @@ pub struct SplitArgs {
     #[arg(long)]
     pub hex: Option<String>,
 
-    /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`).
+    /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`). `-` reads stdin; a file named `-` is `./-`.
     ///
     /// Same ruling as `ms encode --in`: one kind, no sniffing. See that flag.
     #[arg(long = "in", value_name = "FILE")]

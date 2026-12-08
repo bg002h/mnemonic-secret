@@ -1,0 +1,31 @@
+R1	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode --in -
+O1	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode -
+R2	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms inspect --in -
+O2	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms inspect -
+R3	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms verify --in -
+O3	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms verify -
+R4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --in -
+O4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 -
+R5	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms derive --in - --network testnet
+O5	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms derive - --network testnet
+R6	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms hashlock --in -
+O6	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms hashlock -
+R7	{ printf 'abandon %.0s' $(seq 11); echo about; } | ms encode --in -
+O7	{ printf 'abandon %.0s' $(seq 11); echo about; } > p.txt; ms encode --in p.txt
+R8	{ printf 'abandon %.0s' $(seq 11); echo about; } | ms split --in - -k 2 -n 3 | wc -l
+R9	{ printf 'abandon %.0s' $(seq 11); echo about; } > p.txt; ms split --in p.txt -k 2 -n 3 2>/dev/null | head -n 2 | ms combine --in -
+O9	{ printf 'abandon %.0s' $(seq 11); echo about; } > p.txt; ms split --in p.txt -k 2 -n 3 2>/dev/null | head -n 2 | ms combine -
+R10	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms derive --in - --passphrase-stdin --network testnet
+R11	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms derive --in - --passphrase - --network testnet
+R12	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms verify --in - --phrase -
+R13	ms decode --in - < /dev/null
+O13	ms decode - < /dev/null
+R14	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > ./-; ms decode --in ./- 2>/dev/null | head -n 2
+O10	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms derive - --passphrase-stdin --network testnet
+O12	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms verify - --phrase -
+R15	ms combine --in - < /dev/null
+O15	ms combine - < /dev/null
+R16	printf '%s\n' 0000000000000000000000000000000000 | ms encode --in -
+O16	printf '%s\n' 0000000000000000000000000000000000 | ms encode --phrase -
+R17	printf 'legal winner thank year wave sausage worth useful legal winner thank yellow\n' | ms encode --in --allow-argv-secret 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+R18	ms decode --in --allow-argv-secret ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f < /dev/null 2>&1 | tail -n 3

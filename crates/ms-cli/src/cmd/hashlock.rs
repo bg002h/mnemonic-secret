@@ -63,7 +63,7 @@ pub struct HashlockArgs {
     /// A preimage-kind ms1 string, to re-derive the digest from a plate. `-` reads stdin.
     #[arg(value_name = "MS1")]
     pub ms1: Option<String>,
-    /// Read the ms1 string from FILE (the six reading verbs' meaning of --in).
+    /// Read the ms1 string from FILE (the six reading verbs' meaning of --in). `-` reads stdin; a file named `-` is `./-`.
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<PathBuf>,
     /// 32 bytes from the OS random source. Requires --out FILE.
