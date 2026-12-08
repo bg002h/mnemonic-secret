@@ -192,7 +192,7 @@ is unchanged.
 ## 8. Records
 
 WORDING_REVIEW (to log): W1 the help sentence "`-` reads stdin; a file named `-` is `./-`." (all repos of this
-fix). No other new wording (D1-D3 reuse existing texts).
+fix). No other new wording (D1-D3 and D5 reuse existing texts; D5's is clap's own).
 
 FOLLOWUPS lines (listed for direct push after merge; none in this PR):
 - `- [ms-in-dash-stdin] status=closed@<GREEN sha> grade=M kind=ux owner=none filed=2026-12-08 src=design/FIX_in_dash_stdin.md :: ms --in - opened a file named -; now stdin on all nine verbs (§6j J1).`
@@ -202,8 +202,8 @@ would otherwise open, R10/R11.)
 
 ## 9. Gate
 
-The repo's full CI on the GREEN head (fmt, clippy, nextest `--locked`, the docs and mutation jobs), plus the 16
-rows re-run on the GREEN binary, each R equal to its O.
+The repo's full CI on the GREEN head (fmt, clippy, nextest `--locked`, the docs and mutation jobs), plus the 31
+rows (18 R, 13 O) re-run on the GREEN binary, each R equal to its O, except R17 and R18 (exit 64, D5).
 
 ## Appendix: RED run at a0590f5 (verbatim runner output; each stream capped at 12 lines)
 
@@ -411,4 +411,18 @@ exit=2
 --- stdout
 --- stderr
 error: BIP-39 word count 1 invalid (must be 12, 15, 18, 21, or 24)
+### R17
+$ printf 'legal winner thank year wave sausage worth useful legal winner thank yellow\n' | ms encode --in --allow-argv-secret 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+exit=32
+--- stdout
+--- stderr
+error: failed to read the --in file: No such file or directory (os error 2)
+### R18
+$ ms decode --in --allow-argv-secret ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f < /dev/null 2>&1 | tail -n 3
+exit=0
+--- stdout
+          and `shred -u` any file you pasted it from.
+      (On zsh, `history -d` does NOT delete -- -d prints timestamps. It would report success and purge nothing. Editing the file on its own is the SAME trap, measured on stock zsh 5.9.2 and bash 5: the entry is only in memory, sed exits 0 having changed a file that never held it, and the shell saves it at exit anyway.)
+error: failed to read the --in file: No such file or directory (os error 2)
+--- stderr
 ```
