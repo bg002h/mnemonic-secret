@@ -211,3 +211,39 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
     out.push_str("\nFor more information, try '--help'.\n");
     out
 }
+
+#[cfg(test)]
+mod rv_tests {
+    use super::*;
+    use clap::error::{ContextKind as K, ContextValue as V, ErrorKind};
+
+    /// A kind whose context carries a typed value in a tip (as a future clap
+    /// might) never reaches the output: the tip lists only declared names.
+    #[test]
+    fn a_suggestion_that_is_not_a_declared_name_is_not_printed() {
+        let cmd = <crate::Cli as clap::CommandFactory>::command();
+        for kind in [K::SuggestedValue, K::SuggestedArg, K::SuggestedSubcommand] {
+            let mut e = clap::Error::raw(ErrorKind::InvalidSubcommand, "x");
+            e.insert(K::InvalidSubcommand, V::String("zqhunter2".into()));
+            e.insert(kind, V::Strings(vec!["zqhunter2".into(), "encode".into()]));
+            let t = clap_error_text(&cmd, &e, &["ms".into(), "zqhunter2".into()]);
+            assert!(!t.contains("zqhunter2"), "{kind:?}: {t}");
+            let mut e = clap::Error::raw(ErrorKind::InvalidSubcommand, "x");
+            e.insert(K::InvalidSubcommand, V::String("zqhunter2".into()));
+            e.insert(kind, V::String("zqhunter2".into()));
+            let t = clap_error_text(&cmd, &e, &["ms".into(), "zqhunter2".into()]);
+            assert!(!t.contains("zqhunter2"), "{kind:?}: {t}");
+        }
+    }
+
+    /// An InvalidArg that is not a declared name is not put in "for '...'".
+    #[test]
+    fn an_invalid_arg_that_is_not_a_declared_name_is_not_printed() {
+        let cmd = <crate::Cli as clap::CommandFactory>::command();
+        let mut e = clap::Error::raw(ErrorKind::InvalidValue, "x");
+        e.insert(K::InvalidArg, V::String("--zqhunter2 <X>".into()));
+        e.insert(K::InvalidValue, V::String("zqhunter3".into()));
+        let t = clap_error_text(&cmd, &e, &["ms".into()]);
+        assert!(!t.contains("zqhunter"), "{t}");
+    }
+}
