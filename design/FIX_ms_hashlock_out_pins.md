@@ -58,7 +58,7 @@ ending at line 733@90506db). It reuses the file's `S` (`:15`, a 50-character all
 Added: helper `hashlock_out_row(args, stdin, n, line1, ms1_line)` and constant `H32` (64 hex zeros and a newline). The
 helper runs `ms` in a fresh tempdir and asserts: exit 0; stderr starts with `wn(n, 50)`; stderr contains
 `line1` with `{P}` replaced by `the --out value (argument {n}, 50 characters)`, then a newline; stderr contains
-`preimage (ms1):  ` + `ms1_line` (same replacement), then a newline; `assert_no_value(&r, &[S])` (S on neither stream);
+`preimage (ms1):  ` + `ms1_line` (same replacement), then a newline; `assert_no_value(&r, &[S, &S[..10]]);` (also the 10-character prefix `ms10entrsq`; the preimage ms1 under --json starts `ms10hash`, so it cannot match).
 the file named S exists in the tempdir.
 
 | Row (test name) | argv after `ms` | stdin | n | line 1 (`{P}` = the named value) | ms1 line |
@@ -71,10 +71,14 @@ the file named S exists in the tempdir.
 No `--allow-argv-secret` (`--out` is not a guarded flag). Test data: the all-zero public value and a test phrase; no
 real secret.
 
+Add two rows: `argv_ms1_hashlock_out_value_named_exists` (`hashlock --random --kind sha256 --out S` with S pre-created holding `old\n`; exit 8; stderr starts with `wn(6, 50)` and ends with `error: the --out value (argument 6, 50 characters) already exists; a --random preimage will not overwrite it (choose another file, or move the old one first)\n`; S absent on both streams; the file still holds `old\n`) and `argv_ms1_hashlock_out_value_named_stdout_alias` (same argv, stdout opened on the file S in the tempdir; exit 8; stderr starts with `wn(6, 50)` and contains `error: the --out value (argument 6, 50 characters) and standard output are the same file`; S absent; the file still empty).
+
+Optional third row `argv_ms1_hashlock_out_value_named_write_failure` (read-only dir 0500, `--hex - --out S`, exit 32, stderr ends `ms: cannot write the output: the --out value (argument 7, 50 characters): Permission denied (os error 13). Nothing was written.\n`). r8_4 already pins out.rs:79 on `encode`, so this row only adds a hashlock-specific pin of the same line.
+
 The exact test text is the architect's `/scratch/cache/arch-secrest/logs/ms-scratch.patch` (applies cleanly to
 90506db) AFTER `cargo fmt --all`: the patch as written fails `cargo +1.95.0 fmt --all -- --check` (CI job `fmt`,
 `.github/workflows/rust.yml:104@90506db`) on two `assert!` calls and the final `assert!` in the helper. The formatted
-version (79 added lines) is saved at `/scratch/cache/fix-ms-hashlock-pins-1208/logs/tests-fmt.patch`; the builder
+version (79 added lines) is saved at `design/FIX_ms_hashlock_out_pins.tests.patch` (it supersedes `tests-fmt.patch`); the builder
 applies that one (or applies the architect's and runs `cargo fmt --all`; the result is identical).
 
 ## 5. RED and GREEN runs (test-only: two plants, then unmodified master)
@@ -88,6 +92,8 @@ CARGO_PROFILE_TEST_DEBUG=line-tables-only`, `TMPDIR=/scratch/cache/tmp/fix-ms-ha
     cargo nextest run --locked --build-jobs 6 -j 6 --no-fail-fast -p ms-cli --test ms_argv_accept_warn -E 'test(argv_ms1_hashlock_out_value_named)'
 
 (The GREEN-on-master run omitted `--no-fail-fast`; it had nothing to fail.) Logs: `/scratch/cache/fix-ms-hashlock-pins-1208/logs/`.
+
+Plant diffs: `/scratch/cache/fix-ms-hashlock-pins-1208/logs/plant1.diff`, `/scratch/cache/fix-ms-hashlock-pins-1208/logs/plant2.diff`, `/scratch/cache/rv-ms-hashlock-fixdoc/logs/plant3.diff` and `/scratch/cache/rv-ms-hashlock-fixdoc/logs/plant6.diff`. With the seven pins the GREEN line is `7 tests run: 7 passed, 35 skipped`.
 
 ### 5a. GREEN on unmodified master (tests added as a scratch change), `green-master.log`
 
@@ -122,17 +128,17 @@ Each fails on the line-1 assertion (line 745 of the unformatted patch) because t
     -            (Some(p), false) => format!("written to {}", crate::argv_guard::bare_path("--out", p)),
     +            (Some(p), false) => format!("written to {}", p.display()),
 
-    FAIL (1/4) argv_ms1_hashlock_out_value_named_json  panicked at ms_argv_accept_warn.rs:746:5:
+    FAIL (1/4) argv_ms1_hashlock_out_value_named_json  panicked at ms_argv_accept_warn.rs:751:5:
       preimage (ms1):  written to ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f and in the JSON (preimage_ms1)
-    FAIL (2/4) argv_ms1_hashlock_out_value_named_text  panicked at ms_argv_accept_warn.rs:746:5:
+    FAIL (2/4) argv_ms1_hashlock_out_value_named_text  panicked at ms_argv_accept_warn.rs:751:5:
       preimage (ms1):  written to ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f
-    FAIL (3/4) argv_ms1_hashlock_out_value_named_random  panicked at ms_argv_accept_warn.rs:746:5:
+    FAIL (3/4) argv_ms1_hashlock_out_value_named_random  panicked at ms_argv_accept_warn.rs:751:5:
       preimage (ms1):  written to ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f
-    FAIL (4/4) argv_ms1_hashlock_out_value_named_phrase_record  panicked at ms_argv_accept_warn.rs:746:5:
+    FAIL (4/4) argv_ms1_hashlock_out_value_named_phrase_record  panicked at ms_argv_accept_warn.rs:751:5:
       preimage (ms1):  written to ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f
     Summary [   0.015s] 4 tests run: 0 passed, 4 failed, 35 skipped
 
-Each fails on the ms1-line assertion (line 746) because that line prints the value itself.
+Each fails on the ms1-line assertion (line 751) because that line prints the value itself.
 
 ### 5d. Restored
 
@@ -140,6 +146,18 @@ After P2 the source was restored (`git checkout -- crates/ms-cli/src/cmd/hashloc
 `ms_argv_accept_warn` binary then ran `39 tests run: 39 passed, 0 skipped` (`green-restored.log`). With the formatted
 tests: `cargo +1.95.0 fmt --all -- --check` exit 0; `cargo clippy --locked -p ms-cli --all-targets -- -D warnings`
 exit 0 (`clippy.log`). The scratch test was then removed; the worktree is at 90506db plus this document.
+
+### 5e. Plant P3 (RED rows)
+
+RED: plant P3 (out.rs:92 and :103 `flag_path("--out", path)` -> `format!("--out {}", path.display())`).
+
+Expected: `7 tests run: 4 passed, 3 failed`.
+
+### 5f. Plant P6 (I2): one line after hashlock.rs:615
+
+`if let Some(p) = args.out.as_deref() { let s = p.display().to_string(); writeln!(stderr, "file:            {}...", &s[..s.len().min(20)]).ok(); }`
+
+Expected: `7 tests run: 3 passed, 4 failed` (`stderr echoes ms10entrsq`).
 
 ## 6. Review class
 
@@ -160,7 +178,7 @@ One commit: append the four tests (section 4, formatted). No other unit depends 
 
 ## 9. Closing
 
-After merge: the coordinator's row 497 closes `FIXED@<sha> (pins argv_ms1_hashlock_out_value_named_{text,json,random,phrase_record})`
+After merge: the coordinator's row 497 closes `FIXED@<sha> (pins argv_ms1_hashlock_out_value_named_{text,json,random,phrase_record,exists,stdout_alias,write_failure})`
 (Q9's closing text).
 
 Proposed FOLLOWUPS lines: none. (The related open N item `ms-hashlock-out-dev-stdout-card-claim`,
