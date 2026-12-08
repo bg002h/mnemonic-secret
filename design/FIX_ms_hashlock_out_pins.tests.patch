@@ -1,0 +1,156 @@
+diff --git i/crates/ms-cli/tests/ms_argv_accept_warn.rs w/crates/ms-cli/tests/ms_argv_accept_warn.rs
+index 3fae5d0..4c63b2d 100644
+--- i/crates/ms-cli/tests/ms_argv_accept_warn.rs
++++ w/crates/ms-cli/tests/ms_argv_accept_warn.rs
+@@ -731,3 +731,151 @@ fn ctl_plain_paths_keep_quoted_form() {
+         &[],
+     );
+ }
++
++/// rv-ms53-hashlock-out-echo-unpinned (architect-secret-rest-1208 Q9): an ms1-shaped
++/// `--out` value on `hashlock` is used as the path and named by position on BOTH
++/// card lines that mention it (hashlock.rs line1 and the `preimage (ms1):` line),
++/// in every arm that has an `--out`; the value is printed nowhere.
++fn hashlock_out_row(args: &[&str], stdin: Option<&str>, n: usize, line1: &str, ms1_line: &str) {
++    let d = tempfile::tempdir().unwrap();
++    let r = run_in(d.path(), args, stdin);
++    assert_eq!(r.code, 0, "{}", r.err);
++    assert!(r.err.starts_with(&wn(n, 50)), "{}", r.err);
++    let named = format!("the --out value (argument {n}, 50 characters)");
++    assert!(
++        r.err
++            .contains(&format!("{}\n", line1.replace("{P}", &named))),
++        "{}",
++        r.err
++    );
++    assert!(
++        r.err.contains(&format!(
++            "preimage (ms1):  {}\n",
++            ms1_line.replace("{P}", &named)
++        )),
++        "{}",
++        r.err
++    );
++    assert_no_value(&r, &[S, &S[..10]]);
++    assert!(
++        d.path().join(S).is_file(),
++        "the --out value is used as the path"
++    );
++}
++
++const H32: &str = "0000000000000000000000000000000000000000000000000000000000000000\n";
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_text() {
++    hashlock_out_row(
++        &["hashlock", "--hex", "-", "--kind", "sha256", "--out", S],
++        Some(H32),
++        7,
++        "THE PREIMAGE -- the secret -- is in {P}, not on this card. stdout carries only the public digest.",
++        "written to {P}",
++    );
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_json() {
++    hashlock_out_row(
++        &[
++            "hashlock", "--hex", "-", "--kind", "sha256", "--out", S, "--json",
++        ],
++        Some(H32),
++        7,
++        "THE PREIMAGE -- the secret -- is in {P} and in the JSON on stdout, not on this card.",
++        "written to {P} and in the JSON (preimage_ms1)",
++    );
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_random() {
++    hashlock_out_row(
++        &["hashlock", "--random", "--kind", "sha256", "--out", S],
++        None,
++        6,
++        "THE PREIMAGE -- the secret -- is in {P}, not on this card. stdout carries only the public digest.",
++        "written to {P}",
++    );
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_phrase_record() {
++    hashlock_out_row(
++        &["hashlock", "--hashlock-phrase-stdin", "--kind", "sha256", "--emit-record", "--out", S],
++        Some("orchid tunnel marble seven\n"),
++        7,
++        "THE PREIMAGE -- the secret -- is in {P}. THIS CARD CARRIES THE PHRASE RECORD -- also secret. stdout carries only the public digest.",
++        "written to {P}",
++    );
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_exists() {
++    let d = tempfile::tempdir().unwrap();
++    std::fs::write(d.path().join(S), "old\n").unwrap();
++    let r = run_in(
++        d.path(),
++        &["hashlock", "--random", "--kind", "sha256", "--out", S],
++        None,
++    );
++    assert_eq!(r.code, 8, "{}", r.err);
++    assert!(r.err.starts_with(&wn(6, 50)), "{}", r.err);
++    assert!(
++        r.err.ends_with(
++            "error: the --out value (argument 6, 50 characters) already exists; a --random preimage will not overwrite it (choose another file, or move the old one first)\n"
++        ),
++        "{}",
++        r.err
++    );
++    assert_no_value(&r, &[S, &S[..10]]);
++    assert_eq!(std::fs::read_to_string(d.path().join(S)).unwrap(), "old\n");
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_stdout_alias() {
++    let d = tempfile::tempdir().unwrap();
++    let f = std::fs::File::create(d.path().join(S)).unwrap();
++    let mut c = Command::new(env!("CARGO_BIN_EXE_ms"));
++    c.args(["hashlock", "--random", "--kind", "sha256", "--out", S])
++        .current_dir(d.path())
++        .stdin(Stdio::null())
++        .stdout(f)
++        .stderr(Stdio::piped());
++    let o = c.output().unwrap();
++    let err = String::from_utf8_lossy(&o.stderr).into_owned();
++    assert_eq!(o.status.code(), Some(8), "{err}");
++    assert!(err.starts_with(&wn(6, 50)), "{err}");
++    assert!(
++        err.contains("error: the --out value (argument 6, 50 characters) and standard output are the same file"),
++        "{err}"
++    );
++    assert!(!err.contains(&S[..10]), "stderr echoes S:\n{err}");
++    assert_eq!(std::fs::read_to_string(d.path().join(S)).unwrap(), "");
++}
++
++#[test]
++fn argv_ms1_hashlock_out_value_named_write_failure() {
++    use std::os::unix::fs::PermissionsExt;
++    let d = tempfile::tempdir().unwrap();
++    let ro = d.path().join("ro");
++    std::fs::create_dir(&ro).unwrap();
++    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o500)).unwrap();
++    let r = run_in(
++        &ro,
++        &["hashlock", "--hex", "-", "--kind", "sha256", "--out", S],
++        Some(H32),
++    );
++    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o700)).unwrap();
++    assert_eq!(r.code, 32, "{}", r.err);
++    assert!(r.err.starts_with(&wn(7, 50)), "{}", r.err);
++    assert!(
++        r.err.ends_with(
++            "ms: cannot write the output: the --out value (argument 7, 50 characters): Permission denied (os error 13). Nothing was written.\n"
++        ),
++        "{}",
++        r.err
++    );
++    assert_no_value(&r, &[S, &S[..10]]);
++}
