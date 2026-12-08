@@ -28,15 +28,14 @@ fn bad() -> String {
 }
 
 /// E27(X): the failed-write line for a file-size limit.
-fn e27(x: &str) -> String {
-    format!("ms: cannot write the output: {x}: File too large (os error 27)")
+/// MSE-W2: the file is named by its flag, so `X` is not in the line.
+fn e27(_x: &str) -> String {
+    "ms: cannot write the output: the --out file: File too large (os error 27)".to_string()
 }
 
 /// SAME(X): the refusal when `--out` and standard output are one file.
-fn same(x: &str) -> String {
-    format!(
-        "error: --out {x} and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes. With >, the redirect empties that file before ms starts; with >>, the file is untouched. Check that it still holds what you expect. Write to a new name.\n"
-    )
+fn same(_x: &str) -> String {
+    "error: the --out file and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes. With >, the redirect empties that file before ms starts; with >>, the file is untouched. Check that it still holds what you expect. Write to a new name.\n".to_string()
 }
 
 #[derive(Default)]
@@ -157,7 +156,7 @@ fn o1_encode_failed_overwrite_keeps_previous_card() {
         B,
     );
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
-    assert_eq!(err(&o), format!("{}. F is unchanged.\n", e27("F")));
+    assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("F")));
     assert!(o.stdout.is_empty());
     assert_eq!(read(p, "F"), CARD0);
     assert_eq!(verify_rc(p, "F"), Some(0));
@@ -183,7 +182,7 @@ fn o2_hashlock_failed_overwrite_keeps_previous_plate() {
     let before = read(p, "P");
     let o = limited(p, &a, H2);
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
-    assert_eq!(err(&o), format!("{}. P is unchanged.\n", e27("P")));
+    assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("P")));
     assert_eq!(read(p, "P"), before);
 }
 
@@ -195,7 +194,7 @@ fn o3_repair_failed_overwrite_keeps_previous_card() {
     enc(p, A, "C");
     let o = limited(p, &["repair", "--in", "BAD", "--out", "C"], "");
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
-    assert_eq!(err(&o), format!("{}. C is unchanged.\n", e27("C")));
+    assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("C")));
     assert_eq!(read(p, "C"), CARD0);
 }
 
@@ -232,7 +231,7 @@ fn o5_missing_directory_text_and_exit() {
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert_eq!(
         err(&o),
-        "ms: cannot write the output: nodir/x.ms1: No such file or directory (os error 2). Nothing was written.\n"
+        "ms: cannot write the output: the --out file: No such file or directory (os error 2). Nothing was written.\n"
     );
 }
 
@@ -262,7 +261,7 @@ fn o6_read_only_directory_refuses_and_keeps_file() {
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert_eq!(
         err(&o),
-        "ms: cannot write the output: ro/F: Permission denied (os error 13). ro/F is unchanged.\n"
+        "ms: cannot write the output: the --out file: Permission denied (os error 13). It is unchanged.\n"
     );
     assert_eq!(read(p, "ro/F"), CARD0);
 }
@@ -318,7 +317,7 @@ fn o8_stdio_alias_onto_a_file_names_no_state() {
     let base = e27("/dev/stdout");
     let s2_intact = read(p, "S2") == old;
     let want = if s2_intact {
-        format!("{base}. /dev/stdout is unchanged.\n")
+        format!("{base}. It is unchanged.\n")
     } else {
         format!("{base}\n")
     };
@@ -526,7 +525,7 @@ fn o18_split_out_with_stdout_on_it_refused_as_existing() {
     assert_eq!(rc(&o), Some(8), "{}", err(&o));
     assert_eq!(
         err(&o),
-        "error: --out SH already exists; a new share set will not overwrite it (choose another file, or move the old one first)\n"
+        "error: the --out file already exists; a new share set will not overwrite it (choose another file, or move the old one first)\n"
     );
 }
 
@@ -660,6 +659,6 @@ fn o25_json_failed_overwrite_line_on_stderr_no_envelope() {
     let o = limited(p, &ENC_JSON, B);
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert!(o.stdout.is_empty(), "no envelope on stdout");
-    assert_eq!(err(&o), format!("{}. F is unchanged.\n", e27("F")));
+    assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("F")));
     assert_eq!(read(p, "F"), CARD0);
 }

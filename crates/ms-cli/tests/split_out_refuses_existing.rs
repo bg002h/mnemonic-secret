@@ -12,11 +12,9 @@ fn ms() -> Command {
     Command::cargo_bin("ms").unwrap()
 }
 
-fn refusal(path: &std::path::Path) -> String {
-    format!(
-        "error: --out {} already exists; a new share set will not overwrite it (choose another file, or move the old one first)\n",
-        path.display()
-    )
+/// MSE-W2: the refusal names the file by its flag, never by the path typed.
+fn refusal(_path: &std::path::Path) -> String {
+    "error: the --out file already exists; a new share set will not overwrite it (choose another file, or move the old one first)\n".to_string()
 }
 
 fn split_to(path: &std::path::Path, extra: &[&str]) -> std::process::Output {
@@ -134,8 +132,9 @@ fn json_mode_refusal_is_the_refused_envelope() {
     assert_eq!(std::fs::read_to_string(&p).unwrap(), "old\n");
 }
 
-/// Pins that pass before and after: a missing parent is still a write
-/// failure (exit 32, IO), and hashlock's refusal text is byte-unchanged.
+/// Pins: a missing parent is still a write failure (exit 32, IO), and
+/// hashlock's refusal keeps its sentence; both name the file by its flag
+/// (MSE-W2).
 #[test]
 fn a_missing_parent_directory_is_a_write_failure_32() {
     let dir = tempfile::tempdir().unwrap();
@@ -144,10 +143,7 @@ fn a_missing_parent_directory_is_a_write_failure_32() {
     assert_eq!(out.status.code(), Some(32));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        format!(
-            "ms: cannot write the output: {}: No such file or directory (os error 2). Nothing was written.\n",
-            p.display()
-        )
+        "ms: cannot write the output: the --out file: No such file or directory (os error 2). Nothing was written.\n"
     );
 }
 
@@ -164,10 +160,7 @@ fn hashlock_random_refusal_text_is_unchanged() {
     assert_eq!(out.status.code(), Some(8));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        format!(
-            "error: --out {} already exists; a --random preimage will not overwrite it (choose another file, or move the old one first)\n",
-            p.display()
-        )
+        "error: the --out file already exists; a --random preimage will not overwrite it (choose another file, or move the old one first)\n"
     );
 }
 

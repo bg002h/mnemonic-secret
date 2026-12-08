@@ -118,9 +118,11 @@ fn an_unrelated_parse_error_never_echoes_the_admitted_value() {
         .unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert_ne!(out.status.code(), Some(0));
+    // MSE-W1: an undeclared flag is argument text, so it is not echoed
+    // either; the error names the kind.
     assert!(
-        err.contains("--nosuchflag"),
-        "clap must name the flag it could not parse: {err}"
+        err.contains("error: unexpected argument (not echoed)") && !err.contains("nosuchflag"),
+        "clap must name the kind and never the text: {err}"
     );
     for word in PHRASE.split_whitespace() {
         assert!(

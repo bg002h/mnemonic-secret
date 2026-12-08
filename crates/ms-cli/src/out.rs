@@ -64,10 +64,7 @@ fn look_before(path: &Path) -> Before {
 fn write_failure(path: &Path, err: &std::io::Error, before: &Before) -> CliError {
     let state = match (before, std::fs::metadata(path)) {
         (Before::Regular(s), Ok(md)) if md.is_file() && stamp(&md) == *s => {
-            format!(
-                ". {} is unchanged.",
-                crate::argv_guard::bare_path("--out", path)
-            )
+            ". It is unchanged.".to_string()
         }
         (Before::Absent, Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
             ". Nothing was written.".to_string()
@@ -76,7 +73,7 @@ fn write_failure(path: &Path, err: &std::io::Error, before: &Before) -> CliError
     };
     CliError::OutputWrite(format!(
         "cannot write the output: {}: {}{}",
-        crate::argv_guard::bare_path("--out", path),
+        crate::argv_guard::flag_path("--out", path),
         err,
         state
     ))
@@ -233,7 +230,7 @@ mod second_look_tests {
         let p = d.path().join("F");
         std::fs::write(&p, "old\n").unwrap();
         let before = look_before(&p);
-        assert!(msg(write_failure(&p, &efbig(), &before)).ends_with("F is unchanged."));
+        assert!(msg(write_failure(&p, &efbig(), &before)).ends_with(". It is unchanged."));
     }
 
     #[test]

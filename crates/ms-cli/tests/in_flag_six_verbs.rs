@@ -188,9 +188,10 @@ fn a_missing_in_file_names_the_path_and_does_not_fall_back_to_stdin() {
             String::from_utf8_lossy(&out.stdout)
         );
         let err = String::from_utf8_lossy(&out.stderr);
+        // MSE-W2: the file is named by its flag; the path is never printed.
         assert!(
-            err.contains("/nonexistent/ms-p2-no-such-file.txt"),
-            "{verb}: the refusal must name the path it could not read; got:\n{err}"
+            err.contains("failed to read the --in file: ") && !err.contains("ms-p2-no-such-file"),
+            "{verb}: the refusal must name the --in file, not its path; got:\n{err}"
         );
     }
 }

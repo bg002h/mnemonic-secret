@@ -362,7 +362,9 @@ fn phrase_parse_error(e: bip39::Error, in_path: Option<&std::path::Path>, verb: 
             "note: --in reads a PHRASE and never sniffs the file's contents. If \
              {path} holds hex entropy, use the hex channel:\n      \
              \x20   ms {verb} --hex - < {quoted}",
-            path = crate::argv_guard::bare_path("--in", p),
+            // MSE-W2: the sentence names the file by its flag; the command
+            // keeps the path `ms` just read, so it runs as printed.
+            path = crate::argv_guard::flag_path("--in", p),
             // A warned (ms1-shaped) `--in` value is never printed, not even
             // inside a command: the holder fills the placeholder in.
             quoted = if crate::argv_guard::warned_name("--in", p).is_some() {

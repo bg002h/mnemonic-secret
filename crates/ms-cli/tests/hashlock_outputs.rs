@@ -296,7 +296,13 @@ fn separator_is_refused_exactly_as_encode_refuses_it() {
         let hl_err = String::from_utf8_lossy(&hl.stderr);
         let enc_err = String::from_utf8_lossy(&enc.stderr);
         // The parser's own sentence, not merely "both refused".
-        let tail = |e: &str| e.split("': ").nth(1).unwrap_or("").trim().to_string();
+        let tail = |e: &str| {
+            e.split("(not echoed): ")
+                .nth(1)
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
         assert_eq!(
             tail(&hl_err),
             tail(&enc_err),

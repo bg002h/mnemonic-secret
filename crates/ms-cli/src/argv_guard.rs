@@ -737,9 +737,12 @@ pub(crate) fn warned_name(flag: &str, p: &std::path::Path) -> Option<String> {
         })
 }
 
-/// `--in P` (or the name of a warned value): the phrase messages put before a path.
+/// How an error names a path flag's value (MSE-W2): the name of a warned value,
+/// else `the --in file`. A path is argument text, so an error never prints it
+/// (architect tools-clap-echo-1208); a success line naming a file `ms` wrote
+/// ([`bare_path`]) and a command that must run as printed keep it.
 pub(crate) fn flag_path(flag: &str, p: &std::path::Path) -> String {
-    warned_name(flag, p).unwrap_or_else(|| format!("{flag} {}", p.display()))
+    warned_name(flag, p).unwrap_or_else(|| format!("the {flag} file"))
 }
 
 /// `P` (or the name of a warned value), where the message already names the flag.
