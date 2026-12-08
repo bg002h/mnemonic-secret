@@ -40,6 +40,8 @@ print the argument back.
    ArgumentConflict keep clap's own text (grammar only). Exit 64 unchanged. When the argv guard substituted the argv (an
    override or an ms1 token), no position is given (`error: unexpected argument (not echoed)`): positions would count a
    different argv than the one typed. The guard's own refusals (exit 8) and texts are unchanged. (MSE-W1.)
+
+   The position is that of the token clap rejected: `argv_position` re-parses the shortest prefix of the argv that clap rejects with the same kind and the same quoted texts, so a token that repeats an earlier one (`ms vectors vectors`, `--shares 3 3`) is named at its own place, not at the first copy (FIX review I1; code and row: `design/FIX_ms_argv_echo_class.I1.patch`, applied after the architect patch).
 2. **A file is named by its flag**: `flag_path` returns `the --in file` / `the --out file` (a warned value keeps its
    warned name). The state sentence becomes `. It is unchanged.` (MSE-W2.)
 3. **A value parser's reason does not quote the value**: `invalid separator; expected \`space\` (or the literal " ")`,
@@ -93,7 +95,7 @@ NEW:
 
 > Two errors are printed on stderr in both modes and never as an envelope. A failed `--out` write prints `ms: cannot write the output: the --out file: <error>`, followed by `. It is unchanged.` (its bytes; io-lib may have set its mode to 0600) or `. Nothing was written.` when a second look at FILE confirms it, and exits 32 (the constellation's failed-write contract, T6; IO). `--out` naming the same file as standard output prints `error: the --out file and standard output are the same file ...` and exits 8 (REFUSED): stdout is FILE, so an envelope would be written into it. No error prints a path or any other argument's text: clap's errors name an argument by its position, with "(not echoed)" (MSE-W1), a file is named by its flag (MSE-W2), and a value parser's reason is kept only when it does not quote the value (MSE-W3; architect tools-clap-echo-1208).
 
-Not changed: `design/SPEC_ms_v0_2_kofn.md:85` ("refused …, naming it") and the CHANGELOG; see §9 (open questions).
+Not changed (DECIDED, coordinator Q2): `design/SPEC_ms_v0_2_kofn.md:85` and toolkit `43-ms.md:44` ("refused …, naming it") stay true: the refusal names the file as "the --out file". CHANGELOG: `CHANGELOG.md`, under `## ms-cli [Unreleased]` (coordinator Q1), add a `### Changed` heading and the bullet: `- **Usage and file errors no longer print argument text** (MSE-W1..W3). A usage error names the argument's position, not its text; a file error names the file by its flag. Exit codes are unchanged.`
 
 Prior rulings this changes (architect Q2; each superseded by the architect's ruling for the texts above):
 - (1) ms R8-5 (`agent-reports/architect-secmn-stops-ms-1206.md:85`, "r8_5 is a control: an ordinary path is still
@@ -117,9 +119,11 @@ NEW:
 > A write error on an `--out` file prints `ms: cannot write the output: the --out file: <error>` and exits 32; the line ends `. It is unchanged.` or `. Nothing was written.` when ms can see that is so. An error names a file by its flag and never prints the text of an argument it rejected (`error: unrecognized subcommand at position 1 (not echoed)`).
 
 No other line of 43-ms.md quotes a changed text (architect's grep list in L/manual-lockstep.md:21-23; re-checked here
-for `are the same file`, `already exists`, `holds hex entropy`, `failed to read`: no quote). The builder opens the
+for `are the same file`, `already exists`, `holds hex entropy`, `failed to read`, `the input is empty`: :803 only, the pair above). The builder opens the
 toolkit PR beside the ms PR. No flag changes, so mnemonic-gui's ms schema mirror does not change. Consumers: no match of
 the old texts in mnemonic-toolkit, mnemonic-gui or refugium-wallet (architect Q2).
+
+Second pair (FIX review I2; old text `grep -c -F` = 1 at 3c0d2abe): OLD (43-ms.md:803, a substring) `` or empty input (`error: the input is empty (stdin)`, or `(--in FILE)`). `` NEW `` or empty input (`error: the input is empty (stdin)`, or `(the --in file)`). ``.
 
 ## 5. RED rows (`crates/ms-cli/tests/no_argv_echo.rs`, new, 3 tests; names are the rows)
 
@@ -131,6 +135,7 @@ runs (base 9009cd2 with the test file added: L/ms-red-noecho.log; patched tree: 
 | `an_error_names_the_position_or_the_flag_and_never_the_text` | 9 exact rows (below) | FAIL at its first row: left `"error: unrecognized subcommand 'zqhunter2abandon'\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n"`, right `"error: unrecognized subcommand at position 1 (not echoed)\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n"` (log :23-24) | PASS |
 | `phrase_shaped_arguments_are_never_printed_back_in_any_slot` | 5 phrase forms x 21 slots = 105 rows: no echo (the whole token, or any 12 characters of it in a row, case-insensitive), rc != 0, no file written | FAIL `105 of 105 rows` (log :43), e.g. `ms {T} … rc Some(64), echoed true … error: unrecognized subcommand 'abnadon abandon …` | PASS |
 | `no_argument_ms_rejects_is_printed_back` | 24 xorshift tokens (seed `0x1208c1a9ec41`) x 21 slots = 504 rows, same checks | FAIL `seed 0x1208c1a9ec41: 504 of 504 rows` (log :167) | PASS |
+| `a_repeated_token_is_named_at_its_own_position` (FIX review I1; in `FIX_ms_argv_echo_class.I1.patch`) | first stderr line: `vectors vectors` -> position 2; `split --threshold 2 2` -> 4; `encode --separator space --hex - space` -> 6; `help help help` -> `unrecognized subcommand at position 3`; control `derive --network mainnet --account zz derive` -> `invalid value for '--account <ACCOUNT>' at position 5 (not echoed): invalid digit found in string` | FAIL on the architect patch: left `position 1`, right `position 2` (reviewer, /scratch/cache/rv-ms-clapecho/red.log) | PASS (workspace 1007 passed, 21 skipped; green.log) |
 
 RED summary line: `Summary [ 0.713s] 3 tests run: 0 passed, 3 failed, 0 skipped`. GREEN: `3 tests run: 3 passed, 0
 skipped`.
@@ -194,6 +199,7 @@ Test data: public BIP-39 words and random tokens only; no seed is derived.
   `hashlock_random_refusal_text_is_unchanged` (literal texts).
 - Unit tests in src: `cmd/split.rs` `write_shares_refuses_a_file_that_appeared_after_the_check`; `out.rs`
   `second_look_tests::unchanged_is_claimed_for_an_untouched_file` (`. It is unchanged.`).
+- The build also applies `design/FIX_ms_argv_echo_class.I1.patch` after the architect patch (FIX review I1): `clap_text.rs` `argv_position` and one new test in `no_argv_echo.rs`.
 
 ## 7. Build gate (the builder's PR)
 
@@ -217,11 +223,8 @@ after `--`, with `--json`), and confirms the guard-substitution path gives no po
 ## 9. Build order, open questions
 
 - ms is independent of mk and md (architect: ms, then mk, then md; ms and mk can run in parallel). The ms PR lands with
-  its toolkit manual PR (43-ms.md:933).
-- Open (reported to the coordinator, not decided here): (Q1) a CHANGELOG `## ms-cli [Unreleased]` bullet: the patch has
-  none and the architect gives no text. (Q2) `design/SPEC_ms_v0_2_kofn.md:85` and toolkit `43-ms.md:44` say an existing
-  `--out FILE` is refused "naming it"; after the fix the refusal names it as "the --out file". The architect lists
-  neither sentence; both are kept unchanged here.
+  its toolkit manual PR (43-ms.md:803 and :933).
+- Decided by the coordinator 2026-12-08: (Q1) the CHANGELOG bullet in §3; (Q2) the two "naming it" sentences stay (§3).
 
 ## 10. Proposed WORDING_REVIEW rows (verbatim from L/wording-rows.md; appended to mnemonic-refugium `design/WORDING_REVIEW.md` after the PR lands, by direct push)
 
