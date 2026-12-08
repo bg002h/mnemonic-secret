@@ -427,8 +427,9 @@ fn a_filename_containing_the_hrp_is_still_accepted() {
         !err.contains(GUARD_MARK),
         "the guard refused a filename; it must classify by CHARSET, not by prefix:\n{err}"
     );
-    // It still fails, for the right reason: there is no such file.
-    assert!(err.contains("ms1-2026-08-23-backup.txt"));
+    // It still fails, for the right reason: there is no such file (named by
+    // its flag, MSE-W2).
+    assert!(err.contains("failed to read the --in file: "), "{err}");
 }
 
 /// **The negative control.** If these were refused, the guard would be keying

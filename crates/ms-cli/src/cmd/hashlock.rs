@@ -148,15 +148,17 @@ const FIVE_SOURCES: &str = "exactly one source: --hashlock-phrase TEXT, --hashlo
 
 /// Parse the `--kind` token. Fully-qualified `core::result::Result` because this
 /// crate defines a ONE-parameter `Result` alias; a bare `Result<_, _>` is E0107.
-fn parse_kind(s: &str) -> core::result::Result<HashKind, String> {
+fn parse_kind(s: &str) -> core::result::Result<HashKind, crate::clap_text::Reason> {
     match s {
         "sha256" => Ok(HashKind::Sha256),
         "hash256" => Ok(HashKind::Hash256),
         "ripemd160" => Ok(HashKind::Ripemd160),
         "hash160" => Ok(HashKind::Hash160),
-        other => Err(format!(
-            "unknown hash kind {other:?}: expected sha256, hash256, ripemd160 or hash160 \
+        // MSE-W3: the reason does not quote the value, so clap's error keeps it.
+        _ => Err(crate::clap_text::Reason(
+            "unknown hash kind: expected sha256, hash256, ripemd160 or hash160 \
              (lowercase; case is rejected, never folded)"
+                .to_string(),
         )),
     }
 }

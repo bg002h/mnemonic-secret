@@ -316,7 +316,11 @@ fn argv_sub_after_dashdash_still_substituted() {
         &["decode", "--allow-argv-secret", "--", "--in", N],
     );
     assert_eq!(o.rc, 64, "{}", o.err);
-    assert!(o.err.contains("unexpected argument '-' found"), "{}", o.err);
+    assert!(
+        o.err.contains("error: unexpected argument (not echoed)\n"),
+        "{}",
+        o.err
+    );
     assert!(!o.err.contains(N), "{}", o.err);
 }
 
@@ -326,7 +330,7 @@ fn argv_sub_flag_match_is_exact() {
     let o = run(d.path(), &["decode", "--allow-argv-secret", "--IN", N]);
     assert_eq!(o.rc, 64, "{}", o.err);
     assert!(
-        o.err.contains("unexpected argument '--IN' found"),
+        o.err.contains("error: unexpected argument (not echoed)\n"),
         "{}",
         o.err
     );
@@ -352,7 +356,7 @@ fn argv_sub_non_path_value_still_substituted() {
     assert_eq!(o.rc, 64, "{}", o.err);
     assert!(
         o.err
-            .contains("invalid value '-' for '--account <ACCOUNT>'"),
+            .contains("invalid value for '--account <ACCOUNT>' (not echoed)"),
         "{}",
         o.err
     );

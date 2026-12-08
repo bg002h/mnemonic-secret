@@ -149,13 +149,15 @@ fn r8_4_override_hex_out_write_failure_named() {
     assert!(o.err.contains(&named("--out", 6, &h64)), "{}", o.err);
 }
 
-/// Control: an ordinary path is shown as ever.
+/// Control: an ordinary path is named by its flag, never shown (MSE-W2,
+/// architect tools-clap-echo-1208).
 #[test]
 fn r8_5_override_ordinary_in_path_shown() {
     let o = run(&["decode", "--allow-argv-secret", "--in", "nosuch.txt"]);
     assert_eq!(o.rc, 32, "{}", o.err);
+    assert!(!o.err.contains("nosuch"), "{}", o.err);
     assert!(
-        o.err.contains("error: failed to read --in nosuch.txt: "),
+        o.err.contains("error: failed to read the --in file: "),
         "{}",
         o.err
     );

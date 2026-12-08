@@ -125,10 +125,7 @@ fn assert_failed_closed(r: &Run) {
     assert_eq!(r.out.status.code(), Some(32), "stderr: {err}");
     assert_eq!(
         err,
-        format!(
-            "ms: cannot write the output: {}: Input/output error (os error 5). Nothing was written.\n",
-            r.file.display()
-        )
+        "ms: cannot write the output: the --out file: Input/output error (os error 5). Nothing was written.\n"
     );
     assert!(
         r.out.stdout.is_empty(),

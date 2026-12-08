@@ -12,6 +12,7 @@ mod sink;
 mod advisory;
 mod argv_guard;
 mod bip39_friendly;
+mod clap_text;
 mod cmd;
 mod codex32_friendly;
 mod error;
@@ -285,12 +286,19 @@ fn main() -> ExitCode {
             // parse errors (overrides clap's default of 2 to keep 2
             // reserved for ms1 format violations).
             // --help and --version go to stdout under the same write-error
-            // rule as the verbs (`sink`); a parse error goes to stderr.
-            if e.use_stderr() || !sink::read_only() {
+            // rule as the verbs (`sink`); a parse error goes to stderr, in
+            // `clap_text`'s words, which never print an argument's text
+            // (MSE-W1): whatever the guard above does not classify, clap
+            // rejects without printing it back.
+            if e.use_stderr() {
+                // A position counts the argv as typed. When the guard
+                // substituted (an override or an ms1 token), the argv clap
+                // parsed is not that argv, so no position is given.
+                let typed: &[String] = if parse_argv == argv { &argv } else { &[] };
+                eprint!("{}", clap_text::clap_error_text(&Cli::command(), &e, typed));
+            } else if !sink::read_only() {
                 if let Err(w) = e.print() {
-                    if !e.use_stderr() {
-                        sink::failed(&w);
-                    }
+                    sink::failed(&w);
                 }
             }
             return match e.kind() {

@@ -337,7 +337,10 @@ fn random_out_refuses_to_overwrite_but_other_sources_overwrite() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stderr).contains(p.to_str().unwrap()));
+    // MSE-W2: the refusal names the --out file, never its path.
+    let e = String::from_utf8_lossy(&out.stderr);
+    assert!(e.contains("the --out file already exists"), "{e}");
+    assert!(!e.contains(p.to_str().unwrap()), "{e}");
     assert_eq!(
         std::fs::read(&p).unwrap(),
         monday,

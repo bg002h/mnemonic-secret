@@ -65,9 +65,8 @@ pub fn parse_separator(s: &str) -> Result<char, String> {
              only. An already-engraved hyphen- or comma-grouped card still DECODES \
              -- only new cards are affected."
         )),
-        other => Err(format!(
-            "invalid separator {other:?}; expected `space` (or the literal \" \")"
-        )),
+        // MSE-W3: the value is not quoted, so clap's error may show this reason.
+        _ => Err("invalid separator; expected `space` (or the literal \" \")".to_string()),
     }
 }
 
@@ -94,7 +93,9 @@ impl clap::builder::TypedValueParser for SeparatorParser {
         arg: Option<&clap::Arg>,
         value: &std::ffi::OsStr,
     ) -> Result<char, clap::Error> {
-        let inner: fn(&str) -> Result<char, String> = parse_separator;
+        // The reason quotes only a retired keyword, never the value typed, so
+        // it travels as a `Reason` and clap's error keeps it (MSE-W3).
+        let inner = |s: &str| parse_separator(s).map_err(crate::clap_text::Reason);
         inner.parse_ref(cmd, arg, value)
     }
 

@@ -1,0 +1,95 @@
+diff --git i/crates/ms-cli/src/clap_text.rs w/crates/ms-cli/src/clap_text.rs
+index 16700e4..7822397 100644
+--- i/crates/ms-cli/src/clap_text.rs
++++ w/crates/ms-cli/src/clap_text.rs
+@@ -55,34 +55,23 @@ fn grammar(cmd: &clap::Command) -> std::collections::BTreeSet<String> {
+ }
+ 
+ /// The position on the command line as typed (`ms` is 0) of the token clap
+-/// quoted: `text` as typed, the value after `flag` or after its `=`, a
+-/// `--name=value` token whose name is `text`, or the short-option cluster
+-/// holding the `-x` clap names.
+-fn argv_position(argv: &[String], text: &str, flag: Option<&str>) -> Option<usize> {
+-    let long = flag.and_then(|f| f.split_whitespace().next());
+-    let after_flag = long.and_then(|f| {
+-        (1..argv.len()).find(|&i| {
+-            (argv[i - 1] == f && argv[i] == text)
+-                || argv[i]
+-                    .split_once('=')
+-                    .is_some_and(|(n, v)| n == f && v == text)
+-        })
+-    });
+-    let short = text
+-        .strip_prefix('-')
+-        .filter(|s| s.chars().count() == 1 && !s.starts_with('-'));
+-    after_flag.or_else(|| {
+-        (1..argv.len()).find(|&i| {
+-            let a = argv[i].as_str();
+-            a == text
+-                || a.split_once('=').is_some_and(|(n, v)| {
+-                    (n.starts_with('-') && v == text) || (n == text && text.starts_with("--"))
+-                })
+-                || short.is_some_and(|c| {
+-                    a.starts_with('-') && !a.starts_with("--") && a[1..].contains(c)
+-                })
+-        })
+-    })
++/// rejected: the shortest prefix of `argv` that `cmd` rejects with the same
++/// kind and the same quoted texts ends at that token. clap parses left to
++/// right, so a token that repeats an earlier one (`ms vectors vectors`,
++/// `--shares 3 3`) is found at its own place, not at the first copy.
++fn argv_position(cmd: &clap::Command, e: &clap::Error, argv: &[String]) -> Option<usize> {
++    use clap::error::ContextKind as K;
++    let key = |e: &clap::Error| {
++        (
++            e.kind(),
++            [K::InvalidArg, K::InvalidValue, K::InvalidSubcommand]
++                .map(|k| e.get(k).map(|v| v.to_string())),
++        )
++    };
++    let want = key(e);
++    (1..argv.len()).find(
++        |&k| matches!(cmd.clone().try_get_matches_from(&argv[..=k]), Err(p) if key(&p) == want),
++    )
+ }
+ 
+ /// clap's usage error as `ms` prints it (MSE-W1; the wording is `me`'s
+@@ -137,8 +126,9 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
+         _ => Vec::new(),
+     };
+     let arg = s(K::InvalidArg).filter(|a| declared(a));
+-    let at = |text: Option<&str>, flag: Option<&str>| -> String {
+-        match text.and_then(|t| argv_position(argv, t, flag)) {
++    let pos = argv_position(cmd, e, argv);
++    let at = |text: Option<&str>, _flag: Option<&str>| -> String {
++        match text.and(pos) {
+             Some(n) => format!(" at position {n} (not echoed)"),
+             None => " (not echoed)".to_owned(),
+         }
+diff --git i/crates/ms-cli/tests/no_argv_echo.rs w/crates/ms-cli/tests/no_argv_echo.rs
+index 018d3ab..56b63bb 100644
+--- i/crates/ms-cli/tests/no_argv_echo.rs
++++ w/crates/ms-cli/tests/no_argv_echo.rs
+@@ -236,3 +236,22 @@ fn an_error_names_the_position_or_the_flag_and_never_the_text() {
+         assert_eq!(r.stderr, want, "ms {a:?}");
+     }
+ }
++
++/// A position names the token clap rejected, not an earlier copy of its text
++/// (reviewer fixdoc-ms-clapecho I1): `ms <verb> X X`, a repeated value.
++#[test]
++fn a_repeated_token_is_named_at_its_own_position() {
++    let dir = tempfile::tempdir().unwrap();
++    for (a, want) in [
++        (&["vectors", "vectors"][..], "error: unexpected argument at position 2 (not echoed)\n"),
++        (&["split", "--threshold", "2", "2"][..], "error: unexpected argument at position 4 (not echoed)\n"),
++        (&["encode", "--separator", "space", "--hex", "-", "space"][..], "error: unexpected argument at position 6 (not echoed)\n"),
++        (&["derive", "--network", "mainnet", "--account", "zz", "derive"][..], "error: invalid value for '--account <ACCOUNT>' at position 5 (not echoed): invalid digit found in string\n"),
++        (&["help", "help", "help"][..], "error: unrecognized subcommand at position 3 (not echoed)\n"),
++    ] {
++        let r = run_in(dir.path(), &args(a));
++        assert_eq!(r.rc, Some(64), "ms {a:?}: {}", r.stderr);
++        let first = r.stderr.lines().next().unwrap_or("").to_string() + "\n";
++        assert_eq!(first, want, "ms {a:?}");
++    }
++}

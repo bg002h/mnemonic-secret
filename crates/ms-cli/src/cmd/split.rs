@@ -290,10 +290,7 @@ mod tests {
         assert_eq!(e.exit_code(), 8);
         assert_eq!(
             e.message(),
-            format!(
-                "--out {} already exists; a new share set will not overwrite it (choose another file, or move the old one first)",
-                p.display()
-            )
+            "the --out file already exists; a new share set will not overwrite it (choose another file, or move the old one first)"
         );
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "planted\n");
     }

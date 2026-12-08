@@ -354,7 +354,7 @@ fn argv_ms1_encode_not_taken() {
     assert_eq!(
         r.err,
         format!(
-            "{}{}error: unexpected argument '-' found\n\nUsage: ms encode [OPTIONS] <--phrase <PHRASE>|--hex <HEX>|--in <FILE>>\n\nFor more information, try '--help'.\n",
+            "{}{}error: unexpected argument (not echoed)\n\nUsage: ms encode [OPTIONS] <--phrase <PHRASE>|--hex <HEX>|--in <FILE>>\n\nFor more information, try '--help'.\n",
             wn(2, 50),
             ch_none("encode")
         )
@@ -369,7 +369,7 @@ fn argv_ms1_second_positional_not_taken() {
     assert_eq!(
         r.err,
         format!(
-            "{}{}{}error: unexpected argument '-' found\n\nUsage: ms decode [OPTIONS] [MS1]\n\nFor more information, try '--help'.\n",
+            "{}{}{}error: unexpected argument (not echoed)\n\nUsage: ms decode [OPTIONS] [MS1]\n\nFor more information, try '--help'.\n",
             wn(2, 50),
             wn(3, 50),
             ch_reader("decode")
@@ -384,7 +384,7 @@ fn argv_ms1_repair_positional_not_taken() {
     assert_eq!(
         r.err,
         format!(
-            "{}{}error: unexpected argument '-' found\n\nUsage: ms repair [OPTIONS] <--ms1 <MS1>|--in <FILE>>\n\nFor more information, try '--help'.\n",
+            "{}{}error: unexpected argument (not echoed)\n\nUsage: ms repair [OPTIONS] <--ms1 <MS1>|--in <FILE>>\n\nFor more information, try '--help'.\n",
             wn(2, 50),
             ch_repair()
         )
@@ -398,7 +398,7 @@ fn argv_ms1_vectors_not_taken() {
     assert_eq!(
         r.err,
         format!(
-            "{}{}error: unexpected argument '-' found\n\nUsage: ms vectors [OPTIONS]\n\nFor more information, try '--help'.\n",
+            "{}{}error: unexpected argument (not echoed)\n\nUsage: ms vectors [OPTIONS]\n\nFor more information, try '--help'.\n",
             wn(2, 50),
             ch_none("vectors")
         )
@@ -412,7 +412,7 @@ fn argv_ms1_flag_value_not_taken() {
     assert_eq!(
         r.err,
         format!(
-            "{}{}error: invalid value '-' for '--account <ACCOUNT>': invalid digit found in string\n\nFor more information, try '--help'.\n",
+            "{}{}error: invalid value for '--account <ACCOUNT>' (not echoed): invalid digit found in string\n\nFor more information, try '--help'.\n",
             wn(3, 50),
             ch_reader("derive")
         )
@@ -433,11 +433,8 @@ fn argv_ms1_no_verb_not_taken() {
     let r = run(&[S]);
     assert_eq!(r.code, 64, "{}", r.err);
     assert_eq!(r.out, "");
-    let clap = clap_text(&["-"]);
-    assert!(
-        clap.starts_with("error: unrecognized subcommand '-'"),
-        "{clap}"
-    );
+    // MSE-W1: the guard substituted, so no position is given.
+    let clap = "error: unrecognized subcommand (not echoed)\n\n  tip: a similar subcommand exists: 'gui-schema'\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n";
     assert_eq!(r.err, format!("{}{}{clap}", wn(1, 50), ch_no_verb()));
     assert_no_value(&r, &[S]);
 }
@@ -447,11 +444,14 @@ fn argv_ms1_mistyped_verb_not_taken() {
     let r = run(&["encoed", S]);
     assert_eq!(r.code, 64, "{}", r.err);
     assert_eq!(r.out, "");
+    // MSE-W1: the guard substituted, so no position is given; the tip
+    // names declared verbs only.
     let clap = clap_text(&["encoed", "-"]);
     assert!(
-        clap.starts_with("error: unrecognized subcommand 'encoed'"),
+        clap.starts_with("error: unrecognized subcommand at position 1 (not echoed)"),
         "{clap}"
     );
+    let clap = clap.replacen(" at position 1 (not echoed)", " (not echoed)", 1);
     assert_eq!(r.err, format!("{}{}{clap}", wn(2, 50), ch_no_verb()));
     assert_no_value(&r, &[S]);
 }
@@ -682,7 +682,7 @@ fn argv_ms1_out_value_hex_note_placeholder() {
     );
     q4_check(
         &r,
-        "hex.txt holds hex entropy, use the hex channel:",
+        "the --in file holds hex entropy, use the hex channel:",
         "ms encode --out=OUT --hex - < 'hex.txt'",
         &[&sx, S],
     );
@@ -726,7 +726,7 @@ fn ctl_plain_paths_keep_quoted_form() {
     );
     q4_check(
         &r,
-        "hex.txt holds hex entropy, use the hex channel:",
+        "the --in file holds hex entropy, use the hex channel:",
         "ms encode --out='out.card' --hex - < 'hex.txt'",
         &[],
     );

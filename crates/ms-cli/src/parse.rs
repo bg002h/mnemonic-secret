@@ -114,7 +114,7 @@ fn read_error(msg: String, e: &io::Error) -> CliError {
     }
 }
 
-/// Read `path` whole, naming it on failure.
+/// Read `path` whole, naming it by its flag on failure (MSE-W2).
 ///
 /// **It never falls back to stdin, and that is the control the row-1 gate
 /// carries.** A `--in` typo that quietly read a terminal would look like a hang;
