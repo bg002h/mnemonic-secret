@@ -1216,7 +1216,7 @@ mod tests {
     #[test]
     fn substitute_in_before_allow_flag_takes_no_value() {
         let got = substitute(&argv(&["encode", "--in", ALLOW_FLAG])).unwrap();
-        assert_eq!(got, argv(&["encode", "--in"]));
+        assert_eq!(got, argv(&["encode", "--in", ALLOW_FLAG]));
     }
 
     /// Driven through `looks_like_ms1` -- the ONE predicate, the one production

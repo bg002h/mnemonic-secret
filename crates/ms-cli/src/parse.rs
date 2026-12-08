@@ -230,6 +230,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn in_dash_source_reads_stdin() {
+        assert!(Source::new(None, Some(Path::new("-"))).reads_stdin());
+        assert!(!Source::new(None, Some(Path::new("./-"))).reads_stdin());
+    }
+
+    #[test]
     fn strip_whitespace_handles_all_three_workflows() {
         // Pipe round-trip with non-equal halves (no dedupe triggered — lengths differ
         // after strip): just verifies whitespace removal.
