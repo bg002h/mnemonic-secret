@@ -1225,6 +1225,12 @@ mod tests {
         assert_eq!(got, argv(&["encode", "--in", ALLOW_FLAG]));
     }
 
+    #[test]
+    fn substitute_out_before_allow_flag_takes_no_value() {
+        let got = substitute(&argv(&["encode", "--out", ALLOW_FLAG])).unwrap();
+        assert_eq!(got, argv(&["encode", "--out", ALLOW_FLAG]));
+    }
+
     /// Driven through `looks_like_ms1` -- the ONE predicate, the one production
     /// calls (H6 R0 round 0, fidelity M-3). These four rows used to drive a
     /// crate-local copy that answered differently for the uppercase spelling.
