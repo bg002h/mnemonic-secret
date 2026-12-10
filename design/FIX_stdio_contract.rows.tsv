@@ -17,6 +17,7 @@ R10	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon 
 R11	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ln -s p.txt q.txt; ms encode --in p.txt --out q.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
 R12	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ln p.txt h.txt; ms encode --in p.txt --out h.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
 R13	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R13b	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 1 -n 3 --out p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
 R14	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; ms repair --in m.txt --out m.txt; rc=$?; echo "m.txt: $(cat m.txt)"; exit $rc
 R15	printf '%064d\n' 0 | ms hashlock --hex - --out h.txt >/dev/null 2>&1; ms hashlock --in h.txt --out h.txt >/dev/null; rc=$?; echo "h.txt: $(cat h.txt)"; exit $rc
 R16	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --in - --out p.txt < p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc

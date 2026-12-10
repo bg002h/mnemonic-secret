@@ -87,9 +87,10 @@ D6. On encode, split, repair and hashlock, an `--out` that is the same file as t
     `error: the --out file and the --in file are the same file (the same path, a symlink or a hard link), and ms
     does not write into a file it reads its input from. Write to a new name.`
     Each side is named by `argv_guard::flag_path` (a warned name replaces `the --in file` / `the --out file`, as
-    every ms path error does). It is a `CliError::Refused`, so under `--json` it is the usual envelope. Order:
-    after the usage checks (D2, D3, K/N) and the existing stdout-alias refusal, before split's existing-file
-    refusal, so split prints this text, not "already exists" (R13). `--in -` (stdin) is never compared: `-` is
+    every ms path error does). It is a `CliError::Refused`, so under `--json` it is the usual envelope. Order: after D1-D4 and the existing stdout-alias refusal. On split, D6 goes immediately before
+    `refuse_existing_out` (split.rs:116); the K/N checks keep their place after both, so nothing else moves. On hashlock, D6 goes right after
+    `refuse_stdout_alias` (hashlock.rs:417), before `derive()`; `--method` with an ms1 source is then refused at 8 by D6 first (both are
+    refusals of a bad command; no row depends on it). `--in -` (stdin) is never compared: `-` is
     never the same file as an output (R16, exit 0, the file is replaced and D7's line printed). R10-R15.
 D7. Replace notice. When `--out FILE` names an existing regular file (the `look_before` `Before::Regular` case,
     following a symlink) and the write succeeds, ms prints one stderr line right after the write and before
@@ -113,6 +114,7 @@ D8. One leading U+FEFF is removed from a record read, before any other processin
     U+FEFF is left and fails as today (R36, pin). Never: argv values, the passphrase (`read_stdin` itself is
     unchanged, R37 pin: fingerprint `306a48ec`), the hashlock phrase (its own reader keeps its bytes, R38 pin).
     CRLF and blank lines are already tolerated by the whitespace strip (R32 with a BOM and CRLF = O32).
+    removed in place on the `Zeroizing<String>`: `if buf.starts_with('\u{feff}') { buf.drain(..'\u{feff}'.len_utf8()); }`; never through a new `String`.
 D9. Joined-lines notice. A single-record read from stdin (the `Source` stdin form of D8; not `--in FILE`
     (R45), not `combine` (one share per line, R48), not the hashlock phrase or the passphrase) counts the
     non-blank lines of what it read (after D8; a line holding only whitespace is blank). When there are two or
@@ -248,8 +250,7 @@ No new exit code. New texts: D2, D3 (widened), D6, D7, D9, D10, D11.
 ## 5. RED rows
 
 Each row runs under `bash -c` in a fresh empty directory with the base binary (`cargo build --locked --bins` at
-ef41480, `ms 0.24.0`) first on PATH. Runner: coordinator-side `/scratch/cache/fix-stdio-ms-1209/run-rows.sh ROWS
-ABSOLUTE_BINDIR OUT` (a copy of the FIX_in_dash_stdin runner); rows: `design/FIX_stdio_contract.rows.tsv`
+ef41480, `ms 0.24.0`) first on PATH. Runner: coordinator-side `ROWTMP=/scratch/cache/tmp/<your dir>/rows bash design/FIX_stdio_contract.run-rows.sh design/FIX_stdio_contract.rows.tsv "$PWD/target/debug" <OUT>` (a copy of the FIX_in_dash_stdin runner); rows: `design/FIX_stdio_contract.rows.tsv`
 (committed here; id TAB command). R0 prints which binary ran. An `O` row is the oracle: today's output that its
 R row must equal after the fix (stdout, stderr and exit, byte for byte). A row marked pin passes today and must
 still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f`
@@ -271,6 +272,7 @@ still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqq
 | R11 | `ln -s p.txt q.txt; ms encode --in p.txt --out q.txt` | exit 0, `p.txt: <ms1>` | as R10 |
 | R12 | `ln p.txt h.txt; ms encode --in p.txt --out h.txt` | exit 0, p.txt kept (rename split the link) | as R10 |
 | R13 | `ms split --in p.txt -k 2 -n 3 --out p.txt` | exit 8, "already exists" text | exit 8, `error: ` + `<D>`, p.txt kept |
+| R13b | `ms split --in p.txt -k 1 -n 3 --out p.txt` | exit 8, "already exists" text, p.txt kept | exit 8, `error: ` + `<D>`, p.txt kept |
 | R14 | `ms repair --in m.txt --out m.txt` | exit 0, report on stdout, m.txt rewritten | exit 8, `error: ` + `<D>`, stdout only `m.txt: <ms1>` |
 | R15 | `ms hashlock --in h.txt --out h.txt >/dev/null` | exit 0, card | exit 8, stderr `error: ` + `<D>`, h.txt kept |
 | R16 | `ms encode --in - --out p.txt < p.txt` | exit 0, p.txt replaced | exit 0, p.txt replaced, stderr `ms: replaced p.txt` then today's 3 lines |
@@ -336,7 +338,7 @@ New file `crates/ms-cli/tests/stdio_contract.rs`, one test per R row, named `std
 `stdio_r7_out_dash_json_refused_hashlock`, `stdio_r8_override_placeholder_never_binds_to_out`,
 `stdio_r9_gen_man_out_dash_is_a_directory`, `stdio_r10_same_file_refused_encode`,
 `stdio_r11_same_file_refused_symlink`, `stdio_r12_same_file_refused_hard_link`,
-`stdio_r13_same_file_refused_split`, `stdio_r14_same_file_refused_repair`,
+`stdio_r13_same_file_refused_split`, `stdio_r13b_same_file_before_k_n`, `stdio_r14_same_file_refused_repair`,
 `stdio_r15_same_file_refused_hashlock`, `stdio_r16_stdin_is_never_the_same_file`,
 `stdio_r17_replaced_line_spec_row`, `stdio_r18_replaced_line_first`, `stdio_r19_no_replaced_line_for_a_new_file`,
 `stdio_r20_replaced_path_single_quoted`, `stdio_r21_replaced_leading_dash_gets_dot_slash`,
@@ -425,7 +427,7 @@ BOM finding `ms-passphrase-bom-silent` is the passphrase unit's, already filed w
 
 The repo's full CI on the GREEN head (fmt, clippy, `cargo nextest run --locked`, the docs and mutation-test
 jobs), or a `gate-receipt.sh check` exit 0 on that head; plus the 74 rows re-run on the GREEN binary with
-`run-rows.sh`, each R row matching its GREEN column (an R row with an O row equal to it byte for byte), pins
+`ROWTMP=/scratch/cache/tmp/<your dir>/rows bash design/FIX_stdio_contract.run-rows.sh design/FIX_stdio_contract.rows.tsv "$PWD/target/debug" <OUT>`, each R row matching its GREEN column (an R row with an O row equal to it byte for byte), pins
 unchanged.
 
 ## Appendix: RED run at ef41480 (verbatim runner output)
