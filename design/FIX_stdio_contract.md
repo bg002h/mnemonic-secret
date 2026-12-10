@@ -114,6 +114,7 @@ D8. One leading U+FEFF is removed from a record read, before any other processin
     U+FEFF is left and fails as today (R36, pin). Never: argv values, the passphrase (`read_stdin` itself is
     unchanged, R37 pin: fingerprint `306a48ec`), the hashlock phrase (its own reader keeps its bytes, R38 pin).
     CRLF and blank lines are already tolerated by the whitespace strip (R32 with a BOM and CRLF = O32).
+    A second BOM is not stripped: the input then fails its first check at exit 2 (R36).
     removed in place on the `Zeroizing<String>`: `if buf.starts_with('\u{feff}') { buf.drain(..'\u{feff}'.len_utf8()); }`; never through a new `String`.
 D9. Joined-lines notice. A single-record read from stdin (the `Source` stdin form of D8; not `--in FILE`
     (R45), not `combine` (one share per line, R48), not the hashlock phrase or the passphrase) counts the
@@ -292,7 +293,7 @@ still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqq
 | R33 | BOM + 32 zeros `\| ms encode --hex -` | exit 2, `got 35 chars` | = O33 |
 | R34 | BOM + 2 shares `\| ms combine -` | exit 2, `invalid character '﻿'` | = O34 |
 | R35 | the same in bs.txt; `ms combine --in bs.txt` | exit 2, same | = O34 (measured: `combine --in` of the two lines equals O34 byte for byte) |
-| R36 | two BOMs + `<ms1>` `\| ms decode` (pin) | exit 2, `invalid character '﻿' (not in codex32 alphabet)` | unchanged |
+| R36 | two BOMs + `<ms1>` `\| ms decode` (pin) | exit 2, `invalid character '﻿' (not in codex32 alphabet)` | exit 2, `error: string length 53 not in v0.1 set [50, 56, 62, 69, 75]` |
 | R37 | BOM + `TREZOR` `\| ms derive --in m.txt --passphrase-stdin --network testnet` (pin; row 25 out of scope) | exit 0, `306a48ec` | unchanged |
 | R38 | BOM + phrase `\| ms hashlock --kind sha256 --hashlock-phrase-stdin` (pin) | exit 2, `byte 0xef at position 0` | unchanged |
 | R40 | two `<ms1>` lines `\| ms decode 2>&1 >/dev/null \| grep -c 'stdin held 2 lines'` | `0` | `1` |

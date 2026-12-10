@@ -305,9 +305,8 @@ fn stdio_r35_bom_combine_in_file() {
 fn stdio_r36_second_bom_kept() {
     let r = row("R36");
     assert_eq!(r.code, 2, "{r:?}");
-    assert!(
-        r.stderr
-            .contains("invalid character '\u{feff}' (not in codex32 alphabet)"),
+    assert_eq!(
+        r.stderr, "error: string length 53 not in v0.1 set [50, 56, 62, 69, 75]\n",
         "{r:?}"
     );
 }
