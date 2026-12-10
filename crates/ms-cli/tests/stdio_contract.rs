@@ -104,7 +104,12 @@ fn stdio_r4_out_dash_is_stdout_repair() {
 fn stdio_r5_out_dash_is_stdout_split() {
     let r = row("R5");
     // macOS `wc -l` pads its count with spaces ("       3"); the count itself is asserted exactly.
-    assert_eq!(r.stdout.trim_start(), "3\n", "{r:?}");
+    let got = if cfg!(target_os = "macos") {
+        r.stdout.trim_start()
+    } else {
+        r.stdout.as_str()
+    };
+    assert_eq!(got, "3\n", "{r:?}");
 }
 
 #[test]
