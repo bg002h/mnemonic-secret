@@ -1,0 +1,42 @@
+# FIX_seed_visible rows: id TAB command. Each runs under bash -c in a fresh empty directory, the ms binary first on PATH
+# (runner: design/FIX_stdio_contract.run-rows.sh). Terminal rows run the command on a pty under `script -qfec`, type
+# a public BIP-39 vector (or a marker) after 1 s, and count the transcript lines that hold a marker the command's own
+# output never prints. A row named in §5 as a pin passes today and must still pass.
+V0	command -v ms; ms --version
+V1	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms decode' /dev/null 2>/dev/null | grep -c entrsqqq
+V2	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; (sleep 1; printf '%s\n' "$PH"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms encode --phrase -' /dev/null 2>/dev/null | grep -c 'abandon abandon'
+V3	(sleep 1; printf '%032d\n' 0; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms encode --hex -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x '0\{32\}'
+V4	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms combine -' /dev/null 2>/dev/null | grep -c entrsqqq
+V5	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n' "$M" > m.txt; PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; (sleep 1; printf '%s\n' "$PH"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms verify --in m.txt --phrase -' /dev/null 2>/dev/null | grep -c 'abandon abandon'
+V6	(sleep 1; printf '%032d\n' 0; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms derive --hex - --network testnet' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x '0\{32\}'
+V7	(sleep 1; printf '%064d\n' 0; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms hashlock --hex -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x '0\{64\}'
+V8	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms decode --in /dev/tty' /dev/null 2>/dev/null | grep -c entrsqqq
+V9	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms decode --in /dev/stdin' /dev/null 2>/dev/null | grep -c entrsqqq
+V10	(sleep 1; printf 'correct horse battery staple\n'; sleep 1) | timeout 6 script -qfec 'ms hashlock --kind sha256 --hashlock-phrase-stdin' /dev/null 2>/dev/null | grep -c 'horse battery'
+V11	(sleep 1; printf 'correct horse battery staple\n'; sleep 1) | timeout 6 script -qfec 'ms hashlock --kind sha256 --hashlock-phrase -' /dev/null 2>/dev/null | grep -c 'horse battery'
+V12	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; (sleep 1; printf '%s\n' "$PH"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms split -k 2 -n 3 --in -' /dev/null 2>/dev/null | grep -c 'abandon abandon'
+V13	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms decode' /dev/null 2>/dev/null | tr -d '\r' | head -n 3
+V14	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms inspect -' /dev/null 2>/dev/null | grep -c entrsqqq
+V15	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms combine --in /dev/tty' /dev/null 2>/dev/null | grep -c entrsqqq
+V16	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms derive --network testnet' /dev/null 2>/dev/null | grep -c entrsqqq
+V17	(sleep 1; printf 'zzsecretzz\n'; sleep 3) | timeout 3 script -qfec 'ms decode' /dev/null 2>/dev/null | grep -c zzsecretzz
+H1	sleep 3 | timeout 2 script -qfec 'ms decode' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the ms1 string from stdin — end with Ctrl-D. (Or give it with --in FILE.)'
+H2	sleep 3 | timeout 2 script -qfec 'ms encode --hex -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the hex string from stdin — end with Ctrl-D.'
+H3	sleep 3 | timeout 2 script -qfec 'ms encode --phrase -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the phrase from stdin — end with Ctrl-D. (Or give it with --in FILE.)'
+H4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; sleep 3 | timeout 2 script -qfec 'ms verify --in m.txt --phrase -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the phrase from stdin — end with Ctrl-D.'
+H5	sleep 3 | timeout 2 script -qfec 'ms repair --ms1 -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the ms1 string from stdin — end with Ctrl-D. (Or give it with --in FILE.)'
+H6	sleep 3 | timeout 2 script -qfec 'ms combine -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the shares from stdin — end with Ctrl-D. (Or give it with --in FILE.)'
+H7	sleep 3 | timeout 2 script -qfec 'ms derive --hex - --network testnet' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the hex string from stdin — end with Ctrl-D.'
+H8	sleep 3 | timeout 2 script -qfec 'ms hashlock --hex -' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'ms: reading the hex string from stdin — end with Ctrl-D.'
+H9	sleep 3 | timeout 2 script -qfec 'ms decode' /dev/null 2>/dev/null | grep -c 'typing is hidden'
+P1	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; (sleep 1; printf 'TREZOR\n'; sleep 1.5) | timeout 6 script -qfec 'ms derive --in m.txt --passphrase-stdin --network testnet' /dev/null 2>/dev/null | grep -c TREZOR
+P2	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; (sleep 1; printf 'TREZOR\n'; sleep 1.5) | timeout 6 script -qfec 'ms derive --in m.txt --passphrase - --network testnet' /dev/null 2>/dev/null | grep -c TREZOR
+P3	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; (sleep 1; printf 'TREZOR\n'; sleep 1.5) | timeout 6 script -qfec 'ms derive --in m.txt --passphrase-stdin --network testnet' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'Enter passphrase: '
+P4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; (sleep 1; printf 'TREZOR\nzzaheadzz\n'; sleep 1.5) | timeout 6 script -qfec 'ms derive --in m.txt --passphrase-stdin --network testnet' /dev/null 2>/dev/null | tr -d '\r' | grep -e zzaheadzz -e '^note: discarded'
+P5	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; (sleep 1; printf 'TREZOR\n'; sleep 1.5) | timeout 6 script -qfec 'ms derive --in m.txt --passphrase-stdin --network testnet; stty -a' /dev/null 2>/dev/null | grep -c -w -e '-echo'
+P6	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; printf 'TREZOR\n' | ms derive --in m.txt --passphrase-stdin --network testnet 2>&1 | grep -c b4e3f5ed
+X1	(sleep 1; printf 'correct horse battery staple\nzzaheadzz\n'; sleep 1) | timeout 6 script -qfec 'ms hashlock --kind sha256 --hashlock-phrase-stdin' /dev/null 2>/dev/null | grep -c 'discarded'
+X2	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'stty -echo; ms decode' /dev/null 2>/dev/null | grep -c entrsqqq
+X3	(sleep 1; printf 'correct horse battery staple\n'; sleep 1) | timeout 6 script -qfec 'ms hashlock --kind sha256 --hashlock-phrase-stdin' /dev/null 2>/dev/null | tr -d '\r' | grep -c -x -F 'Type the hashlock phrase, then Enter.'
+X4	M=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; (sleep 1; printf '%s\n' "$M"; sleep 0.5; printf '\004'; sleep 1) | timeout 6 script -qfec 'ms decode; stty -a' /dev/null 2>/dev/null | grep -c -w -e '-echo'
+X5	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode 2>&1 >/dev/null | grep -c -e 'from stdin' -e 'echo'

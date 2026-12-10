@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A seed typed at a terminal is shown** (Brian 2026-12-09: a user must be able to see a seed they type). An ms1 string, phrase, hex string or shares read from stdin, an `--in` path that is a terminal (`/dev/tty`, `/dev/stdin`), and the hashlock phrase (`--hashlock-phrase-stdin`, `--hashlock-phrase -`) no longer turn the terminal's echo off. The stdin hint keeps its words and drops ` (typing is hidden)`; the echo-cannot-be-turned-off warning no longer precedes these reads. The passphrase prompt is unchanged: it still hides what is typed.
 - **Usage and file errors no longer print argument text** (MSE-W1..W3). A usage error names the argument's position, not its text; a file error names the file by its flag. Exit codes are unchanged.
 
 ### Fixed
