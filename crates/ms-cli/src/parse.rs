@@ -4,7 +4,7 @@
 //! handling three workflows with one mechanism: pipe round-trip,
 //! engraver-typed-back chunked form, and terminal copy-paste artifacts.
 
-use std::io::{self, IsTerminal, Read};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::Path;
 
 use zeroize::Zeroizing;
@@ -183,15 +183,6 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
         )
     };
     let mut file = std::fs::File::open(path).map_err(fail)?;
-    // A path that opens onto a terminal (`/dev/stdin`, `/dev/tty`, `/dev/pts/N`)
-    // gets echo off on THAT handle for the read, restored by the guard's drop.
-    #[cfg(unix)]
-    let _echo = {
-        use std::os::fd::AsRawFd;
-        file.is_terminal().then(|| {
-            crate::passphrase_input::echo_off_or_warn(file.as_raw_fd(), &mut io::stderr().lock())
-        })
-    };
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
     file.read_to_string(&mut buf).map_err(fail)?;
     strip_bom(&mut buf);
@@ -257,16 +248,31 @@ pub(crate) fn non_blank_lines(s: &str) -> usize {
     s.lines().filter(|l| !l.trim().is_empty()).count()
 }
 
-/// Read a RECORD (an ms1, phrase, hex or share input) from stdin: echo off at a terminal, the §6j J3
-/// hint printed first (D10), one leading BOM removed (D8). `what` is `the ms1 string`, `the phrase`,
-/// `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in FILE.)`.
+/// The §6j J3 hint: one line on `err` saying what is being read and how to end it. `what` is `the ms1
+/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in FILE.)`.
+/// A closed stderr loses only the hint.
+fn record_hint(err: &mut impl Write, what: &str, in_alt: bool) {
+    let _ = writeln!(
+        err,
+        "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}",
+        if in_alt {
+            " (Or give it with --in FILE.)"
+        } else {
+            ""
+        }
+    );
+}
+
+/// Read a RECORD (an ms1, phrase, hex or share input) from stdin: the §6j J3 hint printed first at a
+/// terminal (D10), one leading BOM removed (D8). The terminal's echo is left as it is, so typed text is
+/// shown (FIX_seed_visible D1).
 ///
 /// [`read_stdin`] stays as it was for the passphrase path (its bytes are never touched).
 pub(crate) fn read_record_stdin(what: &str, in_alt: bool) -> Result<Zeroizing<String>> {
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
-    let _echo = io::stdin().is_terminal().then(|| {
-        crate::passphrase_input::echo_off_with_hint(0, &mut io::stderr().lock(), what, in_alt)
-    });
+    if io::stdin().is_terminal() {
+        record_hint(&mut io::stderr().lock(), what, in_alt);
+    }
     io::stdin()
         .read_to_string(&mut buf)
         .map_err(|e| read_error(format!("failed to read stdin: {}", e), &e))?;
@@ -316,6 +322,22 @@ pub fn is_stdin_arg(arg: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn record_hint_text_has_no_hidden_suffix() {
+        let mut v: Vec<u8> = Vec::new();
+        record_hint(&mut v, "the ms1 string", true);
+        assert_eq!(
+            String::from_utf8(v).unwrap(),
+            "ms: reading the ms1 string from stdin \u{2014} end with Ctrl-D. (Or give it with --in FILE.)\n"
+        );
+        let mut v: Vec<u8> = Vec::new();
+        record_hint(&mut v, "the hex string", false);
+        assert_eq!(
+            String::from_utf8(v).unwrap(),
+            "ms: reading the hex string from stdin \u{2014} end with Ctrl-D.\n"
+        );
+    }
 
     #[test]
     fn in_dash_source_reads_stdin() {

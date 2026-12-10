@@ -285,7 +285,7 @@ Top-level `Cli::about` is `"ms — engrave-friendly BIP-39 entropy backups (the 
 
 Every command accepts its primary input (the ms1 string for decode/inspect/verify; the phrase for `encode --phrase`) from stdin via `-` or omitted argument. Stdin reader behavior:
 
-1. Read until EOF. At a terminal, print the §6j J3 hint first (D10). Remove one leading U+FEFF (§6j J4); a second is kept.
+1. Read until EOF. At a terminal, print the §6j J3 hint first (D10), without ` (typing is hidden)`; the terminal's echo is left as it is, so a seed typed there is shown as it is typed (Brian 2026-12-09: a user must be able to see a seed they type). The same holds for an `--in` path that opens a terminal. Remove one leading U+FEFF (§6j J4); a second is kept.
 2. If the input holds two or more non-blank lines, print `ms: stdin held <n> lines; <verb> reads one <thing> (its lines are joined)` on stderr (§6j J4). Then strip ALL Unicode whitespace (per `char::is_whitespace`) from the input.
 3. Pass the resulting string to the parser.
 4. **Doubling-detection guard:** if the stripped result has even length AND its first half equals its second half, take only the first half. This covers the `ms encode | ms decode -` pipe case where encode's multi-line stdout (`<ms1>\n\n<chunked-form-with-spaces>`) collapses under naive strip-whitespace into a literal `<ms1><ms1>` doubled string. The doubling-detection guard preserves the architect r1-C2 resolution (one mechanism handles three workflows) without forcing encode to abandon its engraving-friendly multi-line stdout.

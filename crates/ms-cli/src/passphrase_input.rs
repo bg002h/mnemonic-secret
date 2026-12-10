@@ -295,45 +295,15 @@ impl EchoOff {
 pub(crate) const ECHO_SHOWN_WARNING: &str =
     "warning: the terminal's echo cannot be turned off here: what you type will be shown as it is typed";
 
-/// Echo off on terminal `fd` for a secret read. When the terminal refuses,
-/// [`ECHO_SHOWN_WARNING`] goes to `err` and the read proceeds visible. The
-/// only way a read site turns echo off: no caller sees the `bool`.
+/// Echo off on terminal `fd` for a passphrase read (`parse::read_stdin`; no seed read turns echo off,
+/// FIX_seed_visible D1). When the terminal refuses, [`ECHO_SHOWN_WARNING`] goes to `err` and the read
+/// proceeds visible. The only way a read site turns echo off: no caller sees the `bool`.
 pub(crate) fn echo_off_or_warn(fd: i32, err: &mut impl std::io::Write) -> EchoOff {
     let (guard, off) = EchoOff::new_on(fd);
     if !off {
         // A closed stderr loses only the warning.
         let _ = writeln!(err, "{ECHO_SHOWN_WARNING}");
     }
-    guard
-}
-
-/// As [`echo_off_or_warn`], for a RECORD read from stdin at a terminal (§6j J3, D10): after the
-/// echo-off attempt (and [`ECHO_SHOWN_WARNING`] when it fails), one line on `err` says what is being
-/// read and how to end it. ` (typing is hidden)` is added only when echo is off. `what` is `the ms1
-/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in
-/// FILE.)`. It lives here, the one file that calls `EchoOff::new_on` directly, because it needs the
-/// bool.
-pub(crate) fn echo_off_with_hint(
-    fd: i32,
-    err: &mut impl std::io::Write,
-    what: &str,
-    in_alt: bool,
-) -> EchoOff {
-    let (guard, off) = EchoOff::new_on(fd);
-    // A closed stderr loses only the warning and the hint.
-    if !off {
-        let _ = writeln!(err, "{ECHO_SHOWN_WARNING}");
-    }
-    let _ = writeln!(
-        err,
-        "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}{}",
-        if in_alt {
-            " (Or give it with --in FILE.)"
-        } else {
-            ""
-        },
-        if off { " (typing is hidden)" } else { "" }
-    );
     guard
 }
 
@@ -423,7 +393,9 @@ pub(crate) fn drain_note(noun: &str, got: &[u8]) -> String {
     let text = String::from_utf8_lossy(got);
     let body = text.strip_suffix('\n').unwrap_or(&text);
     let n = body.split('\n').count();
-    format!("note: discarded {n} line(s) typed after the {noun} (not run, not used; not shown)\n")
+    // FIX_seed_visible D7: an ms1 is read visibly (Q-tk1), so its note does not say "not shown".
+    let shown = if noun == "ms1" { "" } else { "; not shown" };
+    format!("note: discarded {n} line(s) typed after the {noun} (not run, not used{shown})\n")
 }
 
 /// Read the passphrase from stdin under the one byte rule. On a terminal:

@@ -462,7 +462,7 @@ stderr — `Type the hashlock phrase, then Enter.` — rather than blocking
 silently (r2 review M-7; the constellation's recorded `mt` finding, where a
 tool's first interaction looked like a hang).
 
-Refusals name the rule and **never echo the phrase**.
+Refusals name the rule and **never echo the phrase**. The terminal's own echo is left as it is while the phrase is typed, so the holder sees what they type (Brian 2026-12-09; the hashlock phrase counts as a typed seed, coordinator ruling Q1).
 
 ### §4.4 Outputs
 
