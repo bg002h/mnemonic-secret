@@ -31,6 +31,26 @@ pub struct Source<'a> {
     /// Which of the fourteen secret channels this is, for the override's side
     /// channel. `""` means "not a channel the override can admit".
     channel: &'a str,
+    /// The subcommand, for the §6j J4 joined-lines line.
+    verb: &'a str,
+}
+
+/// What a single-record read holds, for the §6j J3 hint and the J4 joined-lines line.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum Thing {
+    Ms1,
+    Phrase,
+    Hex,
+}
+
+impl Thing {
+    fn word(self) -> &'static str {
+        match self {
+            Thing::Ms1 => "ms1 string",
+            Thing::Phrase => "phrase",
+            Thing::Hex => "hex string",
+        }
+    }
 }
 
 impl<'a> Source<'a> {
@@ -49,7 +69,14 @@ impl<'a> Source<'a> {
             arg,
             in_path,
             channel: "",
+            verb: "",
         }
+    }
+
+    /// Name the subcommand (`decode`, `encode`, ...), for the joined-lines line.
+    pub fn verb(mut self, verb: &'a str) -> Self {
+        self.verb = verb;
+        self
     }
 
     /// Name the channel, so `--allow-argv-secret`-admitted material can be
@@ -91,7 +118,7 @@ impl<'a> Source<'a> {
 
     /// The raw bytes this source names, as a scrub-on-drop `String`, or the
     /// contention refusal.
-    fn read_raw(&self) -> Result<Zeroizing<String>> {
+    fn read_raw(&self, thing: Thing) -> Result<Zeroizing<String>> {
         match (self.in_path, self.arg) {
             (Some(p), Some(_)) => Err(CliError::Usage(format!(
                 "cannot read from both {} and the argument channel \
@@ -106,7 +133,24 @@ impl<'a> Source<'a> {
             // /dev/null: material that truly came from stdin cannot survive it.
             (None, _) => match crate::argv_guard::admitted(self.channel) {
                 Some([first, ..]) => Ok(Zeroizing::new(first.clone())),
-                _ => read_stdin(),
+                _ => {
+                    // §6j J3 (D10): `--in FILE` is offered where it reads the same input from a file.
+                    let in_alt = thing == Thing::Ms1
+                        || (thing == Thing::Phrase && matches!(self.verb, "encode" | "split"));
+                    let buf = read_record_stdin(&format!("the {}", thing.word()), in_alt)?;
+                    // §6j J4 (D9): several lines on a single-record stdin are joined; say so.
+                    let n = non_blank_lines(&buf);
+                    if n >= 2 {
+                        use std::io::Write;
+                        let _ = writeln!(
+                            io::stderr(),
+                            "ms: stdin held {n} lines; {} reads one {} (its lines are joined)",
+                            self.verb,
+                            thing.word()
+                        );
+                    }
+                    Ok(buf)
+                }
             },
         }
     }
@@ -150,6 +194,7 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
     };
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
     file.read_to_string(&mut buf).map_err(fail)?;
+    strip_bom(&mut buf);
     // Same treatment the stdin buffer gets: pin the freshly-read secret pages
     // for this function's scope (Cycle B SPEC §2 row 5).
     let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
@@ -165,7 +210,12 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
 /// The `arg` is `None` when the positional was omitted, `Some("-")` when the
 /// user explicitly requested stdin, or `Some(s)` when the user provided a value.
 pub fn read_input(src: Source) -> Result<String> {
-    let raw: Zeroizing<String> = src.read_raw()?;
+    let thing = if src.channel == "--hex" {
+        Thing::Hex
+    } else {
+        Thing::Ms1
+    };
+    let raw: Zeroizing<String> = src.read_raw(thing)?;
     let s = strip_whitespace(&raw);
     if s.is_empty() {
         return Err(src.empty());
@@ -181,7 +231,7 @@ pub fn read_input(src: Source) -> Result<String> {
 /// SPEC v0.9.0 §1 item 2 — returns `Zeroizing<String>` so callers can
 /// move the secret-bearing buffer to a scrub-on-drop binding.
 pub fn read_phrase_input(src: Source) -> Result<Zeroizing<String>> {
-    let raw: Zeroizing<String> = src.read_raw()?;
+    let raw: Zeroizing<String> = src.read_raw(Thing::Phrase)?;
     let s = Zeroizing::new(normalize_phrase(&raw));
     if s.is_empty() {
         return Err(src.empty());
@@ -192,6 +242,37 @@ pub fn read_phrase_input(src: Source) -> Result<Zeroizing<String>> {
 /// Normalize a BIP-39 phrase: trim edges and collapse whitespace runs.
 fn normalize_phrase(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// §6j J4 (D8): remove ONE leading U+FEFF, in place on the scrub-on-drop buffer (never through a new
+/// `String`). A second is kept.
+pub(crate) fn strip_bom(buf: &mut Zeroizing<String>) {
+    if buf.starts_with('\u{feff}') {
+        buf.drain(..'\u{feff}'.len_utf8());
+    }
+}
+
+/// §6j J4 (D9): the lines of `s` that hold more than whitespace.
+pub(crate) fn non_blank_lines(s: &str) -> usize {
+    s.lines().filter(|l| !l.trim().is_empty()).count()
+}
+
+/// Read a RECORD (an ms1, phrase, hex or share input) from stdin: echo off at a terminal, the §6j J3
+/// hint printed first (D10), one leading BOM removed (D8). `what` is `the ms1 string`, `the phrase`,
+/// `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in FILE.)`.
+///
+/// [`read_stdin`] stays as it was for the passphrase path (its bytes are never touched).
+pub(crate) fn read_record_stdin(what: &str, in_alt: bool) -> Result<Zeroizing<String>> {
+    let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
+    let _echo = io::stdin().is_terminal().then(|| {
+        crate::passphrase_input::echo_off_with_hint(0, &mut io::stderr().lock(), what, in_alt)
+    });
+    io::stdin()
+        .read_to_string(&mut buf)
+        .map_err(|e| read_error(format!("failed to read stdin: {}", e), &e))?;
+    strip_bom(&mut buf);
+    let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
+    Ok(buf)
 }
 
 pub(crate) fn read_stdin() -> Result<Zeroizing<String>> {
@@ -266,6 +347,26 @@ mod tests {
         assert_eq!(strip_whitespace("ms10e-ntrs-qqqq"), "ms10entrsqqqq");
         assert_eq!(strip_whitespace("ms10e ntrs\tqqqq"), "ms10entrsqqqq");
         assert_eq!(strip_whitespace("ms-10, e nt"), "ms10ent");
+    }
+
+    #[test]
+    fn one_leading_bom_is_removed() {
+        let mut a = Zeroizing::new(String::from("\u{feff}abc"));
+        strip_bom(&mut a);
+        assert_eq!(a.as_str(), "abc");
+        let mut b = Zeroizing::new(String::from("\u{feff}\u{feff}abc"));
+        strip_bom(&mut b);
+        assert_eq!(b.as_str(), "\u{feff}abc");
+        let mut c = Zeroizing::new(String::from("abc\u{feff}"));
+        strip_bom(&mut c);
+        assert_eq!(c.as_str(), "abc\u{feff}");
+    }
+
+    #[test]
+    fn joined_lines_count_skips_blank_lines() {
+        assert_eq!(non_blank_lines("\n a \n\n"), 1);
+        assert_eq!(non_blank_lines("a\n \t \nb\r\n"), 2);
+        assert_eq!(non_blank_lines(""), 0);
     }
 
     #[test]

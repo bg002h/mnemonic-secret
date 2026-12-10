@@ -197,6 +197,75 @@ fn sync_durable(f: &std::fs::File) -> std::io::Result<()> {
     r
 }
 
+/// §6j J6 (D1, D2): `--out -` is "no `--out`" on every verb that prints on stdout. Called first in
+/// `run`. With `--json` it is refused (exit 64) because both would write to stdout; `skip_json` is
+/// `hashlock --random`, whose own refusal names both.
+pub(crate) fn out_dash_means_no_out(
+    out: &mut Option<std::path::PathBuf>,
+    json: bool,
+    skip_json: bool,
+) -> Result<()> {
+    if out.as_deref() == Some(Path::new("-")) {
+        if json && !skip_json {
+            return Err(CliError::Usage(
+                "--out - and --json both write to stdout; give --out FILE, or leave out --out."
+                    .to_string(),
+            ));
+        }
+        *out = None;
+    }
+    Ok(())
+}
+
+/// §6j J8 (D6): `--out` is never the file `--in` reads (the same path, a symlink or a hard link).
+/// `--in -` is stdin and is never compared. Called before anything is read.
+pub(crate) fn refuse_same_file(out: Option<&Path>, in_path: Option<&Path>) -> Result<()> {
+    use mnemonic_io_lib::write::{same_file, Endpoint};
+    if let (Some(o), Some(i)) = (out, in_path) {
+        if i != Path::new("-") && same_file(Endpoint::Path(o), &[Endpoint::Path(i)]).is_some() {
+            return Err(CliError::Refused(format!(
+                "{} and {} are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.",
+                crate::argv_guard::flag_path("--out", o),
+                crate::argv_guard::flag_path("--in", i)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// §6h's `shell_word`: a path that begins with `-` gets `./`; a path of letters, digits and
+/// `_./,:@+-` is then printed as it is; any other is single-quoted with each `'` written `'\''`.
+/// `None` for a path that is not UTF-8 or holds a control character or a backslash.
+pub(crate) fn shell_word(p: &Path) -> Option<String> {
+    let s = p.to_str()?;
+    if s.chars().any(|c| c.is_control() || c == '\\') {
+        return None;
+    }
+    let s = if s.starts_with('-') {
+        format!("./{s}")
+    } else {
+        s.to_string()
+    };
+    let plain = !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./,:@+-".contains(c));
+    Some(if plain {
+        s
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    })
+}
+
+/// §6j J8 (D7): the line printed after a successful write over an existing file.
+fn replaced_notice(path: &Path) {
+    use std::io::Write;
+    let name = crate::argv_guard::warned_name("--out", path)
+        .or_else(|| shell_word(path))
+        .unwrap_or_else(|| "the --out file".to_string());
+    // A closed stderr loses only the notice.
+    let _ = writeln!(std::io::stderr(), "ms: replaced {name}");
+}
+
 /// Write `body` to `path`, owner-only, replacing an existing file through a
 /// temporary and a rename (a failed write leaves it unchanged), naming the path on
 /// failure.
@@ -207,7 +276,11 @@ fn sync_durable(f: &std::fs::File) -> std::io::Result<()> {
 pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let before = look_before(path);
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
-        .map_err(|e| write_failure(path, &e, &before))
+        .map_err(|e| write_failure(path, &e, &before))?;
+    if matches!(before, Before::Regular(_)) {
+        replaced_notice(path);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -281,5 +354,24 @@ mod second_look_tests {
         let before = look_before(&p);
         std::fs::write(&p, "x").unwrap();
         assert!(!msg(write_failure(&p, &efbig(), &before)).contains("Nothing was written"));
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    /// §6h's `shell_word`: plain paths as they are, a leading `-` gets `./`,
+    /// anything else single-quoted with `'` written `'\''`, and a path that
+    /// cannot be shown safely gets no word.
+    #[test]
+    fn shell_word_quotes_per_6h() {
+        let w = |s: &str| shell_word(Path::new(s));
+        assert_eq!(w("r.txt").as_deref(), Some("r.txt"));
+        assert_eq!(w("-r.txt").as_deref(), Some("./-r.txt"));
+        assert_eq!(w("a b.txt").as_deref(), Some("'a b.txt'"));
+        assert_eq!(w("it's").as_deref(), Some("'it'\\''s'"));
+        assert_eq!(w("r\tx.txt"), None);
+        assert_eq!(w("a\\b"), None);
     }
 }

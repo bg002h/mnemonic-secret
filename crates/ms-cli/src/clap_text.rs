@@ -74,6 +74,37 @@ fn argv_position(cmd: &clap::Command, e: &clap::Error, argv: &[String]) -> Optio
     )
 }
 
+/// §6j J10 (D11): the remedy for a value that begins with `-` after a value option. `pos` is the
+/// rejected token's position; the token before it must be exactly the name (`--x` or `-x`, no `=`) of
+/// an option of that subcommand that takes a value. Prints a declared flag name only. `or ./VALUE`
+/// only where the option's value is a path (`FILE` or `DIR`): an ms positional is material, not a
+/// path, so a positional gets no remedy.
+fn leading_dash_tip(cmd: &clap::Command, argv: &[String], pos: Option<usize>) -> Option<String> {
+    let n = pos?;
+    if n < 3 || !argv.get(n)?.starts_with('-') {
+        return None;
+    }
+    let flag = argv.get(n - 1)?;
+    let sub = cmd.find_subcommand(argv.get(1)?)?;
+    let opt = sub.get_arguments().find(|a| {
+        a.get_action().takes_values()
+            && (a
+                .get_long()
+                .is_some_and(|l| flag.strip_prefix("--") == Some(l))
+                || a.get_short().is_some_and(|c| {
+                    let mut it = flag.strip_prefix('-').unwrap_or("").chars();
+                    !flag.starts_with("--") && it.next() == Some(c) && it.next().is_none()
+                }))
+    })?;
+    let path = opt
+        .get_value_names()
+        .is_some_and(|v| v.iter().any(|n| matches!(n.as_str(), "FILE" | "DIR")));
+    Some(format!(
+        "a value that begins with '-' is read as a flag; write it as {flag}=VALUE{}",
+        if path { " or ./VALUE" } else { "" }
+    ))
+}
+
 /// clap's usage error as `ms` prints it (MSE-W1; the wording is `me`'s
 /// MBG-W7 and `mr`'s errata E47), built from the error's kind, the names
 /// `ms`'s grammar declares ([`grammar`] of `cmd`), numbers, and clap's
@@ -184,6 +215,11 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
             k.as_str().unwrap_or("the command line is not valid")
         ),
     };
+    if e.kind() == ErrorKind::UnknownArgument {
+        if let Some(t) = leading_dash_tip(cmd, argv, pos) {
+            let _ = write!(m, "\n\n  tip: {t}");
+        }
+    }
     let pv = list(K::ValidValue);
     if !pv.is_empty() {
         let _ = write!(m, "\n  [possible values: {}]", pv.join(", "));
@@ -234,6 +270,25 @@ mod rv_tests {
             let t = clap_error_text(&cmd, &e, &["ms".into(), "zqhunter2".into()]);
             assert!(!t.contains("zqhunter2"), "{kind:?}: {t}");
         }
+    }
+
+    /// D11: the leading-dash remedy follows a value option only.
+    #[test]
+    fn leading_dash_tip_only_after_a_value_option() {
+        let cmd = <crate::Cli as clap::CommandFactory>::command();
+        let text = |a: &[&str]| {
+            let argv: Vec<String> = a.iter().map(|s| s.to_string()).collect();
+            let e = cmd.clone().try_get_matches_from(&argv).unwrap_err();
+            clap_error_text(&cmd, &e, &argv)
+        };
+        let tip = "tip: a value that begins with '-' is read as a flag; write it as";
+        assert!(text(&["ms", "decode", "--in", "-lead.txt"])
+            .contains(&format!("{tip} --in=VALUE or ./VALUE")));
+        assert!(text(&["ms", "split", "--in", "p", "-k", "-2", "-n", "3"])
+            .contains(&format!("{tip} -k=VALUE\n")));
+        assert!(!text(&["ms", "decode", "-lead"]).contains("tip:"));
+        assert!(!text(&["ms", "decode", "--in=x.txt", "-z"]).contains("tip:"));
+        assert!(!text(&["ms", "decode", "x", "-z"]).contains("tip:"));
     }
 
     /// An InvalidArg that is not a declared name is not put in "for '...'".

@@ -821,9 +821,10 @@ fn substitute_with(
                         out.push(next.clone());
                         i += 2;
                     }
-                    // §6j J1: `--in -` is stdin, so a material placeholder `-` must never become the value of
-                    // `--in`. Keep the override token after it; clap refuses the missing value (exit 64).
-                    Some(next) if argv[i] == "--in" => {
+                    // §6j J1/J6: `--in -` is stdin and `--out -` is stdout, so a material placeholder `-`
+                    // must never become the value of `--in` or `--out`. Keep the override token after
+                    // it; clap refuses the missing value (exit 64).
+                    Some(next) if argv[i] == "--in" || argv[i] == "--out" => {
                         out.push(next.clone());
                         i += 2;
                     }
@@ -1223,6 +1224,12 @@ mod tests {
     fn substitute_in_before_allow_flag_takes_no_value() {
         let got = substitute(&argv(&["encode", "--in", ALLOW_FLAG])).unwrap();
         assert_eq!(got, argv(&["encode", "--in", ALLOW_FLAG]));
+    }
+
+    #[test]
+    fn substitute_out_before_allow_flag_takes_no_value() {
+        let got = substitute(&argv(&["encode", "--out", ALLOW_FLAG])).unwrap();
+        assert_eq!(got, argv(&["encode", "--out", ALLOW_FLAG]));
     }
 
     /// Driven through `looks_like_ms1` -- the ONE predicate, the one production

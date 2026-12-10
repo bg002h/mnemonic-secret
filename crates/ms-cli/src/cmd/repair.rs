@@ -75,6 +75,11 @@ use crate::parse::{read_input, Source};
 pub struct RepairArgs {
     /// Write the canonical artifact to FILE, **owner-only (0600)**.
     ///
+    /// `-` writes to stdout, as if --out were not given (with --json it is
+    /// refused, exit 64). An --out that is the same file as the --in file is
+    /// refused (exit 8). Replacing an existing FILE prints `ms: replaced FILE` on
+    /// stderr.
+    ///
     /// Through the shared crate's `write::write_private`: the bytes go to a
     /// temporary `FILE.<pid>.<n>.tmp` beside FILE, created 0600 and synced, which
     /// then replaces FILE, so a failed write leaves an existing FILE unchanged.
@@ -141,15 +146,21 @@ struct RepairDetail {
 }
 
 /// Run `ms repair`.
-pub fn run(args: RepairArgs) -> Result<u8> {
+pub fn run(mut args: RepairArgs) -> Result<u8> {
+    // §6j J6: `--out -` is stdout; refused with `--json`. First, before any other check.
+    crate::out::out_dash_means_no_out(&mut args.out, args.json, false)?;
     // bh-ms-I1: the report goes to stdout; stdout must not be the `--out` file.
     if let Some(path) = args.out.as_deref() {
         crate::out::refuse_stdout_alias(path)?;
     }
+    // §6j J8: `--out` is not the `--in` file.
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
     // `read_input` handles the `-` stdin sentinel (single line / trimmed).
     // cycle-15 Lane M (slug #6): the ms1 intake IS secret material — scrub on drop.
     let original: Zeroizing<String> = Zeroizing::new(read_input(
-        Source::new(args.ms1.as_deref(), args.in_path.as_deref()).on("--ms1"),
+        Source::new(args.ms1.as_deref(), args.in_path.as_deref())
+            .on("--ms1")
+            .verb("repair"),
     )?);
 
     // `decode_with_correction` performs BCH correction internally; HRP /

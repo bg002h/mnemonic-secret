@@ -435,7 +435,8 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // `ms derive --in card.ms1 --passphrase-stdin` stops being refused and
     // becomes the first private way to derive with a passphrase (§2.5).
     let ms1_src = Source::new(args.ms1.as_deref(), args.in_path.as_deref())
-        .on(crate::argv_guard::CH_POSITIONAL);
+        .on(crate::argv_guard::CH_POSITIONAL)
+        .verb("derive");
     // F-679: each channel's Source answers, not the literal `-` -- the override
     // rewrites an admitted `--hex <h>` / `--phrase <p>` / `<ms1>` to `-` too.
     let entropy_reads_stdin = if let Some(h) = hex_arg.as_deref() {
@@ -479,13 +480,20 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // consistent `(effective_lang, effective_lang_defaulted)` for the labels.
     let (mnemonic, effective_lang, effective_lang_defaulted): (Mnemonic, CliLanguage, bool) =
         if let Some(h) = &hex_arg {
-            let hex_str =
-                Zeroizing::new(read_input(Source::new(Some(h.as_str()), None).on("--hex"))?);
+            let hex_str = Zeroizing::new(read_input(
+                Source::new(Some(h.as_str()), None)
+                    .on("--hex")
+                    .verb("derive"),
+            )?);
             let entropy = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             let m = Mnemonic::from_entropy_in(lang, &entropy[..]).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
         } else if let Some(p) = &phrase_arg {
-            let phrase = read_phrase_input(Source::new(Some(p.as_str()), None).on("--phrase"))?;
+            let phrase = read_phrase_input(
+                Source::new(Some(p.as_str()), None)
+                    .on("--phrase")
+                    .verb("derive"),
+            )?;
             let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
         } else {

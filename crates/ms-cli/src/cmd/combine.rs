@@ -129,7 +129,7 @@ fn read_shares(
                 continue;
             }
             consumed_stdin = true;
-            let buf = crate::parse::read_stdin()?;
+            let buf = crate::parse::read_record_stdin("the shares", true)?;
             for line in buf.lines() {
                 let s = crate::format::strip_display_separators(line);
                 if !s.is_empty() {

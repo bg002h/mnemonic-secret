@@ -72,7 +72,7 @@ pub struct HashlockArgs {
     /// Phrase -> preimage method (phrase sources only).
     #[arg(long, value_enum)]
     pub method: Option<Method>,
-    /// Write the preimage ms1 string here, owner-only; a failed write leaves an existing file unchanged. Never suppresses stdout, so stdout must not be this file (refused, exit 8).
+    /// Write the preimage ms1 string here, owner-only; a failed write leaves an existing file unchanged, and replacing one prints `ms: replaced FILE` on stderr. Never suppresses stdout, so stdout must not be this file (refused, exit 8), nor the --in file (exit 8). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64).
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
     /// One JSON object on stdout in place of the record line. Carries the secret.
@@ -295,7 +295,11 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
         }
         SourceKind::Hex => {
             refuse_method(args)?;
-            let raw = read_input(Source::new(args.hex.as_deref(), None).on("--hex"))?;
+            let raw = read_input(
+                Source::new(args.hex.as_deref(), None)
+                    .on("--hex")
+                    .verb("hashlock"),
+            )?;
             // Parsed HERE, not by `parse_hex_entropy`: that helper speaks for
             // `ms encode` ("expected hex of length 32/40/48/56/64 chars"), a
             // set that is wrong for this verb, and it fails before any length
@@ -329,7 +333,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             refuse_method(args)?;
             let s = read_input(
                 Source::new(args.ms1.as_deref(), args.in_path.as_deref())
-                    .on(crate::argv_guard::CH_POSITIONAL),
+                    .on(crate::argv_guard::CH_POSITIONAL)
+                    .verb("hashlock"),
             )?;
             let (_tag, payload) = ms_codec::decode(&s)?;
             match payload {
@@ -344,7 +349,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             refuse_method(args)?;
             if args.out.is_none() {
                 return Err(CliError::Usage(
-                    "--random needs --out FILE: a preimage that reaches no file is data loss (--json is stdout and does not count)".to_string(),
+                    "--random needs --out FILE: a preimage that reaches no file is data loss (--json and --out - are stdout and do not count)".to_string(),
                 ));
             }
             let x = preimage_random()?;
@@ -388,7 +393,10 @@ fn method_line(d: &Derived) -> String {
     }
 }
 
-pub fn run(args: HashlockArgs) -> Result<u8> {
+pub fn run(mut args: HashlockArgs) -> Result<u8> {
+    // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` the `--random` refusal
+    // names both). First, before any other check.
+    crate::out::out_dash_means_no_out(&mut args.out, args.json, args.random)?;
     // R2: the source count and the `--emit-record` gates are usage (64), judged
     // from the command line alone, so they run before any refusal.
     let source = pick_source(&args)?;
@@ -417,6 +425,8 @@ pub fn run(args: HashlockArgs) -> Result<u8> {
     if let Some(path) = args.out.as_deref() {
         crate::out::refuse_stdout_alias(path)?;
     }
+    // §6j J8: `--out` is not the `--in` file.
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
     let is_random = matches!(source, SourceKind::Random);
     let d = derive(&args, source)?;
     let kind = args.kind.unwrap_or(HashKind::Sha256);

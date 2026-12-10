@@ -28,6 +28,11 @@ use crate::parse::{read_input, read_phrase_input, Source};
 pub struct EncodeArgs {
     /// Write the canonical artifact to FILE, **owner-only (0600)**.
     ///
+    /// `-` writes to stdout, as if --out were not given (with --json it is
+    /// refused, exit 64). An --out that is the same file as the --in file is
+    /// refused (exit 8). Replacing an existing FILE prints `ms: replaced FILE` on
+    /// stderr.
+    ///
     /// Through the shared crate's `write::write_private`: the bytes go to a
     /// temporary `FILE.<pid>.<n>.tmp` beside FILE, created 0600 and synced, which
     /// then replaces FILE, so a failed write leaves an existing FILE unchanged.
@@ -152,9 +157,11 @@ pub(crate) fn resolve_secret_payload(
     // `--in` and `--phrase` are ONE channel -- the phrase channel -- reached
     // from two places. clap's required group already guarantees at most one is
     // present, so this is a routing decision and not a precedence one.
+    // `verb` may carry the `--in` note's `--out=...` tail; the subcommand is its first word.
+    let name = verb.split(' ').next().unwrap_or(verb);
     let phrase_source: Option<crate::parse::Source> = match (in_path, phrase) {
-        (Some(p), _) => Some(Source::new(None, Some(p))),
-        (None, Some(a)) => Some(Source::new(Some(a), None).on("--phrase")),
+        (Some(p), _) => Some(Source::new(None, Some(p)).verb(name)),
+        (None, Some(a)) => Some(Source::new(Some(a), None).on("--phrase").verb(name)),
         (None, None) => None,
     };
 
@@ -186,7 +193,9 @@ pub(crate) fn resolve_secret_payload(
                 Some(language.as_str()),
             )
         } else if let Some(hex_arg) = hex {
-            let hex_str = Zeroizing::new(read_input(Source::new(Some(hex_arg), None).on("--hex"))?);
+            let hex_str = Zeroizing::new(read_input(
+                Source::new(Some(hex_arg), None).on("--hex").verb(name),
+            )?);
             let bytes = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             (bytes, None)
         } else {
@@ -252,6 +261,8 @@ fn entropy_in_language(mnemonic: &Mnemonic, lang: Language) -> Vec<u8> {
 /// Run `ms encode` with the parsed args. Writes to stdout/stderr per SPEC §2.1.
 pub fn run(mut args: EncodeArgs) -> Result<u8> {
     use zeroize::Zeroizing;
+    // §6j J6: `--out -` is stdout; refused with `--json`. First, before any other check.
+    crate::out::out_dash_means_no_out(&mut args.out, args.json, false)?;
     // SPEC v0.9.0 §1 item 2 — consume + immediately wrap the clap-owned
     // secret fields (phrase / hex) at `run()` entry. clap-derive does not
     // natively emit `Zeroizing<String>`, so we `mem::take` the Option
@@ -269,6 +280,8 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
             crate::out::refuse_stdout_alias(path)?;
         }
     }
+    // §6j J8: `--out` is not the `--in` file.
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
 
     // Shared entropy-resolution + AUTO-route (also used by `ms split`).
     let (payload, language_for_card) = resolve_secret_payload(

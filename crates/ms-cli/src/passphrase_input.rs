@@ -307,6 +307,36 @@ pub(crate) fn echo_off_or_warn(fd: i32, err: &mut impl std::io::Write) -> EchoOf
     guard
 }
 
+/// As [`echo_off_or_warn`], for a RECORD read from stdin at a terminal (§6j J3, D10): after the
+/// echo-off attempt (and [`ECHO_SHOWN_WARNING`] when it fails), one line on `err` says what is being
+/// read and how to end it. ` (typing is hidden)` is added only when echo is off. `what` is `the ms1
+/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in
+/// FILE.)`. It lives here, the one file that calls `EchoOff::new_on` directly, because it needs the
+/// bool.
+pub(crate) fn echo_off_with_hint(
+    fd: i32,
+    err: &mut impl std::io::Write,
+    what: &str,
+    in_alt: bool,
+) -> EchoOff {
+    let (guard, off) = EchoOff::new_on(fd);
+    // A closed stderr loses only the warning and the hint.
+    if !off {
+        let _ = writeln!(err, "{ECHO_SHOWN_WARNING}");
+    }
+    let _ = writeln!(
+        err,
+        "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}{}",
+        if in_alt {
+            " (Or give it with --in FILE.)"
+        } else {
+            ""
+        },
+        if off { " (typing is hidden)" } else { "" }
+    );
+    guard
+}
+
 impl Drop for EchoOff {
     fn drop(&mut self) {
         #[cfg(unix)]
