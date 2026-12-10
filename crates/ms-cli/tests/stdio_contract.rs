@@ -510,7 +510,7 @@ fn hint(what: &str, alt: bool) -> String {
     } else {
         ""
     };
-    format!("ms: reading {what} from stdin — end with Ctrl-D.{or} (typing is hidden)")
+    format!("ms: reading {what} from stdin — end with Ctrl-D.{or}")
 }
 
 #[cfg(unix)]
@@ -527,49 +527,49 @@ fn stdio_r50_tty_hint_spec_row() {
 #[test]
 fn stdio_r51_tty_hint_decode() {
     let s = on_tty(&["decode"]);
-    assert!(s.contains(&hint("the ms1 string", true)), "{s}");
+    assert!(s.contains(&(hint("the ms1 string", true) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r52_tty_hint_encode_hex() {
     let s = on_tty(&["encode", "--hex", "-"]);
-    assert!(s.contains(&hint("the hex string", false)), "{s}");
+    assert!(s.contains(&(hint("the hex string", false) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r53_tty_hint_encode_phrase() {
     let s = on_tty(&["encode", "--phrase", "-"]);
-    assert!(s.contains(&hint("the phrase", true)), "{s}");
+    assert!(s.contains(&(hint("the phrase", true) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r54_tty_hint_verify_phrase() {
     let s = on_tty(&["verify", "--in", "m.txt", "--phrase", "-"]);
-    assert!(s.contains(&hint("the phrase", false)), "{s}");
+    assert!(s.contains(&(hint("the phrase", false) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r55_tty_hint_repair() {
     let s = on_tty(&["repair", "--ms1", "-"]);
-    assert!(s.contains(&hint("the ms1 string", true)), "{s}");
+    assert!(s.contains(&(hint("the ms1 string", true) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r56_tty_hint_combine() {
     let s = on_tty(&["combine", "-"]);
-    assert!(s.contains(&hint("the shares", true)), "{s}");
+    assert!(s.contains(&(hint("the shares", true) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
 #[test]
 fn stdio_r57_tty_hint_derive_hex() {
     let s = on_tty(&["derive", "--hex", "-", "--network", "testnet"]);
-    assert!(s.contains(&hint("the hex string", false)), "{s}");
+    assert!(s.contains(&(hint("the hex string", false) + "\r\n")), "{s}");
 }
 
 #[cfg(unix)]
@@ -594,17 +594,9 @@ fn stdio_r60_no_hint_off_a_terminal() {
 
 #[cfg(unix)]
 #[test]
-fn stdio_r61_typed_ms1_not_echoed() {
-    let d = tempfile::tempdir().unwrap();
-    let s = tty::shown(d.path(), &["decode"], "zzsecretzz\n");
-    assert!(!s.contains("zzsecretzz"), "{s}");
-}
-
-#[cfg(unix)]
-#[test]
 fn stdio_r62_tty_hint_hashlock_hex() {
     let s = on_tty(&["hashlock", "--hex", "-"]);
-    assert!(s.contains(&hint("the hex string", false)), "{s}");
+    assert!(s.contains(&(hint("the hex string", false) + "\r\n")), "{s}");
 }
 
 // ---- J10 leading-dash remedy ----

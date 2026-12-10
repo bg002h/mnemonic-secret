@@ -1,7 +1,6 @@
-//! A secret typed on a terminal must not be echoed back (FOLLOWUPS
-//! `hashlock-phrase-stdin-echoes-the-phrase-at-a-terminal`). These tests drive
-//! the real binary on a pty and read what the terminal itself displays (the
-//! master side), which is exactly what a shoulder-surfer or scrollback sees.
+//! A seed typed on a terminal is shown, and the terminal's echo is left on (FIX_seed_visible, Brian
+//! 2026-12-09). These tests drive the real binary on a pty and read what the terminal itself displays (the
+//! master side); the row tests are in `seed_visible.rs`, this file pins that seed reads leave echo on.
 
 #![cfg(unix)]
 
@@ -11,21 +10,14 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const PHRASE: &str = "correct horse battery staple";
 const MS1: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
-
-/// Run `ms args` with stdin and stderr on a pty, type `typed` (then EOT when
-/// `eot`), and return (everything the terminal displayed, stdout, exit code).
-fn on_pty(args: &[&str], typed: &str, eot: bool) -> (String, String, Option<i32>) {
-    let r = on_pty_full(args, typed, eot);
-    (r.shown, r.stdout, r.code)
-}
 
 /// What a pty run shows: terminal output, stdout, exit code, and whether the
 /// pty's ECHO bit is on after the child exited (read from the master side,
 /// which reports the slave's termios on Linux).
 struct PtyRun {
     shown: String,
+    #[allow(dead_code)] // kept so the helper matches `seed_visible.rs`
     stdout: String,
     code: Option<i32>,
     echo_after: bool,
@@ -122,99 +114,6 @@ fn on_pty_full(args: &[&str], typed: &str, eot: bool) -> PtyRun {
     }
 }
 
-/// MUTATION: drop the echo-off guard in `read_phrase_stdin` -> the terminal
-/// displays the phrase as it is typed and this fails.
-#[test]
-fn hashlock_phrase_stdin_does_not_echo_at_a_terminal() {
-    let (shown, stdout, code) = on_pty(
-        &["hashlock", "--hashlock-phrase-stdin"],
-        &format!("{PHRASE}\n"),
-        false,
-    );
-    assert_eq!(code, Some(0), "shown:\n{shown}");
-    assert!(stdout.contains("hash:"), "stdout:\n{stdout}");
-    assert!(
-        !shown.contains(PHRASE),
-        "the terminal displayed the phrase:\n{shown}"
-    );
-    assert!(
-        !shown.contains("echo cannot be turned off"),
-        "echo was turned off, yet the warning was shown:\n{shown}"
-    );
-}
-
-/// HD-E. MUTATION: `--hashlock-phrase -` through `prompt_if_terminal` +
-/// `read_phrase_from` without `EchoOff` -> the phrase is displayed and this
-/// fails. HD-A's pipe identity cannot see echo.
-#[test]
-fn hd_e_dash_does_not_echo_at_a_terminal() {
-    let (shown, stdout, code) = on_pty(
-        &["hashlock", "--hashlock-phrase", "-"],
-        &format!("{PHRASE}\n"),
-        false,
-    );
-    assert_eq!(code, Some(0), "shown:\n{shown}");
-    assert!(stdout.contains("hash:"), "stdout:\n{stdout}");
-    assert!(
-        shown.contains("Type the hashlock phrase"),
-        "no prompt shown:\n{shown}"
-    );
-    assert!(
-        !shown.contains(PHRASE),
-        "the terminal displayed the phrase:\n{shown}"
-    );
-}
-
-/// MUTATION: drop the echo-off guard in `parse::read_record_stdin`
-/// (`passphrase_input::echo_off_with_hint`) -> the ms1 string
-/// typed after `-` is displayed and this fails.
-#[test]
-fn ms1_read_from_stdin_does_not_echo_at_a_terminal() {
-    let (shown, stdout, code) = on_pty(&["decode", "-"], &format!("{MS1}\n"), true);
-    assert_eq!(code, Some(0), "shown:\n{shown}");
-    assert!(!stdout.is_empty());
-    assert!(
-        !shown.contains(MS1),
-        "the terminal displayed the ms1 string:\n{shown}"
-    );
-    assert!(
-        !shown.contains("echo cannot be turned off"),
-        "echo was turned off, yet the warning was shown:\n{shown}"
-    );
-}
-
-/// MUTATION: drop the echo-off guard `let _echo = ...` (the `is_terminal()` branch)
-/// in `parse::read_in_file` -> the ms1 string typed into `--in /dev/stdin` is
-/// displayed and this fails.
-#[test]
-fn ms1_read_in_dev_stdin_does_not_echo_at_a_terminal() {
-    let (shown, stdout, code) =
-        on_pty(&["decode", "--in", "/dev/stdin"], &format!("{MS1}\n"), true);
-    assert_eq!(code, Some(0), "shown:\n{shown}");
-    assert!(!stdout.is_empty());
-    assert!(
-        !shown.contains(MS1),
-        "the terminal displayed the ms1 string:\n{shown}"
-    );
-}
-
-/// MUTATION: `--in /dev/tty` is not covered by the echo-off guard in
-/// `parse::read_in_file` -> the ms1 string typed on the terminal is displayed.
-#[test]
-fn ms1_read_in_dev_tty_does_not_echo_at_a_terminal() {
-    let (shown, stdout, code) = on_pty(&["decode", "--in", "/dev/tty"], &format!("{MS1}\n"), true);
-    assert_eq!(code, Some(0), "shown:\n{shown}");
-    assert!(!stdout.is_empty());
-    assert!(
-        !shown.contains(MS1),
-        "the terminal displayed the ms1 string:\n{shown}"
-    );
-    assert!(
-        !shown.contains("echo cannot be turned off"),
-        "echo was turned off, yet the warning was shown:\n{shown}"
-    );
-}
-
 /// The ECHO bit is back on after `--in /dev/tty` was read and failed to parse.
 #[test]
 fn echo_is_restored_after_a_bad_ms1_on_dev_tty() {
@@ -227,17 +126,11 @@ fn echo_is_restored_after_a_bad_ms1_on_dev_tty() {
     );
 }
 
-/// Restore after an error exit: a bad ms1 typed at `decode -`.
-/// MUTATION: drop the guard's restore in `EchoOff::drop` -> ECHO stays off.
+/// A bad ms1 typed at `decode -`: the ECHO bit is still on after the error exit.
 #[test]
 fn echo_is_restored_after_a_bad_ms1_on_decode_stdin() {
     let r = on_pty_full(&["decode", "-"], "not-an-ms1-string\n", true);
     assert_ne!(r.code, Some(0), "shown:\n{}", r.shown);
-    assert!(
-        !r.shown.contains("not-an-ms1-string"),
-        "echoed:\n{}",
-        r.shown
-    );
     assert!(
         r.echo_after,
         "ECHO still off after exit; shown:\n{}",
@@ -245,17 +138,11 @@ fn echo_is_restored_after_a_bad_ms1_on_decode_stdin() {
     );
 }
 
-/// `combine -` at a terminal: nothing typed is displayed, and ECHO is back
-/// on after the (failing) read.
+/// `combine -` at a terminal leaves ECHO on after the (failing) read.
 #[test]
-fn combine_stdin_does_not_echo_and_restores_echo() {
+fn combine_stdin_leaves_echo_on() {
     let r = on_pty_full(&["combine", "-"], "not-a-share-string\n", true);
     assert_ne!(r.code, Some(0), "shown:\n{}", r.shown);
-    assert!(
-        !r.shown.contains("not-a-share-string"),
-        "echoed:\n{}",
-        r.shown
-    );
     assert!(
         r.echo_after,
         "ECHO still off after exit; shown:\n{}",
