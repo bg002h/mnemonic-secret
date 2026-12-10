@@ -11,3 +11,5 @@
 + ^[^/]+\.md$
 # read by crates/ms-cli/src/format.rs and tests/whitespace_only_separator.rs; .sha256 by rust.yml clippy
 - ^design/display-grouping-vectors\.tsv
+# read by crates/ms-cli/tests/stdio_contract.rs (include_str!): the row commands the tests run
+- ^design/FIX_stdio_contract\.rows\.tsv$
