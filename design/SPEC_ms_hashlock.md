@@ -337,7 +337,7 @@ is no longer refused), and the argv guard's warning names `ms hashlock --in FILE
 as its channel line, so that channel must accept the plate or the guard would
 advertise a route that does not exist (review C-1).
 
-**`--random` refuses (exit 64, naming `--out`) unless `--out FILE` is given.**
+**`--random` refuses (exit 64, naming `--out`) unless `--out FILE` is given; `--out -` is stdout and does not count (§6j J6): "--random needs --out FILE: a preimage that reaches no file is data loss (--json and --out - are stdout and do not count)".**
 L21 named `--json` as an alternative persistent channel, and its own rationale
 — *"a preimage that reaches no persistent channel is data loss"* — is what rules
 it out: `--json` is stdout, the same volatile stream the card was suppressed
@@ -477,7 +477,7 @@ Refusals name the rule and **never echo the phrase**.
   `--out` because both channels carry the same secret; here they carry
   *different* artifacts, and copying that shape would hand `me sysw pack` an
   empty stream.
-- **`--out FILE`**: the preimage as an ms1 string, mode `0600`, overwriting.
+- **`--out FILE`**: the preimage as an ms1 string, mode `0600`, overwriting (one stderr line `ms: replaced <path>`, §6j J8). `--out -` is no file (§6j J6).
   `--out` is the preimage's channel; stdout is the digest's.
 - **stderr card** (suppressed by `--no-engraving-card`), whose **first line names where the preimage is (on the card in text mode without `--out`)** (r2 review M-1). This verb inverts `ms`'s
   usual polarity — stdout public, stderr secret — so `2>>log` or `2>&1 | tee`

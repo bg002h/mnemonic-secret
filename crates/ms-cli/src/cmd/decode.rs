@@ -61,7 +61,8 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
     // can recover the entropy). Wrap defensively.
     let ms1: Zeroizing<String> = Zeroizing::new(read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
-            .on(crate::argv_guard::CH_POSITIONAL),
+            .on(crate::argv_guard::CH_POSITIONAL)
+            .verb("decode"),
     )?);
 
     let (cli_lang, defaulted) = match args.language {

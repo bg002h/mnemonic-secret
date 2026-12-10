@@ -29,6 +29,10 @@ use crate::language::CliLanguage;
 pub struct SplitArgs {
     /// Write the canonical artifact to FILE, **owner-only (0600)**.
     ///
+    /// `-` writes to stdout, as if --out were not given (with --json it is
+    /// refused, exit 64). An --out that is the same file as the --in file is
+    /// refused (exit 8).
+    ///
     /// FILE must not exist: each run draws a new share set, so a set it
     /// overwrote could not be re-made. Any existing FILE (a directory, a
     /// symlink, /dev/null) is refused with exit 8 before the secret is read,
@@ -105,12 +109,19 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
         std::mem::take(&mut args.phrase).map(Zeroizing::new);
     let hex_arg: Option<Zeroizing<String>> = std::mem::take(&mut args.hex).map(Zeroizing::new);
 
+    // §6j J6: `--out -` is stdout; refused with `--json`. First, before any other check.
+    crate::out::out_dash_means_no_out(&mut args.out, args.json, false)?;
+
     // bh-ms-I1: with `--json` the shares go to stdout too; stdout must not be --out.
     if args.json {
         if let Some(path) = args.out.as_deref() {
             crate::out::refuse_stdout_alias(path)?;
         }
     }
+
+    // §6j J8: `--out` is not the `--in` file (before the "already exists" refusal, which would not
+    // say why).
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
 
     // An existing --out is refused before the secret is read or a share drawn.
     if let Some(path) = args.out.as_deref() {

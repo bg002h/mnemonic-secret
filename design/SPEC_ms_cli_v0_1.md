@@ -285,8 +285,8 @@ Top-level `Cli::about` is `"ms — engrave-friendly BIP-39 entropy backups (the 
 
 Every command accepts its primary input (the ms1 string for decode/inspect/verify; the phrase for `encode --phrase`) from stdin via `-` or omitted argument. Stdin reader behavior:
 
-1. Read until EOF.
-2. Strip ALL Unicode whitespace (per `char::is_whitespace`) from the input.
+1. Read until EOF. At a terminal, print the §6j J3 hint first (D10). Remove one leading U+FEFF (§6j J4); a second is kept.
+2. If the input holds two or more non-blank lines, print `ms: stdin held <n> lines; <verb> reads one <thing> (its lines are joined)` on stderr (§6j J4). Then strip ALL Unicode whitespace (per `char::is_whitespace`) from the input.
 3. Pass the resulting string to the parser.
 4. **Doubling-detection guard:** if the stripped result has even length AND its first half equals its second half, take only the first half. This covers the `ms encode | ms decode -` pipe case where encode's multi-line stdout (`<ms1>\n\n<chunked-form-with-spaces>`) collapses under naive strip-whitespace into a literal `<ms1><ms1>` doubled string. The doubling-detection guard preserves the architect r1-C2 resolution (one mechanism handles three workflows) without forcing encode to abandon its engraving-friendly multi-line stdout.
 
@@ -296,7 +296,7 @@ This handles three cases with one mechanism:
 - **Engraver-typed-back chunked form:** `printf "ms10e ntrsq qqqqq…\n" | ms decode -` — the user typed back the chunked form from a steel plate, possibly with line wraps; whitespace strip recovers canonical ms1.
 - **Terminal copy-paste artifacts:** trailing newlines, leading spaces, embedded tabs all tolerated.
 
-A multi-ms1 file (two ms1 strings separated by blank lines) collapses to one giant invalid token and fails loudly with `Error::UnexpectedStringLength` — there is no string-splitting silent-pick-first hazard.
+A multi-ms1 file (two ms1 strings separated by blank lines) collapses to one giant invalid token and fails loudly with `Error::UnexpectedStringLength` — there is no string-splitting silent-pick-first hazard. On stdin the joined-lines line (step 2) says so first.
 
 ### §3.3 No interactive prompts
 
@@ -454,10 +454,10 @@ The root `ms --help` ends with the constellation legend, and each verb's `-h`/`-
 | 1 | NO | `verify --phrase` mismatch (well-formed phrase, different entropy) | `VerifyPhraseMismatch` |
 | 2 | INVALID | a bad checksum or length; a wrong HRP, tag, prefix, share or kind; a reserved (future) tag; a bad BIP-39 phrase or hex; empty input (decision 3); an `@env:` value that is not UTF-8; a preimage plate given to a seed verb; `inspect` of a string that would not decode or a share that would not combine (decision 8, report printed); `repair` uncorrectable | `BadInput`, `Bip39`, `Codex32`, `UnexpectedStringLength`, `PayloadLengthMismatch`, `FormatViolation`, `FutureFormat` |
 | 4 | UNVERIFIED | only with 16, from `repair` (a single ms1 has no oracle) | — |
-| 8 | REFUSED | a secret on argv other than an ms1 string (an ms1 string is accepted with a warning) (the pre-parser guard, `--allow-argv-secret`); `--out` is the file stdout is on; `--out` exists (`split`, `hashlock --random`); a digest-shaped hashlock phrase (`--phrase-looks-like-digest-ok`) | `Refused`, `StdoutIsOut` |
+| 8 | REFUSED | a secret on argv other than an ms1 string (an ms1 string is accepted with a warning) (the pre-parser guard, `--allow-argv-secret`); `--out` is the file stdout is on; `--out` is the `--in` file (§6j J8); `--out` exists (`split`, `hashlock --random`); a digest-shaped hashlock phrase (`--phrase-looks-like-digest-ok`) | `Refused`, `StdoutIsOut` |
 | 16 | REPAIRED | `repair` applied a correction (always with 4: 20) | — |
 | 32 | IO | `--in` missing or unreadable; stdin unreadable; an unwritable `--out` or `gen-man --out`; an unset `@env:` variable; no OS randomness; a stdout write error or a closed stdout (ADDED to the other bits, R8; a closed stdout is detected on Linux, Android, macOS and the BSDs, not on Windows or other Unix) | `Io`, `OutputWrite` |
-| 64 | USAGE | clap's errors; the verb's own checks on the command line alone: two readers on one stdin, `--in` with an argument, K or N out of range, `derive --account` of 2^31 or more, a source count, a flag gate, an invalid `@env:` name, non-UTF-8 argv; all judged before any input is read or any refusal runs (R2) | `Usage` |
+| 64 | USAGE | clap's errors; the verb's own checks on the command line alone: two readers on one stdin, `--in` with an argument, `--out -` with `--json` (§6j J6), K or N out of range, `derive --account` of 2^31 or more, a source count, a flag gate, an invalid `@env:` name, non-UTF-8 argv; all judged before any input is read or any refusal runs (R2) | `Usage` |
 | 101 | INTERNAL | a panic, a serializer or BIP-32 derivation that cannot fail, an `ms_codec::Error` variant newer than this build (R13: a test fails on any variant of the workspace's ms-codec that has no class) | `Internal` |
 
 `repair` sums (a K-of-N share at an index other than `s` counts as a valid string: 0 clean and echoed, 20 corrected and filed, `--json` adds `share: {threshold, index}`): 0 clean; 20 a correction (16 + 4); 22 a correction whose result

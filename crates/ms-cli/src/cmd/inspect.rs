@@ -58,7 +58,8 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     // entropy) — scrub it on drop. `inspect()` borrows `&str` (Deref).
     let ms1: Zeroizing<String> = Zeroizing::new(read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
-            .on(crate::argv_guard::CH_POSITIONAL),
+            .on(crate::argv_guard::CH_POSITIONAL)
+            .verb("inspect"),
     )?);
     let report = ms_codec::inspect(&ms1)?; // §2.3.1: failures return CliError::Codex32 here.
 

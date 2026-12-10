@@ -306,7 +306,8 @@ fn stdio_r36_second_bom_kept() {
     let r = row("R36");
     assert_eq!(r.code, 2, "{r:?}");
     assert!(
-        r.stderr.contains("invalid character '\u{feff}' (not in codex32 alphabet)"),
+        r.stderr
+            .contains("invalid character '\u{feff}' (not in codex32 alphabet)"),
         "{r:?}"
     );
 }
@@ -403,7 +404,10 @@ fn stdio_r48_no_joined_line_for_combine() {
 fn stdio_r49_joined_lines_verify_phrase() {
     let r = row("R49");
     assert_eq!(r.code, 0, "{r:?}");
-    assert_eq!(r.stdout, "OK: round-trip valid (12 words, language=english)\n");
+    assert_eq!(
+        r.stdout,
+        "OK: round-trip valid (12 words, language=english)\n"
+    );
     assert_eq!(r.stderr, held("verify", "phrase"));
 }
 
@@ -502,7 +506,11 @@ fn on_tty(args: &[&str]) -> String {
 
 #[cfg(unix)]
 fn hint(what: &str, alt: bool) -> String {
-    let or = if alt { " (Or give it with --in FILE.)" } else { "" };
+    let or = if alt {
+        " (Or give it with --in FILE.)"
+    } else {
+        ""
+    };
     format!("ms: reading {what} from stdin — end with Ctrl-D.{or} (typing is hidden)")
 }
 

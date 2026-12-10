@@ -165,7 +165,8 @@ fn hd_e_dash_does_not_echo_at_a_terminal() {
     );
 }
 
-/// MUTATION: drop the echo-off guard in `parse::read_stdin` -> the ms1 string
+/// MUTATION: drop the echo-off guard in `parse::read_record_stdin`
+/// (`passphrase_input::echo_off_with_hint`) -> the ms1 string
 /// typed after `-` is displayed and this fails.
 #[test]
 fn ms1_read_from_stdin_does_not_echo_at_a_terminal() {

@@ -69,7 +69,8 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
     // Step 1: read ms1 input. Concurrent-stdin guard: if both ms1 and --phrase
     // resolve to stdin, exit immediately (clap can't catch this).
     let ms1_src = Source::new(args.ms1.as_deref(), args.in_path.as_deref())
-        .on(crate::argv_guard::CH_POSITIONAL);
+        .on(crate::argv_guard::CH_POSITIONAL)
+        .verb("verify");
     // F-679: ask the phrase's Source, not the literal `-`, which the override
     // also produces for an admitted `--phrase <p>`.
     let phrase_reads_stdin = phrase_arg.as_deref().is_some_and(|p| {
@@ -123,7 +124,9 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
     // Step 3: parse --phrase if present.
     let phrase_supplied: Option<Zeroizing<String>> = match phrase_arg.as_ref() {
         Some(p) => Some(read_phrase_input(
-            Source::new(Some(p.as_str()), None).on("--phrase"),
+            Source::new(Some(p.as_str()), None)
+                .on("--phrase")
+                .verb("verify"),
         )?),
         None => None,
     };
