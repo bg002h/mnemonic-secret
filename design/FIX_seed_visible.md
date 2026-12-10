@@ -79,6 +79,11 @@ D6. The passphrase reads are untouched: at a terminal `Enter passphrase: ` with 
     are discarded with the count-only note (P4), echo is on again after the run (P5), and a piped passphrase
     derives the same wallet (P6, fingerprint `b4e3f5ed` for `TREZOR` on the abandon vector, testnet).
 
+D7. The drain note's noun rule (coordinator rulings Q-tk1/Q-tk2, 2026-12-09). `drain_note(noun, got)` ends
+    `(not run, not used; not shown)` for a noun read hidden (every passphrase noun, unchanged) and `(not run, not used)` for the
+    `ms1` noun, which is read visibly. ms itself drains only after the passphrase (P4 is unchanged). The golden stays byte-identical
+    to mnemonic-toolkit's copy.
+
 ## 3. Changes
 
 ### 3.1 Code
@@ -97,6 +102,15 @@ D6. The passphrase reads are untouched: at a terminal `Enter passphrase: ` with 
 - `crates/ms-cli/src/passphrase_input.rs`: delete `echo_off_with_hint`. `EchoOff`, `ECHO_SHOWN_WARNING`,
   `echo_off_or_warn`, `read_stdin_passphrase`, `drain_pending_input` unchanged in behaviour; the doc of
   `echo_off_or_warn` says it serves the passphrase path (`parse::read_stdin`) only.
+- `passphrase_input.rs` `drain_note`: replace its `format!` line with
+  `    // FIX_seed_visible D7: an ms1 is read visibly (Q-tk1), so its note does not say "not shown".`
+  `    let shown = if noun == "ms1" { "" } else { "; not shown" };`
+  `    format!("note: discarded {n} line(s) typed after the {noun} (not run, not used{shown})\n")`
+- `crates/ms-cli/vectors/drain_preview.json`, the last case: `"why"` becomes `"an ms1 is read visibly, so its
+  note does not say not shown [Q-tk1 2026-12-09; pp-s2-4: the note carries only the line count]"` and `"note"` becomes
+  `"note: discarded 1 line(s) typed after the ms1 (not run, not used)\n"`. The tk copy carries the same bytes:
+  `diff crates/ms-cli/vectors/drain_preview.json <tk>/crates/mnemonic-toolkit/tests/vectors/drain_preview.json` prints nothing
+  after both PRs.
 - `parse::read_stdin` unchanged (P2).
 
 Prototype check (not committed): the change above, built at `27395ef`, turns every V and H row to its GREEN column
@@ -205,7 +219,14 @@ rows on the §3.1 prototype gave every GREEN column above.
 
 New file `crates/ms-cli/tests/seed_visible.rs`, `#![cfg(unix)]` except `sv_x5` and `sv_p6`, the tty rows driving a
 pty with a copy of `echo_off_at_terminal.rs`'s `on_pty_full` (no `script` dependency; type after 700 ms, then EOT,
-as `on_pty_full` does), asserting on what the terminal displayed. One test per row, named exactly:
+as `on_pty_full` does), asserting on what the terminal displayed. The copy takes a fourth argument `echo_off_before: bool`. When it is true,
+before the spawn it calls `tcgetattr(slave)`, clears `ECHO` in `c_lflag` and calls `tcsetattr(slave, TCSANOW)` (as
+`stty -echo`). stdout stays on a pipe, so `shown` holds stderr and the terminal's echo only. sv_v13 asserts that the
+first two lines of `shown` (with `\r` removed) are exactly
+`ms: reading the ms1 string from stdin — end with Ctrl-D. (Or give it with --in FILE.)` and `<ms1>`, and that the first
+line of `stdout` is `entropy: 00000000000000000000000000000000`. sv_x2 runs `decode` with `echo_off_before = true` and
+asserts exit 0, that `shown` does not contain `<ms1>` and that `echo_after` is false. sv_p5 and sv_x4 assert
+`echo_after` is true (the `stty -a` of P5 and X4). One test per row, named exactly:
 `sv_v1_decode_stdin_shows_typed_ms1`, `sv_v2_encode_phrase_stdin_shows_typed_phrase`,
 `sv_v3_encode_hex_stdin_shows_typed_hex`, `sv_v4_combine_stdin_shows_typed_share`,
 `sv_v5_verify_phrase_stdin_shows_typed_phrase`, `sv_v6_derive_hex_stdin_shows_typed_hex`,
@@ -248,6 +269,8 @@ Tests that change (found by running the full suite on the §3.1 prototype: 16 fa
   `passphrase_input.rs`), `f687_passphrase_channels.rs` (`a_terminal_gets_a_prompt_and_no_echo`, the drain tests),
   the `passphrase_input.rs` unit tests of `ECHO_SHOWN_WARNING` and `echo_off_or_warn`, `stdio_r50`, `r58`, `r59`,
   `r60`.
+- `passphrase_input.rs` `drain_note_matches_the_shared_golden` fails on the new golden until `drain_note` changes (RED),
+  then passes. `cc1205_ms2_drain_note_echoes_words_shows_the_count_only` (passphrase noun) is unchanged.
 
 ## 7. Manual lockstep
 
@@ -276,6 +299,9 @@ WORDING_REVIEW (mnemonic-refugium `design/WORDING_REVIEW.md`, to log, all ms; id
   as you type it, so you can check it: `ms` does not turn the terminal's echo off when it reads an ms1 string, a
   phrase, a hex string, shares or a hashlock phrase, from stdin or from an `--in` path that is the terminal. Only
   the passphrase prompt hides what you type."
+- SEEDVIS-ms-W5 (T1, ruling Q-tk1; status: PROPOSED, coordinator-ruled): > "`verify-bundle --ms1 -` reads its ms1 the same
+  way (`Enter ms1:`, one line, and the same discard of anything typed after it), except that what you type is shown."
+  The ms1 discard note, ruling Q-tk2 (same text as the ms FIX): > "note: discarded <n> line(s) typed after the ms1 (not run, not used)".
 
 FOLLOWUPS lines (listed for direct push to ms `design/FOLLOWUPS.md` after merge; none in this PR; `<GREEN-sha>` is
 the GREEN merge sha; with a 7-hex stand-in all six pass `coordinator/scripts/followups-lint.py`):
