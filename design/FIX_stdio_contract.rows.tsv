@@ -1,0 +1,76 @@
+# FIX_stdio_contract rows: id TAB command. Each runs under bash -c in a fresh empty directory, the ms binary first on PATH.
+# An O row is the oracle (today's output that its R row must equal after the fix). A row named in §5 as a pin passes today.
+R0	command -v ms; ms --version
+R1	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --out - < p.txt; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+O1	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - < p.txt; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R2	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --json --out - < p.txt; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R3	ms hashlock --kind sha256 --random --out - >/dev/null; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 - --out -; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+O4	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 -; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R5	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out - 2>/dev/null | wc -l; test -e ./- && echo 'a file ./- exists'; exit 0
+R6	printf '%064d\n' 0 | ms hashlock --hex - --out -; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+O6	printf '%064d\n' 0 | ms hashlock --hex -; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R7	printf '%064d\n' 0 | ms hashlock --hex - --json --out - >/dev/null; rc=$?; test -e ./- && echo 'a file ./- exists'; exit $rc
+R8	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --out --allow-argv-secret "$PH" < p.txt 2>&1 | grep -e '^error' -e '^word count'; test -e ./- && echo 'a file ./- exists'; exit 0
+R9	ms gen-man --out - >/dev/null 2>&1; rc=$?; test -d ./- && echo 'a directory ./- exists'; exit $rc
+R10	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --in p.txt --out p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R11	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ln -s p.txt q.txt; ms encode --in p.txt --out q.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R12	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ln p.txt h.txt; ms encode --in p.txt --out h.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R13	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R14	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; ms repair --in m.txt --out m.txt; rc=$?; echo "m.txt: $(cat m.txt)"; exit $rc
+R15	printf '%064d\n' 0 | ms hashlock --hex - --out h.txt >/dev/null 2>&1; ms hashlock --in h.txt --out h.txt >/dev/null; rc=$?; echo "h.txt: $(cat h.txt)"; exit $rc
+R16	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --in - --out p.txt < p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R17	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --out r.txt < p.txt 2>&1 >/dev/null | grep -c '^ms: replaced r.txt$'
+R18	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --out r.txt < p.txt
+R19	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --out new.txt < p.txt 2>&1 >/dev/null | grep -c replaced
+R20	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > 'a b.txt'; ms encode --phrase - --out 'a b.txt' < p.txt 2>&1 >/dev/null | head -n 1
+R21	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > ./-r.txt; ms encode --phrase - --out=-r.txt < p.txt 2>&1 >/dev/null | head -n 1
+R22	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; T="$(printf 'r\tx.txt')"; printf old > "$T"; ms encode --phrase - --out "$T" < p.txt 2>&1 >/dev/null | head -n 1
+R23	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > t.txt; ln -s t.txt l.txt; ms encode --phrase - --out l.txt < p.txt 2>&1 >/dev/null | head -n 1
+R24	printf old > o.txt; printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 - --out o.txt
+R25	printf old > o.txt; printf '%064d\n' 0 | ms hashlock --hex - --out o.txt 2>&1 >/dev/null | head -n 2
+R26	printf x > ex.txt; ms hashlock --kind sha256 --random --out ex.txt; rc=$?; echo "ex.txt: $(cat ex.txt)"; exit $rc
+R30	printf '\xef\xbb\xbf%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
+O30	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
+R31	printf '\xef\xbb\xbf%s\n' 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' > bp.txt; ms encode --in bp.txt
+O31	printf '%s\n' 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' > p.txt; ms encode --in p.txt
+R32	printf '\xef\xbb\xbf%s\r\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > bm.txt; ms decode --in bm.txt
+O32	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; ms decode --in m.txt
+R33	printf '\xef\xbb\xbf%032d\n' 0 | ms encode --hex -
+O33	printf '%032d\n' 0 | ms encode --hex -
+R34	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; { printf '\xef\xbb\xbf'; head -n 2 s.txt; } | ms combine -
+O34	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; head -n 2 s.txt | ms combine -
+R35	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; { printf '\xef\xbb\xbf'; head -n 2 s.txt; } > bs.txt; ms combine --in bs.txt
+R36	printf '\xef\xbb\xbf\xef\xbb\xbf%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
+R37	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; printf '\xef\xbb\xbfTREZOR\n' | ms derive --in m.txt --passphrase-stdin --network testnet
+R38	printf '\xef\xbb\xbfcorrect horse battery staple\n' | ms hashlock --kind sha256 --hashlock-phrase-stdin
+R40	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "$MS1" "$MS1" | ms decode 2>&1 >/dev/null | grep -c 'stdin held 2 lines'
+R41	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "$MS1" "$MS1" | ms decode
+R42	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "${MS1:0:25}" "${MS1:25}" | ms decode
+R43	printf '\n%s\n\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode 2>&1 >/dev/null | grep -c 'stdin held'
+R44	printf 'abandon abandon abandon abandon abandon abandon\nabandon abandon abandon abandon abandon about\n' | ms encode --phrase -
+R45	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "${MS1:0:25}" "${MS1:25}" > two.txt; ms decode --in two.txt 2>&1 >/dev/null | grep -c 'held'
+R46	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "${MS1:0:25}" "${MS1:25}" | ms decode --in - 2>&1 >/dev/null | grep 'held'
+R47	printf '%016d\n%016d\n' 0 0 | ms encode --hex - 2>&1 >/dev/null | grep 'held'
+R48	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; head -n 2 s.txt | ms combine - 2>&1 >/dev/null | grep -c 'held'
+R49	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; printf 'abandon abandon abandon abandon abandon abandon\nabandon abandon abandon abandon abandon about\n' | ms verify --in m.txt --phrase -
+R50	sleep 4 | timeout 2 script -qfec 'ms decode' /dev/null | grep -c 'ms: reading .* from stdin — end with Ctrl-D'
+R51	sleep 4 | timeout 2 script -qfec 'ms decode' /dev/null | grep -c -F 'ms: reading the ms1 string from stdin — end with Ctrl-D. (Or give it with --in FILE.) (typing is hidden)'
+R52	sleep 4 | timeout 2 script -qfec 'ms encode --hex -' /dev/null | grep -c -F 'ms: reading the hex string from stdin — end with Ctrl-D. (typing is hidden)'
+R53	sleep 4 | timeout 2 script -qfec 'ms encode --phrase -' /dev/null | grep -c -F 'ms: reading the phrase from stdin — end with Ctrl-D. (Or give it with --in FILE.) (typing is hidden)'
+R54	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; sleep 4 | timeout 2 script -qfec 'ms verify --in m.txt --phrase -' /dev/null | grep -c -F 'ms: reading the phrase from stdin — end with Ctrl-D. (typing is hidden)'
+R55	sleep 4 | timeout 2 script -qfec 'ms repair --ms1 -' /dev/null | grep -c -F 'ms: reading the ms1 string from stdin — end with Ctrl-D. (Or give it with --in FILE.) (typing is hidden)'
+R56	sleep 4 | timeout 2 script -qfec 'ms combine -' /dev/null | grep -c -F 'ms: reading the shares from stdin — end with Ctrl-D. (Or give it with --in FILE.) (typing is hidden)'
+R57	sleep 4 | timeout 2 script -qfec 'ms derive --hex - --network testnet' /dev/null | grep -c -F 'ms: reading the hex string from stdin — end with Ctrl-D. (typing is hidden)'
+R58	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; sleep 4 | timeout 2 script -qfec 'ms derive --in m.txt --passphrase-stdin' /dev/null | grep -c 'from stdin — end with Ctrl-D'
+R59	sleep 4 | timeout 2 script -qfec 'ms hashlock --kind sha256 --hashlock-phrase-stdin' /dev/null | grep -c -e 'Type the hashlock phrase, then Enter.' -e 'Ctrl-D'
+R60	ms decode < /dev/null 2>&1 | grep -c 'from stdin'
+R61	(sleep 1; printf 'zzsecretzz\n'; sleep 3) | timeout 3 script -qfec 'ms decode' /dev/null 2>/dev/null | grep -c zzsecretzz
+R62	sleep 4 | timeout 2 script -qfec 'ms hashlock --hex -' /dev/null | grep -c -F 'ms: reading the hex string from stdin — end with Ctrl-D. (typing is hidden)'
+R70	ms decode --in -lead.txt 2>&1 | grep -c '\./'
+R71	ms decode --in -lead.txt
+R72	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > ./-lead.txt; ms decode --in=-lead.txt 2>/dev/null | head -n 1; ms decode --in ./-lead.txt 2>/dev/null | head -n 1
+R73	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --out -o.txt < p.txt
+R74	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k -2 -n 3
+R75	ms decode -lead
+R76	ms decode --in=x.txt -z
