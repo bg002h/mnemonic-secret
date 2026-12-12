@@ -64,7 +64,7 @@ Four-way star: `descriptor-mnemonic` (md1) ↔ `mnemonic-key` (mk1) ↔ `mnemoni
 
 - `cargo nextest run --locked` runs the workspace tests; nextest does not run doc-tests, so run `cargo test -p ms-codec --doc` as well.
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are CI gates.
-- Wire format SHA is pinned at v0.1.0 release per `design/RELEASE_PROCESS.md`.
+- The v0.1.0 release entry (root `CHANGELOG.md`, "Wire-format SHA pin") declares the `crates/ms-codec/tests/vectors/v0.1.json` corpus SHA-256-pinned, per `design/RELEASE_PROCESS.md`. No digest value is recorded, and the corpus changed in ms-codec 0.1.1 (+4 vectors).
 
 ## Pushing `master` — agents stage, the maintainer may not have to
 
