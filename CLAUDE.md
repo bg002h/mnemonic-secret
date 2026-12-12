@@ -15,16 +15,16 @@ This file is auto-loaded by Claude Code when starting a session in this reposito
 
 ## Project at a glance
 
-`ms1` is the third sibling in the m-format family — a Bitcoin BIP-style backup format for **secret material**. HRP `ms`. Unlike the sibling `md1` (HRP `md`, repo `bg002h/descriptor-mnemonic`) and `mk1` (HRP `mk`, repo `bg002h/mnemonic-key`) which fork BIP-93's BCH plumbing locally with HRP-mixed per-format target residues, ms1 adopts **BIP-93 codex32 directly** via a vendored copy of Andrew Poelstra's `rust-codex32` (CC0, vendored inline at `crates/ms-codec/src/codex32/`; not a crates.io dependency, see `Cargo.toml:12-14` and `crates/ms-codec/Cargo.toml:16-17`). The three formats engrave together as a coherent backup bundle: md1 = template/policy, mk1 = xpubs, ms1 = secret. v0.1 is single-string (BIP-93 threshold = 0); K-of-N share encoding is planned in v0.2.
+`ms1` is the third sibling in the m-format family — a Bitcoin BIP-style backup format for **secret material**. HRP `ms`. Unlike the sibling `md1` (HRP `md`, repo `bg002h/descriptor-mnemonic`) and `mk1` (HRP `mk`, repo `bg002h/mnemonic-key`) which fork BIP-93's BCH plumbing locally with HRP-mixed per-format target residues, ms1 adopts **BIP-93 codex32 directly** via a vendored copy of Andrew Poelstra's `rust-codex32` (CC0, vendored inline at `crates/ms-codec/src/codex32/`; not a crates.io dependency, see `Cargo.toml:12-14` and `crates/ms-codec/Cargo.toml:16-17`). The three formats engrave together as a coherent backup bundle: md1 = template/policy, mk1 = xpubs, ms1 = secret. v0.1 was single-string (BIP-93 threshold = 0); K-of-N share encoding shipped in v0.2 (`encode_shares` / `combine_shares`; `ms split` / `ms combine`).
 
-**v0.1 payload scope** (narrowed by r6 BRAINSTORM amendment after pre-SPEC spike, 2026-05-03): emits **BIP-39 entropy only** (16/20/24/28/32 B). Direct `seed` (64-B BIP-32 master seed) and `xprv` (78 B) payloads are reserved-not-emitted in v0.1 because they overflow BIP-93 codex32's length brackets when prepended with the v0.2-migration prefix byte; they are deferred to v0.2+ which will design BCH framing outside BIP-93's brackets. The BIP-32 master seed backup use case is preserved via the routing `BIP-39 seed phrase → entropy → ms1 entr → engrave → recover → BIP-39 mnemonic → PBKDF2 → master seed`. See `design/BRAINSTORM_ms_v0_1.md` §"Wire-format spike findings" and FOLLOWUPS handle `ms1-v01-payload-bracket-overflow-prefix-byte-incompatibility` for the discovery record.
+**v0.1 payload scope** (narrowed by r6 BRAINSTORM amendment after pre-SPEC spike, 2026-05-03; later releases added `mnem` 0x02 and the hashlock `preimage` 0x03, see `MIGRATION.md`): v0.1 emitted **BIP-39 entropy only** (16/20/24/28/32 B). Direct `seed` (64-B BIP-32 master seed) and `xprv` (78 B) payloads are reserved-not-emitted in v0.1 because they overflow BIP-93 codex32's length brackets when prepended with the v0.2-migration prefix byte; they stay deferred (reserved-not-emitted); a later release must design BCH framing outside BIP-93's brackets. The BIP-32 master seed backup use case is preserved via the routing `BIP-39 seed phrase → entropy → ms1 entr → engrave → recover → BIP-39 mnemonic → PBKDF2 → master seed`. See `design/BRAINSTORM_ms_v0_1.md` §"Wire-format spike findings" and FOLLOWUPS handle `ms1-v01-payload-bracket-overflow-prefix-byte-incompatibility` for the discovery record.
 
 ## Active work
 
-- **Plan:** [`design/IMPLEMENTATION_PLAN_ms_v0_1.md`](design/IMPLEMENTATION_PLAN_ms_v0_1.md) (to be written via the `superpowers:writing-plans` skill after the SPEC lands)
+- **Plan:** [`design/IMPLEMENTATION_PLAN_ms_v0_1.md`](design/IMPLEMENTATION_PLAN_ms_v0_1.md) (written)
 - **SPEC:** [`design/SPEC_ms_v0_1.md`](design/SPEC_ms_v0_1.md) — wire-format spec, payload semantics, v0.1 → v0.2 migration contract
 - **BRAINSTORM:** [`design/BRAINSTORM_ms_v0_1.md`](design/BRAINSTORM_ms_v0_1.md) — 5-question rationale chain anchoring the SPEC's design decisions
-- **MIGRATION:** [`MIGRATION.md`](MIGRATION.md) — v0.1 → v0.2 contract (reserved-prefix byte, grouping invariant, anti-collision invariant, API back-compat)
+- **MIGRATION:** [`MIGRATION.md`](MIGRATION.md) — per-release wire and API migrations (v0.1 scope, v0.2 K-of-N shares, v0.8 hashlock preimage, v0.9, v0.10)
 - **FOLLOWUPS:** [`design/FOLLOWUPS.md`](design/FOLLOWUPS.md) — deferred items + cross-repo coordination
 - **Plan-mode meta-plan (out-of-tree):** `/home/bcg/.claude/plans/c-ultimately-what-we-quirky-avalanche.md` — converged at r5 after 5 reviewer rounds; treats this repo's SPEC + IMPLEMENTATION_PLAN as the canonical artifacts
 
@@ -62,8 +62,8 @@ Four-way star: `descriptor-mnemonic` (md1) ↔ `mnemonic-key` (mk1) ↔ `mnemoni
 
 ## Practical tips
 
-- `cargo test -p ms-codec` runs all tests.
-- `cargo clippy --all-targets -D warnings` and `cargo fmt --check` are CI gates.
+- `cargo nextest run --locked` runs the workspace tests; nextest does not run doc-tests, so run `cargo test -p ms-codec --doc` as well.
+- `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are CI gates.
 - Wire format SHA is pinned at v0.1.0 release per `design/RELEASE_PROCESS.md`.
 
 ## Pushing `master` — agents stage, the maintainer may not have to
