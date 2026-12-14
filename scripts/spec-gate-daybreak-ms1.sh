@@ -21,8 +21,8 @@
 # binary has it yet; the plan's RED rows carry it. What IS run for the fold: the public-only JSON
 # examples (T13, T23, T50) as `jq del(...)` of the base/patch output, and the base card/record pins
 # T51 and T52 cite (the text-mode `--out` card with the record, the `--json --no-engraving-card`
-# record). The spec/gate also check, by grep: the tk-1 R1 advisory bytes in two files, no OPEN
-# marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids T01..T67. Prose, wording quality, the tk-R and gui-R lists, and
+# record). The spec/gate also check, by grep: the four MS1-W3 advisory lines in the spec, no OPEN
+# marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids T01..T73. Prose, wording quality, the tk-R and gui-R lists, and
 # whether a cite supports the sentence citing it are not checked.
 #
 # Usage: scripts/spec-gate-daybreak-ms1.sh [--self-test]
@@ -147,16 +147,20 @@ names=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC"
 dups=$(uniq -d <<<"$names")
 if [ -z "$dups" ]; then ok; else fail "TRACE duplicate test names: $dups"; fi
 [ "$(wc -l <<<"$names")" -ge 67 ] && ok || fail "TRACE has fewer than 67 test names"
-# every row id T01..T67 present exactly once (the 2026-12-13 folds added T50..T58, then T59..T67)
+# every row id T01..T73 present exactly once (the 2026-12-13 folds added T50..T58, then T59..T67; MS1 walk T68..T73)
 ids=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC" | awk -F'|' '{gsub(/ /,"",$2); print $2}')
-want_ids=$(seq -f 'T%02g' 1 67)
-if [ "$(sort <<<"$ids")" = "$(sort <<<"$want_ids")" ]; then ok; else fail "TRACE row ids are not exactly T01..T67 once each"; fi
+want_ids=$(seq -f 'T%02g' 1 73)
+if [ "$(sort <<<"$ids")" = "$(sort <<<"$want_ids")" ]; then ok; else fail "TRACE row ids are not exactly T01..T73 once each"; fi
 
 # ---- ruling-fold consistency (architect-daybreak-ms1-stops-1213 R1-R3, architect-tk1-stops-1213 R1) ----
-ADV_NEW="warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or write it owner-only (e.g. 'umask 077; set -o noclobber' first, then '> file.txt')"
-for f in "$SPEC" "$REPO/design/SPEC_ms_cli_v0_1.md"; do
-  if grep -qF -- "$ADV_NEW" "$f"; then ok; else fail "advisory line (tk-1 R1 bytes) missing in $f"; fi
+ADV_HEAD="\`warning: stdout carries private key material (can spend) — "
+for t in "it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)\`" \
+         "it is on this screen and in the terminal's scrollback: clear both when done\`" \
+         "encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only\`" \
+         "encrypt it (e.g. '| age -e ...')\`"; do
+  if grep -qF -- "$ADV_HEAD$t" "$SPEC"; then ok; else fail "advisory line (MS1-W3) missing in the spec: $t"; fi
 done
+if grep -rnF -- "umask 077" "$REPO/design" "$SPEC" >/dev/null; then fail "a pre-MS1-W3 advisory (umask 077) is still in design/"; else ok; fi
 if grep -rnF -- "'umask 077' first" "$REPO/design" "$SPEC" >/dev/null; then fail "the pre-R1 advisory ('umask 077' first) is still in design/"; else ok; fi
 if grep -nE 'OPEN-Q2|open question Q1|OPEN\b' "$SPEC" >/dev/null; then fail "an OPEN marker is left in the spec"; else ok; fi
 if grep -qF -- '70 -> 77' "$SPEC" && ! grep -qF -- '70 -> 75' "$SPEC" && grep -qF -- '_total_is_77' "$SPEC" && ! grep -qF -- '_total_is_75' "$SPEC"; then ok; else fail "gui schema total is not 70 -> 77 throughout"; fi

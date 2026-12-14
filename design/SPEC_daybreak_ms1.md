@@ -21,7 +21,8 @@ Notation. `<C>` is the zero card `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq3
 `abandon` x11 + `about`, signet-only test material). `<PH>` is that phrase. `<JA>` is the Japanese
 Mnem card `ms10entrsqgqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j`. `<PL>` is the hashlock plate of the
 all-zero preimage, `ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk`.
-`<ADV>` is the advisory line of section 1.1.
+`<ADV>` is the advisory line of section 1.1 DP1 that fits the run: `<P>` when stdout is a pipe or a file (every
+TRACE row unless it says otherwise), `<P0>` for inspect.
 
 ## 0. Open questions (all ruled 2026-12-13; kept for the record)
 
@@ -36,14 +37,29 @@ all-zero preimage, `ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
 
 ### 1.1 MS-01 (I, SECRET): private material on stdout and in files
 
-**DP1, advisory text.** The `PrivateKeyMaterial` advisory line (ms-cli `src/advisory.rs`) becomes,
-byte for byte:
+**DP1, advisory text.** Daybreak 2026-12-14 (MS1-W3, walk ruling "Screen-aware"): the `PrivateKeyMaterial`
+advisory line (ms-cli `src/advisory.rs`) is one of four, byte for byte, picked by where fd 1 goes and by
+whether the verb takes `--out FILE`:
 
-`warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or write it owner-only (e.g. 'umask 077; set -o noclobber' first, then '> file.txt')`
+| fd 1 | encode, decode, repair, split, combine, hashlock (take `--out FILE`) | inspect (no `--out`) |
+|---|---|---|
+| a terminal | `<T>` | `<T0>` |
+| anything else (a pipe, a file, `/dev/null`) | `<P>` | `<P0>` |
 
-It replaces the base text `warning: stdout carries private key material (can spend) — redirect or
-encrypt (e.g. '> file.txt' or '| age -e ...')`. The toolkit's `secret_advisory.rs` line becomes
-byte-identical to this text (tk-1). The text is final through WORDING_REVIEW row W1 (section 11). When it
+- `<T>` `warning: stdout carries private key material (can spend) — it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)`
+- `<T0>` `warning: stdout carries private key material (can spend) — it is on this screen and in the terminal's scrollback: clear both when done`
+- `<P>` `warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only`
+- `<P0>` `warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...')`
+
+"A terminal" is `std::io::IsTerminal` on fd 1, asked in `src/sink.rs` (new `stdout_is_terminal()`;
+`tests/output_errors.rs::only_the_sink_names_stdout` keeps stdout out of every other file).
+`emit_output_class_advisory` gains `offers_out_file: bool`: `false` for inspect (and for derive, whose
+WatchOnly line is unchanged), `true` for the other six. No environment variable overrides the choice. An
+`--out` that names fd 1 as a stream (below) is judged by fd 1 the same way. The four lines replace the base
+text `warning: stdout carries private key material (can spend) — redirect or
+encrypt (e.g. '> file.txt' or '| age -e ...')` and the tk-1 R1 text (its `set -o noclobber` fails in fish). The
+toolkit's `secret_advisory.rs` carries the same four lines (section 9). They are final through WORDING_REVIEW
+row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
 stdout carries a secret. That includes an `--out` that names standard output as a stream: `--out` resolves
 (`metadata`) to a FIFO or character device with the device and inode of fd 1 (`/dev/stdout`, `/dev/fd/1`, a link
@@ -118,7 +134,7 @@ tagged release above predates these safety defaults. Check the installed command
 - Memory locking is best effort. The CLI attempts to lock completed input buffers through use, including normalized phrases, passphrases and share strings. It wipes these buffers before releasing their page locks. The initial read, earlier allocations, terminal history and copies made by other software are outside this guarantee.
 
 The stdin quickstart is taken as in the patch, under the heading `## Quickstart` (the patch's `## Quickstart for
-the development build`). In the repair example, the stderr advisory line reads `#   ` followed by the DP1 text
+the development build`). In the repair example, the stderr advisory line reads `#   ` followed by `<P>` (1.1 DP1)
 (the patch shows its own advisory there).
 
 **DP5, `decode --out FILE` and `combine --out FILE`** (A2, as amended by BRIAN-4 and by
@@ -314,6 +330,22 @@ Codec `TooManyErrors` Display, and so the CLI line, exactly:
 `error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both`
 The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW row W2.
 
+Daybreak 2026-12-14 (MS1-W4, walk ruling "Name the length"). When repair cannot correct a string (the case
+above, or `?` it cannot fill) and the string's length is no card length for its kind, repair prints instead,
+exit 2, stdout empty:
+`error: <n> characters is not a length this card can have (<list>): a character is extra or missing (look for a correction mark)`
+`<n>` is the length as typed. `<list>` is the card lengths for the kind read from the string as typed (codec
+`card_lengths`): `0hash` after `ms1`: `75`; `0entr` with first payload byte 0x00 (the 10th and 11th
+characters): `50, 56, 62, 69 or 75`; 0x02: `51, 58, 64, 70 or 77`; anything else (a share, a prefix that does
+not read): `50, 51, 56, 58, 62, 64, 69, 70, 75 or 77`; joined with `, ` and a last ` or `. The length is asked
+only after correction fails, so a prefix substitution that makes a right length look wrong still repairs
+(T72). Codec: `correct_checksum` (and so `decode_with_correction`) returns the new `Error::NoCardLength { got:
+usize, allowed: &'static [usize] }` where it returned `TooManyErrors`; its Display is the text after `error: `.
+JSON: kind `NoCardLength`, `details: {"card_lengths": [...], "length": <n>}`, exit 2. Only repair (and the
+toolkit's `mnemonic repair --ms1`, section 9) prints it; decode, verify, inspect and combine keep their texts (a
+strict verb's checksum error points to repair, 1.19). A share, and a single whose extra or missing character
+is the 10th or 11th, keep the text above (FOLLOWUPS F5). Final through WORDING_REVIEW row W5.
+
 ### 1.16 MS-16 (feature): `?` erasures in `ms repair`
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a
   lowercase or uppercase string (`?` has no case). Up to 8 `?`: the codec solves for them
@@ -323,7 +355,8 @@ The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW ro
   `error: wrong HRP: got "m?", expected "ms"`.
 - A filled result is never exit 0: exit 20 (or 22), `verdict: candidate`, each filled position
   reported with `was` `?` (text: `'?' -> '<now>'`), and the UNVERIFIED line of 1.9.
-- 9 or more `?`, a wrong length, or `?` plus a substitution: exit 2, the 1.15 text.
+- 9 or more `?`, or `?` plus a substitution: exit 2, the 1.15 text. A wrong length: exit 2, the 1.15
+  wrong-length text (Daybreak 2026-12-14, MS1-W4).
 - Every other verb (decode, verify, inspect, combine, derive, hashlock) refuses `?` with exit 2 and
   `error: invalid character '?' (not in codex32 alphabet)`, in either case. (Base and the patch print that
   text for an uppercase string but `mixed case at character '?' (codex32 strings must be all-lower or
@@ -346,7 +379,11 @@ Exactly:
 - repair: `Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.`
 - split: `Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).`
 - combine: `Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.` (combine now has `--out`, so "unsafe ... output", unlike the patch).
-- repair `about` doc: `Mark up to eight missing symbols after ms1 with ? or repair up to four substitutions. Keep the original length and use one case throughout. With --out FILE, stdout carries no corrected string and no report.`
+- repair `about` doc (first sentence: Daybreak 2026-12-14, MS1-W1): `Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters. Keep the original length and use one case throughout. With --out FILE, stdout carries no corrected string and no report.`
+- strict verbs' checksum error (`src/codex32_friendly.rs`, `InvalidChecksum`; decode, verify, inspect, combine,
+  derive, hashlock; Daybreak 2026-12-14, MS1-W1): `BCH checksum invalid (<short|long> code); engraving error or transcription typo; ms repair --ms1 - may fix it`.
+  Tests pin it by `contains("BCH checksum invalid")` only (the `codex32_friendly.rs` unit test,
+  `tests/inspect_codex32_parse_failure.rs`), so none changes.
 
 ## 2. MS-id -> spec sentence map
 
@@ -414,6 +451,14 @@ Edited (new texts, `--replace` added where the row overwrites, DP2/DP3 shapes):
 - `crates/ms-cli/tests/argv_remedy_runs.rs::the_phrase_stdin_trap_refuses_and_its_remedy_runs`
 - `crates/ms-cli/tests/derive_origin_path_alias.rs::the_phrase_stdin_remedy_prints_origin_path`
 - `crates/ms-cli/tests/cli_output_class.rs::byte_parity_advisory_lines`
+- Daybreak 2026-12-14 (MS1-W3): every constant that pins the advisory takes `<P>`, the inspect rows `<P0>`:
+  `cli_output_class.rs` (`PRIVATE_KEY_LINE`; `byte_parity_advisory_lines` pins all four lines;
+  `ms_inspect_no_output_advisory` asserts a whole stderr line == `<P0>`), `ms_argv_accept_warn.rs`
+  (`PRIVATE_WARN`; `argv_ms1_inspect_accepted_warned` takes `<P0>`), `bughunt.rs` (`PRIVATE_KEY_ADVISORY`),
+  `hashlock_outputs.rs` (`ADVISORY`), `single_print.rs` (`WARNING`), `stdio_contract.rs` (`WARN`), and
+  `bh1119_ms_docs.rs` through the README repair example (1.11). MS1-W4:
+  `crates/ms-codec/tests/bch_all_lengths.rs::raw_wrong_length_fails_closed_every_length` also accepts
+  `NoCardLength`; `src/error.rs` `from_ms_codec_every_variant_has_its_class` gains the `NoCardLength` row (exit 2).
 - `crates/ms-cli/tests/f589_stdout_advisory.rs::the_stdout_advisory_fires_only_when_stdout_carries_material`
 - `crates/ms-cli/tests/f677_help_matches_behaviour.rs::split_stdout_advisory_fires_only_when_stdout_carries_shares`
 - `crates/ms-cli/tests/split_out_refuses_existing.rs::json_mode_refusal_is_the_refused_envelope`
@@ -451,7 +496,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 
 | row | sentence | test | expected |
 |---|---|---|---|
-| T01 | 1.1 DP1 | D `advisory_names_encryption_and_owner_only_file` | `ms encode --phrase - < p.txt`: rc 0; stderr's last line == the DP1 text |
+| T01 | 1.1 DP1 | D `advisory_names_encryption_and_owner_only_file` | `ms encode --phrase - < p.txt`: rc 0; stderr's last line == `<P>` |
 | T02 | 1.1 DP2 encode | D `encode_out_json_prints_public_fields_only` | rc 0; stdout == `{"schema_version":"1","language":"english","word_count":12}\n`; no `warning:` on stderr; FILE == `<C>\n`, mode 0600 |
 | T03 | 1.1 DP2 split | D `split_out_json_prints_no_shares` | rc 0; stdout JSON keys == `schema_version,k,n,id,kind`; no `ms1` substring on stdout; FILE holds 3 shares |
 | T04 | 1.1 DP2 repair | D `repair_out_json_prints_positions_only` | rc 20; stdout == the 1.1 repair example; FILE == `<C>\n` |
@@ -493,7 +538,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T40 | 1.16 | codec `bughunt_t.rs::bughunt_ms_t1_question_mark_erasure`, `bughunt_ms_t1b_eight_erasures_recovered` | 1 and 8 `?` recovered |
 | T41 | 1.16 | D `missing_share_symbols_produce_an_unverified_candidate_only` | 8 `?` at positions 6-13 of `<C>`: rc 20; JSON 8 `corrected_positions` each `was` `"?"`, `now` `"q"`; never rc 0 |
 | T42 | 1.16 | D `eight_erasures_plus_one_substitution_is_never_exit_0` | `ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p` and `ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f`: rc 2 and stderr == the 1.15 text + `\n`, for both strings (measured on the patch: rc 2, both) |
-| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2; 49 characters with `?`: rc 2; stderr == the 1.15 text + `\n` for both |
+| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2, stderr == the 1.15 text + `\n`; `ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7` (49, one `?`): rc 2, stderr == the T70 text for 49 |
 | T44 | 1.16 | K `erasures_are_explicit_even_when_the_missing_symbol_was_zero` | as the patch |
 | T45 | 1.16 | D `strict_verbs_name_question_mark_as_invalid_character` | `ms decode -` with `ms10entrs?qqq…v7f`: rc 2, stderr == `error: invalid character '?' (not in codex32 alphabet)\n`; same for verify, inspect; the uppercase `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on `ms combine -`, `ms derive -` and `ms hashlock --kind sha256 --in -`: rc 2, stderr's last line == `error: invalid character '?' (not in codex32 alphabet)` |
 | T46 | 1.17 | D `split_help_states_the_k_bound` | `ms split --help` contains `Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.` |
@@ -517,7 +562,13 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
 | T65 | 1.13 | D `combine_long_hrp_short_data_is_exit_2` | `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x` on stdin, `ms combine -`: rc 2; stderr's last line == the 1.13 text |
 | T66 | 1.16 | D `uppercase_erasure_is_filled` | `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on stdin, `ms repair --ms1 -`: rc 20; stdout contains `'?' -> 'q'`; stderr has the 1.9 seed-card line |
-| T67 | 1.1 DP1, *What exists* | D `out_naming_stdout_fires_the_advisory` | `ms encode --phrase - --out /dev/stdout < p.txt` with stdout a pipe: rc 0; stdout == `<C>\n`; stderr contains the DP1 text exactly once; no `ms: replaced`; the same with `ms combine --in s.txt --to ms1 --out /dev/stdout` and `ms encode --phrase - --json --out /dev/stdout`: the advisory once each; `ms combine --in s.txt --to ms1 --replace --out f > f`: no advisory |
+| T67 | 1.1 DP1, *What exists* | D `out_naming_stdout_fires_the_advisory` | `ms encode --phrase - --out /dev/stdout < p.txt` with stdout a pipe: rc 0; stdout == `<C>\n`; stderr contains `<P>` exactly once; no `ms: replaced`; the same with `ms combine --in s.txt --to ms1 --out /dev/stdout` and `ms encode --phrase - --json --out /dev/stdout`: the advisory once each; `ms combine --in s.txt --to ms1 --replace --out f > f`: no advisory |
+| T68 | 1.1 DP1 (MS1-W3) | D `inspect_advisory_has_no_out_clause` | `ms inspect - < c.ms1` (stdout a pipe): rc 0; one stderr line == `<P0>`; stderr does not contain `--out` |
+| T69 | 1.1 DP1 (MS1-W3) | D `terminal_advisory_names_the_screen` (`#[cfg(target_os = "linux")]`; util-linux `script`) | `script -qec "ms encode --phrase - < p.txt" /dev/null`: its output, `\r` removed, has one line containing `private key material`, and it ends with `<T>`; `script -qec "ms inspect - < c.ms1" /dev/null`: the same, ending with `<T0>` |
+| T70 | 1.15 (MS1-W4) | D `repair_names_a_wrong_length` | `ms repair --ms1 -`, stdin `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7xf` (`<C>` with an `x` before its last character, 51): rc 2, stdout empty, stderr == `error: 51 characters is not a length this card can have (50, 56, 62, 69 or 75): a character is extra or missing (look for a correction mark)\n`; stdin `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7` (49): the same text with 49; the 51 string with `--json`: rc 2, stdout == `{"schema_version":"1","error":{"kind":"NoCardLength","message":"51 characters is not a length this card can have (50, 56, 62, 69 or 75): a character is extra or missing (look for a correction mark)","exit_code":2,"details":{"card_lengths":[50,56,62,69,75],"length":51}}}\n` |
+| T71 | 1.15 (MS1-W4) | D `repair_wrong_length_lists_the_kinds_lengths` | `ms repair --ms1 -`, stdin `ms10entrsqgqsqqqqqqqqqqqqqqqqqxqqqqqqqqj9tawneveyd9j` (`<JA>` with an `x` added, 52): rc 2, stderr == `error: 52 characters is not a length this card can have (51, 58, 64, 70 or 77): a character is extra or missing (look for a correction mark)\n`; stdin `ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk` (`<PL>` with an `x` added, 76): rc 2, stderr == `error: 76 characters is not a length this card can have (75): a character is extra or missing (look for a correction mark)\n` |
+| T72 | 1.15 (MS1-W4) | D `prefix_substitution_on_a_mnem_card_still_repairs` | `ms repair --ms1 -`, stdin `ms10entrsqqqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j` (`<JA>` with its `g` read as `q`: 51, an Entr prefix): rc 20; stdout's last line == `<JA>` |
+| T73 | 1.19 (MS1-W1) | D `checksum_error_points_to_repair` | stdin `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7xf`, `ms verify -` and `ms decode -`: rc 2, stderr == `error: BCH checksum invalid (short code); engraving error or transcription typo; ms repair --ms1 - may fix it\n`; `ms repair --help` contains `Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters.` |
 
 ## 8. Plan inputs (not a plan)
 Step order suggestion for the plan author: codec (MS-04/05/13/14/15/16/18, 12) -> CLI texts
@@ -532,7 +583,8 @@ version bumps.
   `--replace`, public-only `--json`); the G-8 `--allow-argv-secret` row text (1.3); the output paragraph rewritten to DP2, DP3, DP5 and BRIAN-1/BRIAN-4
   (section 1.1 README bullets are the reference); the repair `?` paragraph (1.16); the
   exit-status strings (1.19).
-- Every advisory line quoted in the taken `43-ms.md` hunks reads the 1.1 DP1 text (the patch quotes its own).
+- Every advisory line quoted in the taken `43-ms.md` hunks reads the 1.1 DP1 line a captured run prints
+  (`<P>`; `<P0>` for inspect) (the patch quotes its own).
 - The `43-ms.md` hashlock `--out` row: the 1.1 hashlock `--out` help text.
 - The `43-ms.md` hashlock `--json` row (the cell beginning "one JSON object on stdout in place of the `hash:` line";
   :430 at toolkit 85b5426a) reads: "one JSON object on stdout in place of the `hash:` line; without `--out FILE` it
@@ -553,6 +605,19 @@ version bumps.
 - New RED rows for `mnemonic repair --ms1` with `?` and with mixed case (repair.rs); SPEC_repair_move
   gains the ms1 `?` sentence.
 - MS-06 carry-over: check the toolkit's own readers for the read-scope pin.
+- Daybreak 2026-12-14 (MS1-W3): `src/secret_advisory.rs` carries the four 1.1 DP1 lines byte for byte, picked
+  by `std::io::stdout().is_terminal()` and by whether the verb takes `--out FILE` (only `mnemonic repair` does;
+  every other PrivateKeyMaterial verb prints `<T0>` or `<P0>`). They replace the tk-1 R1 line. Re-pinned:
+  `tests/bughunt_1119_unbounded_args.rs` (`ADVISORY`), `tests/bughunt_s5.rs` and `tests/cli_ms_shares_consume.rs`
+  (`PK_ADVISORY`), `tests/cli_stdio_contract.rs` (`BEARER`; the umask in its setup commands is the test's own
+  shell and stays), the `secret_advisory.rs` unit literals; `docs/manual/src/40-cli-reference/41-mnemonic.md`,
+  `24-recover.md` and `43-ms.md`, and every regenerated transcript that holds the line. `MNEMONIC_FORCE_TTY`
+  does not change the advisory (it gates auto-repair only).
+- Daybreak 2026-12-14 (MS1-W4): `src/repair.rs` `repair_via_ms_codec` maps `ms_codec::Error::NoCardLength` to a
+  new `RepairError::NoCardLength { chunk_index, detail }`, printed `repair: chunk <i>: <the codec text>`, which
+  `is_indel_trigger` counts (so `--max-indel 1` still searches); `src/error.rs` `ms_codec_exit_code` classifies
+  `NoCardLength` as INVALID (2) and `src/friendly.rs` `friendly_ms_codec` prints its Display.
+  `tests/cli_repair_parity.rs`: the T70 51-character string exits 2 in both and both name the length.
 
 ## 10. gui-R (mnemonic-gui) obligations
 - `pinned-upstream.toml` -> `ms-cli-v0.25.0`.
@@ -563,6 +628,9 @@ version bumps.
   or combine, the argv gains `--replace` (`replace_question.rs`). Without it the run exits 8. Split and
   `hashlock --random` never get `--replace` (`--random --replace` is exit 64).
 - The gui parses no ms JSON, so DP2's field lists need no gui change. Build-first track, class B review.
+- Daybreak 2026-12-14 (MS1-W3): no gui code change. The gui runs ms and mnemonic with stdout piped, so its
+  stderr pane shows `<P>` or `<P0>`; the tutorial snapshots that hold the line (`tests/snapshots/tutorial/*.stderr.txt`)
+  re-record on the pin move. FOLLOWUPS F6.
 - **G-10:** `src/form/conditional.rs` `form_notices` (ms hashlock; :1328 at gui 41b4f9f) shows `--json: stdout then carries the
   secret` only when `--json` is ticked and `--out` holds no path (empty or `-`); with an `--out` path the note is
   not shown, because the JSON then carries only public fields. `tests/part_b_forms.rs:297` keeps its case and gains
@@ -577,7 +645,7 @@ version bumps.
   `--out` names a file", and the quoted form note follows G-10.
 
 ## 11. Proposed records (direct-pushed after merge; not in this PR)
-- W1 (WORDING_REVIEW): the DP1 advisory text (1.1), as amended by tk-1 architect R1 (set -o noclobber), byte-identical to tk TK1DB-W1.
+- W1 (WORDING_REVIEW): the four DP1 advisory lines `<T>`, `<T0>`, `<P>`, `<P0>` (1.1; MS1-W3, walk ruling "Screen-aware"), byte-identical in the toolkit; they supersede the tk-1 R1 text and tk TK1DB-W1.
 - W2 (WORDING_REVIEW): the 1.15 uncorrectable text.
 - W3 (WORDING_REVIEW): the BRIAN-1 refusal, `--replace` help, `--random --replace` text, the stdin
   same-file text, the `repair: wrote the private file` line, the hashlock card line 1 under `--out FILE --json`,
@@ -589,6 +657,11 @@ version bumps.
 - F2 (FOLLOWUPS): the MS-13 message names the data part's length as the "string length".
 - W4 (WORDING_REVIEW): the 1.11 README texts (root, ms-codec) and the DP4 `## Quickstart` heading.
 - F3 (FOLLOWUPS, mnemonic-toolkit, secret-criticals): `tk-repair-ms1-out-stdout-secret` (section 9, tk-R).
+- W5 (WORDING_REVIEW): the 1.15 wrong-length text (MS1-W4, walk ruling "Name the length").
+- W6 (WORDING_REVIEW): the 1.19 repair `about` first sentence and the strict-verb checksum text (MS1-W1).
+- F4 (FOLLOWUPS, mnemonic-toolkit): `tk-manual-ms1-x-is-a-character` (MS1-W5).
+- F5 (FOLLOWUPS): `ms-repair-length-share-and-prefix` (MS1-W4).
+- F6 (FOLLOWUPS, mnemonic-gui): `gui-ms-advisory-piped-text` (MS1-W3).
 - Closures (after merge): `ms-hashlock-random-json-only-copy`, `ms-decode-combine-out`,
   `ms-derive-phrase-arm-no-one-liner`, `ms-argv-guard-accept-warn`, `cc1205-ms4-parts-debug-prints-data`,
   `ms-codec-payload-zeroize-public-api`, `ms-verify-mnem-labelled-entr`, `cc1205-ms4-verify-says-entr`,
