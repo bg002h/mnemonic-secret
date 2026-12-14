@@ -105,12 +105,13 @@ D7. Replace notice. When `--out FILE` names an existing regular file (the `look_
     write (`not_a_card`), or for split and `hashlock --random` (they never replace: R26 pin). Printed in text and
     `--json` mode alike (stderr). The new quoting function lives in `ms-cli` (`out.rs`); `encode.rs`'s `sh_quote`
     (always quotes, for the `--in` note) is unchanged.
-    Daybreak 2026-12-13 (MS-01, BRIAN-1 = (b)): on encode, repair and non-random hashlock an existing `--out FILE` is refused
-    (exit 8, after D6: `error: the --out file already exists; ms <verb> will not overwrite it (choose another file,
-    or add --replace to overwrite it)`) unless `--replace` is given; D7's notice then prints as above. decode and
-    combine gain `--out FILE` (A2) and replace without a flag, with D7's notice. D6 extends to decode and combine,
-    and for them only also to stdin: `error: the --out file and standard input are the same file (the same path, a
-    symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.`
+    Daybreak 2026-12-13 (MS-01, BRIAN-1 = (b), BRIAN-4): on encode, repair, non-random hashlock, decode and combine an
+    existing `--out FILE` is refused (exit 8, after D6: `error: the --out file already exists; ms <verb> will not
+    overwrite it (choose another file, or add --replace to overwrite it)`) unless `--replace` is given; D7's notice
+    then prints as above. Without `--replace` the write is exclusive (`create_new`). decode and combine gain
+    `--out FILE` (A2). D6 extends to decode and combine, and for them only also to stdin: `error: the --out file and
+    standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it
+    reads its input from. Write to a new name.` `--replace` lifts neither D6 refusal nor the stdout-alias refusal
     (`SPEC_daybreak_ms1.md` §1.1 DP5). Rows R16-R18 and R20-R25 add `--replace`; R24 and R27 below.
 
 ### J4 BOM and joined lines

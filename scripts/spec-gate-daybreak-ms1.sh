@@ -14,9 +14,15 @@
 #   trace                      TRACE test names (section 7) are unique
 #   tests-that-change          every section 4 test name is a `fn` at base
 #
-# NOT COVERED: behaviour that differs from both base and the patch (DP2 JSON shapes, BRIAN-1 texts,
-# DP5 decode/combine --out, the strict-verb `?` text, the MS-15 text) is not executed: no binary has
-# it yet; the plan's RED rows carry it. Prose, wording quality, the tk-R and gui-R lists, and
+# NOT COVERED: behaviour that differs from both base and the patch (DP2 JSON shapes, BRIAN-1 and
+# BRIAN-4 texts and their `--replace` on decode/combine, the exclusive write (T58), the rewritten T25
+# and T13/T17/T23/T50-T57, the Q2 hashlock refusal text and the hashlock card under `--out FILE
+# --json`, DP5 decode/combine --out, the strict-verb `?` text, the MS-15 text) is not executed: no
+# binary has it yet; the plan's RED rows carry it. What IS run for the fold: the public-only JSON
+# examples (T13, T23, T50) as `jq del(...)` of the base/patch output, and the base card/record pins
+# T51 and T52 cite (the text-mode `--out` card with the record, the `--json --no-engraving-card`
+# record). The spec/gate also check, by grep: the tk-1 R1 advisory bytes in two files, no OPEN
+# marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids T01..T58. Prose, wording quality, the tk-R and gui-R lists, and
 # whether a cite supports the sentence citing it are not checked.
 #
 # Usage: scripts/spec-gate-daybreak-ms1.sh [--self-test]
@@ -129,8 +135,9 @@ done <<<"$block"
 
 # ---- errata coverage ----
 specs="SPEC_ms_cli_v0_1.md SPEC_ms_hashlock.md FIX_stdio_contract.md SPEC_ms_v0_1.md SPEC_codex32_vendor_fork_cluster.md SPEC_ms_v0_2_kofn.md SPEC_wave2_secret_hygiene_ms.md"
+spec_text=$(cd "$REPO/design" && cat $specs)  # captured: grep -q on a pipe races pipefail (SIGPIPE)
 for i in $(seq -w 1 18); do
-  if (cd "$REPO/design" && cat $specs) | grep -qE "Daybreak 2026-12-13 \([^)]*MS-$i"; then ok; else fail "errata: no Daybreak line for MS-$i"; fi
+  if grep -qE "Daybreak 2026-12-13 \([^)]*MS-$i" <<<"$spec_text"; then ok; else fail "errata: no Daybreak line for MS-$i"; fi
 done
 
 # ---- TRACE uniqueness (section 7 table, third column) ----
@@ -138,7 +145,25 @@ names=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC"
   | awk -F'|' '{print $4}' | grep -oE '`[A-Za-z0-9_.:/-]+`' | tr -d '`' | sed 's/.*:://' | grep -E '^[a-z0-9_]+$' | sort)
 dups=$(uniq -d <<<"$names")
 if [ -z "$dups" ]; then ok; else fail "TRACE duplicate test names: $dups"; fi
-[ "$(wc -l <<<"$names")" -ge 49 ] && ok || fail "TRACE has fewer than 49 test names"
+[ "$(wc -l <<<"$names")" -ge 58 ] && ok || fail "TRACE has fewer than 58 test names"
+# every row id T01..T58 present exactly once (the 2026-12-13 fold added T50..T58)
+ids=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC" | awk -F'|' '{gsub(/ /,"",$2); print $2}')
+want_ids=$(seq -f 'T%02g' 1 58)
+if [ "$(sort <<<"$ids")" = "$(sort <<<"$want_ids")" ]; then ok; else fail "TRACE row ids are not exactly T01..T58 once each"; fi
+
+# ---- ruling-fold consistency (architect-daybreak-ms1-stops-1213 R1-R3, architect-tk1-stops-1213 R1) ----
+ADV_NEW="warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or write it owner-only (e.g. 'umask 077; set -o noclobber' first, then '> file.txt')"
+for f in "$SPEC" "$REPO/design/SPEC_ms_cli_v0_1.md"; do
+  if grep -qF -- "$ADV_NEW" "$f"; then ok; else fail "advisory line (tk-1 R1 bytes) missing in $f"; fi
+done
+if grep -rnF -- "'umask 077' first" "$REPO/design" "$SPEC" >/dev/null; then fail "the pre-R1 advisory ('umask 077' first) is still in design/"; else ok; fi
+if grep -nE 'OPEN-Q2|open question Q1|OPEN\b' "$SPEC" >/dev/null; then fail "an OPEN marker is left in the spec"; else ok; fi
+if grep -qF -- '70 -> 77' "$SPEC" && ! grep -qF -- '70 -> 75' "$SPEC" && grep -qF -- '_total_is_77' "$SPEC" && ! grep -qF -- '_total_is_75' "$SPEC"; then ok; else fail "gui schema total is not 70 -> 77 throughout"; fi
+# BRIAN-4: the refusal text names all five verbs, and no text still says decode/combine replace without a flag
+for v in decode combine; do
+  if grep -qF -- "ms $v will not overwrite it (choose another file, or add --replace to overwrite it)" "$SPEC"; then ok; else fail "BRIAN-1 text for ms $v missing in the spec"; fi
+done
+if grep -rnF -e 'replace without a flag' -e 'no `--replace` flag on these two verbs' "$REPO/design/SPEC_daybreak_ms1.md" "$REPO/design/FIX_stdio_contract.md" "$REPO/design/SPEC_ms_cli_v0_1.md" >/dev/null; then fail "a pre-BRIAN-4 'replace without a flag' sentence is left"; else ok; fi
 
 # ---- tests that change exist at base (section 4) ----
 while IFS= read -r l; do
@@ -148,7 +173,8 @@ while IFS= read -r l; do
     name=${tok##*::}
     [[ "$name" =~ ^[a-z0-9_]+$ ]] || continue
     if [ -n "$path" ]; then
-      git -C "$REPO" show "$BASE:$path" 2>/dev/null | grep -qE "fn $name\b" && ok || fail "tests-that-change: fn $name not in $path at base"
+      src=$(git -C "$REPO" show "$BASE:$path" 2>/dev/null)  # captured: grep -q on a pipe races pipefail (SIGPIPE)
+      grep -qE "fn $name\b" <<<"$src" && ok || fail "tests-that-change: fn $name not in $path at base"
     else
       git -C "$REPO" grep -qE "fn $name\b" "$BASE" -- crates && ok || fail "tests-that-change: fn $name not found at base"
     fi
