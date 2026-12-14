@@ -190,3 +190,14 @@ Single artifact, no ordering: **publish ms-cli 0.11.0 only.** Do NOT re-publish 
 1. **OPTION 1 vs OPTION 2** — spec recommends OPTION 2 (mirrors the R0-blessed toolkit `ScrubbedXpriv`; structural Copy-escape impossibility). Confirm or pick OPTION 1.
 2. **PATCH (0.10.1) vs MINOR (0.11.0)** — spec recommends MINOR + OPTION 2 for precedent-consistency. Confirm.
 3. **`derive_priv` accessor on `ScrubbedXpriv`** (OPTION 2) — the child derivation needs `&self.0.derive_priv(...)`. Confirm the `&self` delegating accessor (parent `Xpriv` never escapes) is acceptable, vs OPTION 1's plain `master.derive_priv` on a `mut` binding.
+
+## Daybreak 2026-12-13 errata: input page pins (MS-06)
+
+Daybreak 2026-12-13 (MS-06): the read-scope pin of `parse::read_stdin` ("SPEC §2 row 5", pin dropped at the function's return) is
+replaced. Every secret input reader (`read_input`, `read_phrase_input`, `read_in_file`, `read_record_stdin`,
+`read_stdin`, and the passphrase `resolve_or_empty`) returns a `LockedInput` that owns its value (`Zeroizing`) and
+the page pins (`pins: Vec<PinnedPageRange>`) of every buffer it holds, including normalized copies. Its drop order
+is: scrub the value in place, then munlock (drop `pins`), then free. The pin is refcounted per page (67aec95), so
+overlapping pins are safe. `read_stdin` strips one trailing newline. The parse.rs comment block above the pin is
+rewritten to this lifetime. Best effort only: the initial read, earlier allocations and copies made by other
+software are outside it. Toolkit readers: carried to the tk Daybreak pass (grade MS-06 "not checked").
