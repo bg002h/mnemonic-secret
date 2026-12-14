@@ -22,7 +22,7 @@
 # examples (T13, T23, T50) as `jq del(...)` of the base/patch output, and the base card/record pins
 # T51 and T52 cite (the text-mode `--out` card with the record, the `--json --no-engraving-card`
 # record). The spec/gate also check, by grep: the tk-1 R1 advisory bytes in two files, no OPEN
-# marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids T01..T58. Prose, wording quality, the tk-R and gui-R lists, and
+# marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids T01..T67. Prose, wording quality, the tk-R and gui-R lists, and
 # whether a cite supports the sentence citing it are not checked.
 #
 # Usage: scripts/spec-gate-daybreak-ms1.sh [--self-test]
@@ -42,6 +42,7 @@ GATE_CACHE=${GATE_CACHE:-/scratch/cache/spec-gate-daybreak-ms1}
 PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 export PH
 
+case "${1:-}" in ""|--self-test) ;; *) echo "usage: $0 [--self-test]" >&2; exit 2;; esac
 if [ "${1:-}" = "--self-test" ]; then
   tmp=$(mktemp -d "$GATE_CACHE.selftest.XXXX" 2>/dev/null || mktemp -d)
   rc_all=0
@@ -145,11 +146,11 @@ names=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC"
   | awk -F'|' '{print $4}' | grep -oE '`[A-Za-z0-9_.:/-]+`' | tr -d '`' | sed 's/.*:://' | grep -E '^[a-z0-9_]+$' | sort)
 dups=$(uniq -d <<<"$names")
 if [ -z "$dups" ]; then ok; else fail "TRACE duplicate test names: $dups"; fi
-[ "$(wc -l <<<"$names")" -ge 58 ] && ok || fail "TRACE has fewer than 58 test names"
-# every row id T01..T58 present exactly once (the 2026-12-13 fold added T50..T58)
+[ "$(wc -l <<<"$names")" -ge 67 ] && ok || fail "TRACE has fewer than 67 test names"
+# every row id T01..T67 present exactly once (the 2026-12-13 folds added T50..T58, then T59..T67)
 ids=$(awk '/^## 7\. TRACE/{f=1;next} /^## 8\./{f=0} f && /^\| T[0-9]/' "$SPEC" | awk -F'|' '{gsub(/ /,"",$2); print $2}')
-want_ids=$(seq -f 'T%02g' 1 58)
-if [ "$(sort <<<"$ids")" = "$(sort <<<"$want_ids")" ]; then ok; else fail "TRACE row ids are not exactly T01..T58 once each"; fi
+want_ids=$(seq -f 'T%02g' 1 67)
+if [ "$(sort <<<"$ids")" = "$(sort <<<"$want_ids")" ]; then ok; else fail "TRACE row ids are not exactly T01..T67 once each"; fi
 
 # ---- ruling-fold consistency (architect-daybreak-ms1-stops-1213 R1-R3, architect-tk1-stops-1213 R1) ----
 ADV_NEW="warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or write it owner-only (e.g. 'umask 077; set -o noclobber' first, then '> file.txt')"

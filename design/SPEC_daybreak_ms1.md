@@ -42,10 +42,12 @@ byte for byte:
 `warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or write it owner-only (e.g. 'umask 077; set -o noclobber' first, then '> file.txt')`
 
 It replaces the base text `warning: stdout carries private key material (can spend) — redirect or
-encrypt (e.g. '> file.txt' or '| age -e ...')`. The toolkit's `secret_advisory.rs` line stays
-byte-identical (tk-1). The text is final through WORDING_REVIEW row W1 (section 11). When it
+encrypt (e.g. '> file.txt' or '| age -e ...')`. The toolkit's `secret_advisory.rs` line becomes
+byte-identical to this text (tk-1). The text is final through WORDING_REVIEW row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
-stdout carries a secret.
+stdout carries a secret. That includes an `--out` stream that is standard output (`same_file(--out, Stdout)`,
+e.g. `--out /dev/stdout` on encode text, or on combine `--to entropy` or `--to ms1` text, which do not refuse it;
+BRIAN-1 *What exists*): `<ADV>` fires once, after the write (T67).
 
 **DP2, `--out FILE` with `--json` on encode, split, repair and hashlock.** No refusal and no
 `--also-print-secret` flag (the patch's flag and its exit-8 refusal are not taken). With `--out FILE`
@@ -58,7 +60,7 @@ optional field stays absent as at base.
 | encode | `schema_version`, `language` (phrase input only, as at base), `word_count` | `ms1`, `entropy_hex` |
 | split | `schema_version`, `k`, `n`, `id`, `kind`, `language` (when at base) | `shares` |
 | repair | `schema_version`, `kind`, `verdict`, `not_a_card` (exit 22 only), `share` (shares only), `repairs: [{chunk_index, corrected_positions: [{position}]}]` | `corrected_chunks`, each `original_chunk`, `corrected_chunk`, and each position's `was` and `now` |
-| hashlock | every base key except the two omitted (`digest`, `digests_by_kind`, `hash_operand`, `hash_record`, `kind`, `kind_specified`, `method`, `phrase_chars`, `source`, as present at base) | `preimage_hex`, `preimage_ms1`, `phrase_record` (under `--emit-record` the record goes on the card, below) |
+| hashlock | every base key except the three omitted (`digest`, `digests_by_kind`, `hash_operand`, `hash_record`, `kind`, `kind_specified`, `method`, `phrase_chars`, `source`, as present at base) | `preimage_hex`, `preimage_ms1`, `phrase_record` (under `--emit-record` the record goes on the card, below) |
 
 Examples (exact stdout, one line plus `\n`):
 - `ms encode --phrase - --out c.ms1 --json < p.txt` (p.txt holds `<PH>`):
@@ -69,8 +71,10 @@ Examples (exact stdout, one line plus `\n`):
   `{"digest":"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925","hash_operand":"sha256=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925","hash_record":"hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925","kind":"sha256","source":"preimage supplied (--hex)"}`
 - `ms split --in p.txt -k 2 -n 3 --out s.txt --json`: `{"schema_version":"1","k":2,"n":3,"id":"<4 symbols>","kind":"entr"}`
 
-The repair JSON without `--out` keeps byte parity with the toolkit's `RepairJson` (D27); the
-`--out` shape is ms-only (the toolkit has no repair `--out`). `--out -` keeps J6 (with `--json`: exit
+The repair JSON without `--out` keeps byte parity with the toolkit's `RepairJson` (D27). The
+toolkit's `mnemonic repair --ms1 --out FILE` (mnemonic 0.111.0 still prints the report and the corrected string on
+stdout, as ms 0.24.0 does) takes the same `--out` shapes in tk-R (section 9): DP2 public JSON, DP3 empty text
+stdout and the `repair: wrote the private file. Corrected symbols: <n>` line. `--out -` keeps J6 (with `--json`: exit
 64, as at base). Under `--json` every refusal is the usual §5.4 envelope on stdout.
 
 **DP2, the hashlock card (stderr) under `--out FILE --json`.** The card's lines become (P = the
@@ -105,11 +109,13 @@ tagged release above predates these safety defaults. Check the installed command
 "Output rules" bullets read exactly:
 
 - `encode`, `repair`, `decode`, `combine` and `hashlock` (non-random) write `--out FILE` owner-only (0600) and refuse an existing FILE (exit 8); `--replace` permits replacing it, including the target of a symlink, and prints `ms: replaced <path>` on stderr. `split` and `hashlock --random` always refuse an existing FILE: their output cannot be re-made.
-- With `--out FILE` the secret goes to FILE only. Stdout keeps only public output: `--json` prints only public fields (every verb with `--out`), `repair` prints no report, and `decode` and `combine` print no secret line. A hashlock's public digest still goes to stdout.
+- With `--out FILE` the secret goes to FILE only (`hashlock --emit-record` also prints the `phrase:` record, a secret, on the stderr card). Stdout keeps only public output: `--json` prints only public fields (every verb with `--out`), `repair` prints no report, and `decode` and `combine` print no secret line. A hashlock's public digest still goes to stdout.
 - Shell redirection can create a file that other accounts can read. Use `--out FILE`, or encrypt the output directly. Keep temporary plaintext off persistent media where possible.
 - Memory locking is best effort. The CLI attempts to lock completed input buffers through use, including normalized phrases, passphrases and share strings. It wipes these buffers before releasing their page locks. The initial read, earlier allocations, terminal history and copies made by other software are outside this guarantee.
 
-The stdin quickstart is taken as in the patch.
+The stdin quickstart is taken as in the patch, under the heading `## Quickstart` (the patch's `## Quickstart for
+the development build`). In the repair example, the stderr advisory line reads `#   ` followed by the DP1 text
+(the patch shows its own advisory there).
 
 **DP5, `decode --out FILE` and `combine --out FILE`** (A2, as amended by BRIAN-4 and by
 architect-daybreak-ms1-stops-1213 R1 and R3).
@@ -120,8 +126,9 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   `error: the --out file already exists; ms decode will not overwrite it (choose another file, or add --replace to overwrite it)`
   (`ms combine` on combine), and the write is exclusive (`create_new`, 0600). With `--replace` the write goes through
   `write_artifact` (0600, temp + rename, a symlink's target replaced) and prints `ms: replaced <path>` (J8 D7).
-- Text stdout drops only the secret lines: decode keeps the language line (a preimage keeps its kind
-  and digest lines); combine phrase keeps the language and kind lines; combine `--to entropy` and
+- Text stdout drops only the secret lines: decode keeps the language line (a preimage keeps every base stdout line
+  except `preimage:`: `kind:`, `digests:`, its four digest rows and the `(a preimage carries no hash kind; match the
+  one your wallet uses)` line); combine phrase keeps the language and kind lines; combine `--to entropy` and
   `--to ms1` print nothing. `<ADV>` does not fire in text mode.
 - `--json` (Q1, ruled: DP2 applies): stdout carries one object with only the public fields below, exit as without
   `--json`, and `<ADV>` does not fire. Fields keep their base order; an absent optional field stays absent.
@@ -160,17 +167,43 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   refusal and D6, in that order; D6 wins over this refusal, as R10 shows). Text:
   `error: the --out file already exists; ms <verb> will not overwrite it (choose another file, or add --replace to overwrite it)`
   with `<verb>` = `encode`, `repair`, `hashlock`, `decode` or `combine`; "the --out file" is `flag_path` (a warned name
-  replaces it). A dangling symlink counts as existing (`symlink_metadata`, as `refuse_existing_out`).
+  replaces it).
+- *What exists* (constellation J8, quoted as it reads after the J8 fix of
+  architect-ms77-r1-1213; ms applies it now): "io-lib `existing` decides, the same in every tool. A stream
+  never exists: `--out -` (J6), a standard-stream alias (`/dev/stdout`,
+  `/dev/stderr`, `/dev/fd/N`, `/proc/self/fd/N`), a FIFO, or a character
+  device such as `/dev/null`, named directly or through symbolic links. It is
+  written into, with no `--replace` and no `replaced` line; a verb that
+  refuses a stream name keeps that refusal. `-` given to `--json-out`,
+  `--manifest` or `--heir-file` is the file `./-`, as today, and follows the
+  FILE rules. A directory, a socket or a symbolic-link loop at a FILE
+  name is a write failure, exit 32. Anything else at the name exists: a
+  regular file, a hard link, a block device, a symbolic link to one of them,
+  and a dangling symbolic link."
+  In ms 0.25.0 `out.rs` decides it, until constellation U5 moves ms to io-lib `existing`: the name is a
+  stream when it, or a link on its symbolic-link chain, is a standard-stream alias above, or when it resolves
+  (`metadata`) to a FIFO or a character device; it is a write failure when it resolves to a directory or a
+  socket, or its chain loops (ELOOP); it is absent when `symlink_metadata` finds nothing; anything else
+  exists, a dangling symlink included. A stream and a write failure skip this refusal and `create_new`: they
+  go to `write_artifact` exactly as at base, with or without `--replace`, and print no `ms: replaced` line. A
+  stream is written into (`/dev/null` keeps base's exit 32, `Operation not permitted`, from io-lib 0.1.3,
+  until U5). A write failure exits 32 with the base R5 text, e.g.
+  `ms: cannot write the output: the --out file: Is a directory (os error 21)`, and never names `--replace`.
+  `split` and `hashlock --random` keep their base check: any entry at the name is refused (J8 *Never
+  replaced*).
 - With `--replace`: the write proceeds through `write_artifact` (temp + rename, a symlink's target is
   replaced) and prints `ms: replaced <path>` (J8 D7, unchanged).
 - Without `--replace` the write is exclusive (`create_new`, 0600, the `write_artifact_create_new` path split uses):
   a FILE that appears between the early check and the write is refused with the same text and exit 8, nothing is
-  written, and stdout carries nothing. The early check alone would let `write_artifact` rename over it.
-- `--replace` without `--out FILE`, or with `--out -`: exit 64, `error: --replace requires --out FILE`.
+  written, and stdout carries nothing (under `--json`: only the Refused envelope). The early check alone would let `write_artifact` rename over it.
+- The `--replace` gates run right after J6, in this order: (1) `hashlock --random` with `--replace`, with or
+  without `--out`: the `--random --replace` text below; (2) `--replace` without `--out FILE`, or with `--out -`:
+  exit 64, `error: --replace requires --out FILE`.
 - `hashlock --random --replace`: exit 64,
   `error: --random never permits --replace: a random preimage cannot be re-made, so ms never overwrites a file with it. Give --out a new name.`
 - `--replace` help text: `Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone.`
-- encode, repair, hashlock `--out` help text: `Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.`
+- encode and repair `--out` help text: `Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.`
+- hashlock `--out` help text: `Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so stdout may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64).`
 - split and `hashlock --random` texts and behaviour are unchanged (`already exists; a new share set /
   a --random preimage will not overwrite it (choose another file, or move the old one first)`).
 - The gui obligation G-1 (section 10): Replace? passes `--replace`.
@@ -202,7 +235,15 @@ Take: `Payload` Debug prints `Payload { kind: <Entr|Mnem|Preimage>, bytes: "[RED
   Entr, `Some((bytes, Some(language_byte)))` for Mnem, `None` for Preimage. (The patch returned the
   bytes only; G-4 adds the language so a caller cannot drop it by accident.)
 - `Payload::into_preimage(self) -> Option<Zeroizing<[u8; 32]>>`: `Some` for Preimage only.
-Callers migrate: ms-cli `cmd/decode.rs`, `payload_lang.rs`; toolkit (tk-R).
+Callers migrate in two steps. ms-cli in this PR: `cmd/decode.rs`, `cmd/hashlock.rs` and `cmd/payload_lang.rs`
+move to `into_entropy`/`into_preimage` (as the patch). Every other ms-codec consumer migrates before its repin, in
+its own caller PR: mnemonic-toolkit (tk-1, CHANGELOG "Seed buffers (Daybreak MS-05)"), mnemonic-engrave (me-1,
+mnemonic-engrave#106) and mnemonic-refugium (mr-1, mnemonic-refugium#316). Each rewrites its by-value `Payload`
+matches as `match &mut payload` with `std::mem::take` into `Zeroizing`, which compiles on ms-codec 0.10.3 and
+0.11.0 (tk-1 FIX §6.1: 25 E0509 against the patched codec, rc 0 with the hunks), and changes no pin. The repins
+(tk-R, me-R, mr-R) need no MS-05 source change; a repin whose caller PR has not landed fails with E0509. Until a
+consumer repins, the `Payload` values it holds are not wiped on drop (0.10.3); only the bytes it takes into
+`Zeroizing` are.
 
 ### 1.6 MS-06 (M, SECRET): input buffers pinned until scrubbed
 Take `LockedInput` (parse.rs). Drop order: scrub, then munlock (the `pins` field), then free. The
@@ -213,7 +254,7 @@ SPEC_wave2_secret_hygiene_ms records it. `read_stdin` strips one trailing newlin
 `CombineJson` gains `language_defaulted` between `language` and `word_count`, present only in phrase
 mode: `true` for an Entr set, `false` for a Mnem set; absent under `--to entropy` / `--to ms1` and for
 a preimage. The combine help example line reads
-`  ms combine --in shares.txt --json | jq -e 'select(.language_defaulted == false) | .phrase'`.
+`  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'`.
 Run on an Entr set it prints nothing and jq exits 4; on a Mnem set it prints the phrase and exits 0.
 
 ### 1.8 MS-08 (M): verify labels
@@ -224,9 +265,9 @@ card keeps `OK: valid v0.1 entr (<N> words, <M> chars)`. JSON `message` carries 
 ### 1.9 MS-09 (M): repair advice per kind
 Corrected-result UNVERIFIED lines on stderr, exactly:
 - seed card: `repair: correction UNVERIFIED — a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string`
-- hashlock plate: ``repair: correction UNVERIFIED — use `ms hashlock --kind <TYPE> --in FILE` with the hash type from your trusted wallet policy. Confirm the digest matches before use``
+- hashlock plate: ``repair: correction UNVERIFIED — use `ms hashlock --kind <TYPE> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use``
 - not a card (22): `repair: correction UNVERIFIED — do not use or engrave this result`
-- share: the patch text (`... confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string`).
+- share: `repair: correction UNVERIFIED — a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string`
 
 ### 1.10 MS-10 (M, funds): passphrase note
 `ms split` (after the share labels) and `ms combine` (first, for any kind but preimage, text and JSON)
@@ -236,15 +277,24 @@ The combine Entr language note also prints under `--json` (patch). Toolkit mirro
 combine, last stderr line; tk architect R3/R4).
 
 ### 1.11 MS-11 (M): README relabel
-Take the root README paragraph beginning `Label the backup **ms1** with its payload kind.` as in the patch.
+Take the patch's root `README.md` and `crates/ms-codec/README.md` hunks (each rewrites the first paragraph and adds
+the paragraph beginning `**Label the backup “ms1” and record its kind**`), with these changes in
+`crates/ms-codec/README.md`: the heading `## Ownership in the development build` reads `## Ownership and wiping`;
+`The development build accepts` reads `ms-codec accepts`; ``Each returns a wiping owner or `None` for the wrong
+kind.`` reads ``Each returns a wiping owner, or `None` for the wrong kind; `into_entropy` also returns the Mnem
+language byte (`None` for Entr).`` The ms-cli README paragraph beginning `Label the backup **ms1** with its payload
+kind.` comes with DP4. No README contains `development build` or `tagged release above predates` (T28). The texts
+are final through WORDING_REVIEW row W4 (section 11).
 
 ### 1.12 MS-12 (M): combine checks the HRP
 `ms combine` of a share set whose HRP is not `ms` exits 2 with `error: wrong HRP: got "<hrp>", expected "ms"`
-(codec `WrongHrp`, checked in `combine_shares` before interpolation).
+(codec `WrongHrp`, checked in `combine_shares` before interpolation). The per-share
+`note: share <i> of <n> is not an ms1 share string` lines of `note_failing_checksums` print before it, unchanged.
 
 ### 1.13 MS-13 (M): no panic on a long HRP with a short data part
-Take the codec guard in `Parts` parsing. The base panic (exit 101) becomes a typed `InvalidLength`
-error, exit 2, on every verb. For the 54-character `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x`
+Take the codec guard in `Parts` parsing. The base panic (exit 101, on `inspect` and `combine`) becomes a
+typed `InvalidLength` error, exit 2; the other verbs keep their base exit-2 texts (decode, verify, derive, hashlock:
+`string length 54 not in v0.1 set [50, 56, 62, 69, 75]`; repair: `wrong HRP: got "laaa", expected "ms"`). For the 54-character `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x`
 `ms inspect -` prints `error: string length 13 not a valid codex32 length (need 48-93 short or 125-127 long)`
 (13 is the data part's length; see FOLLOWUPS line F2, section 11). The share-index read
 (`Fe::from_char`) returns its error instead of unwrapping (patch).
@@ -264,7 +314,9 @@ The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW ro
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a
   lowercase or uppercase string (`?` has no case). Up to 8 `?`: the codec solves for them
   (`fill_erasures`: unique solution, then a full checksum recheck). Erasures and substitutions are not
-  combined: a string with `?` and any other error is uncorrectable (section 1.15, exit 2).
+  combined: a string with `?` and any other error is uncorrectable (section 1.15, exit 2). A `?` in `ms1` itself
+  (the HRP or the separator) is not an erasure: exit 2 with the codec's wrong-HRP text, e.g.
+  `error: wrong HRP: got "m?", expected "ms"`.
 - A filled result is never exit 0: exit 20 (or 22), `verdict: candidate`, each filled position
   reported with `was` `?` (text: `'?' -> '<now>'`), and the UNVERIFIED line of 1.9.
 - 9 or more `?`, a wrong length, or `?` plus a substitution: exit 2, the 1.15 text.
@@ -278,15 +330,17 @@ The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW ro
 
 ### 1.18 MS-18 (M): no panic when the OS RNG fails
 `encode_shares` maps a getrandom failure to the existing `Error::RandomnessUnavailable` (not new, G-9):
-exit 32, `error: the OS random source is unavailable. No result was produced`, nothing written.
+exit 32, `error: the OS random source is unavailable. No result was produced`, nothing written. The text is shared:
+`hashlock --random` prints it too (base: `the OS random source is unavailable; no preimage was produced`).
 
 ### 1.19 Exit-status help strings (main.rs)
 Exactly:
 - seed readers (encode, decode, derive): `Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.`
 - hashlock: `Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).`
-- inspect: `... 8 refused (prohibited argument); ...` and verify likewise (patch text).
-- repair: `Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.`
-- split: patch text.
+- inspect: `Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.`
+- verify: `Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.`
+- repair: `Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.`
+- split: `Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).`
 - combine: `Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.` (combine now has `--out`, so "unsafe ... output", unlike the patch).
 - repair `about` doc: `Mark up to eight missing symbols after ms1 with ? or repair up to four substitutions. Keep the original length and use one case throughout. With --out FILE, stdout carries no corrected string and no report.`
 
@@ -319,17 +373,18 @@ Exactly:
 |---|---|---|---|
 | 1 | `--out FILE --json` (encode, split, repair, hashlock; decode and combine have no `--out` before) | exit 0, full JSON with the secret | exit 0, public-only JSON (DP2; decode and combine likewise, DP5); no `--also-print-secret` |
 | 2 | `repair --out FILE` text | report + corrected string on stdout | stdout empty; stderr `repair: wrote the private file. Corrected symbols: <n>` |
-| 3 | existing `--out FILE` | encode, repair, hashlock overwrite | refused, exit 8, unless `--replace` (encode, repair, non-random hashlock; the new decode and combine `--out` likewise, BRIAN-4); split, `--random` unchanged; `hashlock --random --replace` exit 64 |
+| 3 | existing `--out FILE` | encode, repair, hashlock overwrite | refused, exit 8, unless `--replace` (encode, repair, non-random hashlock; the new decode and combine `--out` likewise, BRIAN-4); split, `--random` unchanged; `hashlock --random --replace` exit 64; a stream, a directory, a socket and a link loop as at base (1.1 *What exists*) |
 | 4 | option entries | — | `--replace` on encode, repair, hashlock, decode, combine; `--out` on decode, combine (gui schema total 70 -> 77) |
 | 5 | printed texts | — | advisory (DP1), exit-status strings, repair UNVERIFIED lines, passphrase note, derive hint, uncorrectable text, refusal texts |
 | 6 | combine phrase JSON | no `language_defaulted` | `language_defaulted` between `language` and `word_count` |
 | 7 | verify of a Mnem card | `OK: valid v0.1 entr (...)` | `OK: valid mnem (<lang>) (...)` |
-| 8 | repair with `?` | exit 2 invalid character | exit 20 candidate (`was: "?"`) |
+| 8 | repair with `?` | exit 2 (`invalid character '?'` uppercase, `mixed case at character '?'` lowercase) | exit 20 candidate (`was: "?"`) |
 | 9 | combine of a non-`ms` HRP set | recovered (exit 0) | exit 2 `wrong HRP` |
 | 10 | repair of mixed case | corrected (exit 20) | exit 2 mixed case |
 | 11 | panics | inspect long-HRP exit 101; split RNG failure exit 101 | exit 2; exit 32 |
-| 12 | Rust API | `Payload` without wiping; Debug prints bytes; `Parts` Debug prints data | `ZeroizeOnDrop`, redacted Debug, `into_entropy` -> `(bytes, Option<lang>)`, `into_preimage`; `RandomnessUnavailable` is not new |
+| 12 | Rust API (a by-value `match` on `Payload` becomes E0509; callers per section 1.5) | `Payload` without wiping; Debug prints bytes; `Parts` Debug prints data | `ZeroizeOnDrop`, redacted Debug, `into_entropy` -> `(bytes, Option<lang>)`, `into_preimage`; `RandomnessUnavailable` is not new |
 | 13 | versions | ms-codec 0.10.3, ms-cli 0.24.0 | 0.11.0, 0.25.0 |
+| 14 | `hashlock --hashlock-phrase-stdin --emit-record --no-engraving-card --json --out FILE` | exit 0, `phrase_record` in the stdout JSON | exit 64, the 1.1 DP2 `--out FILE` refusal (Q2) |
 
 ## 4. Tests that change (exist at base; the build edits them)
 
@@ -344,7 +399,7 @@ Un-ignored (base `#[ignore]` removed, assertions as section 7):
 
 Edited (new texts, `--replace` added where the row overwrites, DP2/DP3 shapes):
 - `crates/ms-cli/tests/gui_schema_emits_spec_v7_json.rs::the_schema_names_every_flag_p2_added_and_the_total_is_70` -> renamed `..._total_is_77` (asserts `--replace` on encode, repair, hashlock, decode and combine and on no other verb; `--out` on decode and combine; no `--also-print-secret`; the message's arithmetic gains `--out x2` and `--replace x5`)
-- `crates/ms-cli/tests/bh1119_ms_out_writes.rs`: `o1_encode_failed_overwrite_keeps_previous_card`, `o2_hashlock_failed_overwrite_keeps_previous_plate`, `o3_repair_failed_overwrite_keeps_previous_card`, `o6_read_only_directory_refuses_and_keeps_file`, `o7_symlink_out_replaces_target_keeps_link`, `o8_stdio_alias_onto_a_file_names_no_state`, `o16_text_encode_out_with_stdout_on_it_still_writes`, `o17_stderr_on_the_out_file_keeps_the_card`, `o20_fifo_out_written_directly`, `o21_json_out_with_piped_stdout_writes_both`, `o25_json_failed_overwrite_line_on_stderr_no_envelope`
+- `crates/ms-cli/tests/bh1119_ms_out_writes.rs`: `o1_encode_failed_overwrite_keeps_previous_card`, `o2_hashlock_failed_overwrite_keeps_previous_plate`, `o3_repair_failed_overwrite_keeps_previous_card`, `o6_read_only_directory_refuses_and_keeps_file`, `o7_symlink_out_replaces_target_keeps_link`, `o16_text_encode_out_with_stdout_on_it_still_writes`, `o17_stderr_on_the_out_file_keeps_the_card`, `o21_json_out_with_piped_stdout_writes_both`, `o25_json_failed_overwrite_line_on_stderr_no_envelope` (`o8_stdio_alias_onto_a_file_names_no_state` and `o20_fifo_out_written_directly` stay as at base, with no `--replace`: `/dev/stdout` and a FIFO are streams, 1.1 *What exists*)
 - `crates/ms-cli/tests/out_flag_private_write.rs`: `an_existing_0644_target_is_tightened_to_0600_and_holds_the_new_artifact`, `out_overwrites_and_leaves_no_stale_tail`, `repair_out_holds_the_corrected_ms1_alone_while_stdout_keeps_the_report` (renamed `repair_out_holds_the_corrected_ms1_alone_and_stdout_is_empty`)
 - `crates/ms-cli/tests/single_print.rs`: `hashlock_out_and_json_print_the_preimage_once`, `hashlock_out_and_json_card_carries_no_form_of_the_preimage`
 - `crates/ms-cli/tests/hashlock_outputs.rs`: `random_json_with_out_succeeds`, `the_moved_notices_keep_the_machine_output_contract`
@@ -369,11 +424,13 @@ Edited (new texts, `--replace` added where the row overwrites, DP2/DP3 shapes):
 - `crates/ms-cli/tests/bh1119_hashlock_emit_record.rs::bh1119_ms_i4_emit_record_no_card_out_refused_before_write` (expects the 1.1 DP2 `--out FILE` refusal text; the other `MSG` tests keep the base text)
 
 ## 5. Order of checks (encode, repair, non-random hashlock, decode and combine with `--out FILE`)
-Usage checks (64: J6 `--out -` first, then the `--replace` gates, then the verb's other gates) -> argv guard ->
+Argv guard (8, before clap parses) -> usage checks (64: J6 `--out -` first, then the `--replace` gates in the 1.1
+order, then the verb's other gates) ->
 stdout alias (8; decode always, combine only under `--json` or `--to phrase`) -> D6 same file (8; the `--in` file,
 and on decode and combine also stdin) -> existing FILE without `--replace` (8) -> read input -> work -> write
 (`create_new` without `--replace`, `write_artifact` with it) -> `ms: replaced` -> rest. Nothing is read before a
-refusal. `--replace` lifts only the existing-FILE refusal.
+refusal. `--replace` lifts only the existing-FILE refusal. A stream, a directory, a socket or a symbolic-link loop at
+FILE is not an existing FILE: it goes to `write_artifact` as at base (1.1 *What exists*).
 
 ## 6. FIX_stdio_contract rows (expected, after)
 
@@ -399,7 +456,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T07 | 1.1 BRIAN-1 | D `existing_out_is_refused_and_names_replace` | for encode, repair, hashlock: rc 8; stderr == `error: the --out file already exists; ms <verb> will not overwrite it (choose another file, or add --replace to overwrite it)\n`; FILE unchanged |
 | T08 | 1.1 BRIAN-1 | D `replace_overwrites_with_the_replaced_line` | encode `--replace`: rc 0; stderr first line `ms: replaced o.txt`; FILE == `<C>\n` |
 | T09 | 1.1 BRIAN-1 | D `replace_without_out_is_a_usage_error` | `ms repair --ms1 - --replace`: rc 64, stderr `error: --replace requires --out FILE` |
-| T10 | 1.1 BRIAN-1 | D `random_preimages_never_offer_replacement_even_with_explicit_opt_in` | rc 64, stderr == the 1.1 `--random --replace` text; no file |
+| T10 | 1.1 BRIAN-1 | D `random_preimages_never_offer_replacement_even_with_explicit_opt_in` | `ms hashlock --random --replace` and `ms hashlock --random --replace --out r.ms1`: rc 64 for both; stderr == `error: --random never permits --replace: a random preimage cannot be re-made, so ms never overwrites a file with it. Give --out a new name.\n` for both; r.ms1 absent |
 | T11 | 1.1 DP2 | D `also_print_secret_is_not_an_option` | `ms encode --also-print-secret`: rc 64 (clap unknown argument) |
 | T12 | 1.1 DP5 | O `do1_text_out_writes_the_phrase_and_keeps_the_language_line` | `ms decode --out f < c.ms1`: rc 0; stdout == `language: english (12 words, default — verify against your records)\n`; f == `<PH>\n`, 0600; no advisory |
 | T13 | 1.1 DP5, Q1 | O `do2_json_out_prints_public_fields_only` | `ms decode --out f --json < c.ms1`: rc 0; stdout == `{"schema_version":"1","language":"english","word_count":12,"language_defaulted":true}\n`; no `warning: stdout` on stderr; f == `<PH>\n`, 0600 |
@@ -407,7 +464,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T15 | 1.1 DP5 | O `do4_out_is_stdin` | `ms decode --out c.ms1 < c.ms1`: rc 8; stderr == `error: the --out file and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.\n`; c.ms1 unchanged |
 | T16 | 1.1 DP5 | O `do5_out_is_stdout` | `ms decode --out f < c.ms1 > f`: rc 8; the base stdout-alias text |
 | T17 | 1.1 DP5, BRIAN-4 | O `do6_existing_out_is_refused_without_replace` | `printf old > f; ms decode --out f < c.ms1`: rc 8; stdout empty; stderr == `error: the --out file already exists; ms decode will not overwrite it (choose another file, or add --replace to overwrite it)\n`; f == `old`; with `--json`: rc 8, stdout is the `Refused` envelope with that message (no `error: `), f == `old` |
-| T18 | 1.1 DP5 | O `do7_preimage_card_out_holds_its_hex` | `<PL>` decode `--out f`: f == 64 `0` + `\n`; stdout starts `kind:      preimage`, contains `digests:`, no 64-zero hex |
+| T18 | 1.1 DP5 | O `do7_preimage_card_out_holds_its_hex` | `<PL>` decode `--out f`: f == 64 `0` + `\n`; stdout == the base `ms decode` stdout of `<PL>` without its `preimage:` line (7 lines: `kind:`, `digests:`, four digest rows, the `(a preimage carries no hash kind; match the one your wallet uses)` line); no 64-zero hex |
 | T19 | 1.1 DP5 | O `do8_failed_write_is_32_and_writes_nothing` | unwritable dir: rc 32; stdout empty; stderr starts `ms: cannot write the output: ` and ends `Nothing was written.` |
 | T20 | 1.1 DP5 | O `co1_phrase_out_keeps_language_and_kind` | combine `--out f`: rc 0; stdout == `language: english (12 words, default — verify against your records)\nkind: entr\n`; f == `<PH>\n` |
 | T21 | 1.1 DP5 | O `co2_entropy_out_prints_nothing` | `--to entropy --out f`: stdout empty; f == 32 `0` + `\n` |
@@ -417,27 +474,27 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T25 | 1.1 DP5 | O `co6_stdout_alias_only_when_stdout_prints` | `--to phrase --replace --out f > f`: rc 8, the base stdout-alias text; `--to ms1 --replace --out f > f`: rc 0, f == `<C>\n`, stderr has `ms: replaced f`; `--to ms1 --out f > f` (the redirect creates f first): rc 8, stderr == the BRIAN-1 text with `ms combine` + `\n`, f empty |
 | T26 | 1.1 DP5 | O `co7_out_dash_with_json_is_usage` | `--out - --json`: rc 64 |
 | T27 | 1.2 | `argv_remedy_runs.rs::the_phrase_stdin_trap_refuses_and_its_remedy_runs` | rc 64; stderr == the 1.2 block; the printed remedy run on `<PH>` gives rc 0, fingerprint `73c5da0a` |
-| T28 | 1.3 | D `private_guidance_avoids_shell_file_examples` | README and `--help` texts: no `< seed.txt`, no "tagged release above predates"; the 1.3 encode paragraph present |
+| T28 | 1.3 | D `private_guidance_avoids_shell_file_examples` | README and `--help` texts: no `< seed.txt`, no "tagged release above predates"; the 1.3 encode paragraph present; no README contains `development build`; the root and ms-codec READMEs contain `**Label the backup “ms1” and record its kind**` |
 | T29 | 1.4 | K `private_types_have_structural_debug_only` | `format!("{:?}", payload)` == `Payload { kind: Entr, bytes: "[REDACTED]" }`; Parts Debug has no data symbol |
 | T30 | 1.5 | K `transferring_mnemonic_entropy_preserves_the_wiping_allocation` | Mnem payload: `into_entropy()` == `Some((bytes, Some(lang)))`; Entr: `Some((bytes, None))`; Preimage: `None` |
 | T31 | 1.6 | parse.rs unit `normalized_buffers_own_their_page_guards_until_scrubbed` | pins released only after the scrub |
 | T32 | 1.7 | D `combine_json_language_defaulted_guards_the_phrase` | Entr set: JSON has `"language":"english","language_defaulted":true,"word_count":12`; `<JA>` set: `"language_defaulted":false` |
 | T33 | 1.8 | D `verify_labels_a_mnem_card_with_its_language` | `<JA>`: stdout `OK: valid mnem (japanese) (12 words, 51 chars)\n`; `<C>`: `OK: valid v0.1 entr (12 words, 50 chars)\n` |
-| T34 | 1.9 | D `erasure_repair_is_unverified_and_advice_matches_kind` | `<PL>` with index 10 changed: rc 20; stderr has the 1.9 hashlock line; `<C>` with one `?`: the seed-card line |
+| T34 | 1.9 | D `erasure_repair_is_unverified_and_advice_matches_kind` | `<PL>` with index 10 changed: rc 20; stderr has the 1.9 hashlock line; `<C>` with one `?`: the seed-card line; the share `ms12j22wq7f3qw66rtt202q3w2dlsfg5x0znh87ch7e7k2pxdm` (a split share of `<PH>` with position 12 substituted): rc 20, stderr has the 1.9 share line; `exit_codes_constellation.rs::repair_of_a_corrected_non_card_is_22` asserts the 1.9 not-a-card line byte for byte |
 | T35 | 1.10 | D `language_and_separate_passphrase_stay_visible` | split and combine stderr contain the 1.10 note once |
-| T36 | 1.12 | `bughunt_t.rs::bughunt_ms_t3_combine_accepts_non_ms_hrp` | rc 2; stderr == `error: wrong HRP: got "xx", expected "ms"\n` |
+| T36 | 1.12 | `bughunt_t.rs::bughunt_ms_t3_combine_accepts_non_ms_hrp` | the set `xx12vs67qr23cz7seneqty0qstjpc47ywkmmwf4vc2s4z6vcge`, `xx12vs67psmxd8y36p6qvwzq3vkhdgyw4caa4dknw9znum06mk` (a 2-of-3 split of `<PH>` re-checksummed under HRP `xx`) in s.txt, `ms combine --in s.txt`: rc 2; stdout empty; stderr == `note: share 1 of 2 is not an ms1 share string\nnote: share 2 of 2 is not an ms1 share string\nerror: wrong HRP: got "xx", expected "ms"\n` |
 | T37 | 1.13 | codec `bughunt.rs::bughunt_ms_06_long_hrp_short_data_panics` | `Err(InvalidLength(13))`, no panic; D `inspect_long_hrp_short_data_is_exit_2`: rc 2, the 1.13 text |
 | T38 | 1.14 | codec `bughunt.rs::bughunt_ms_x1_mixed_case_correction` + D `repair_refuses_mixed_case` | `ms10entrSqqq…v7p`: rc 2; stderr == `error: mixed case at character 'S' (codex32 strings must be all-lower or all-upper)\n`; stdout empty |
 | T39 | 1.15 | `bughunt.rs::bughunt_ms_08_cli_repair_message_claims_more_than_8` + codec `bughunt_ms_08_too_many_errors_bound_is_8` | 5 substitutions: rc 2, stderr == `error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both\n` |
 | T40 | 1.16 | codec `bughunt_t.rs::bughunt_ms_t1_question_mark_erasure`, `bughunt_ms_t1b_eight_erasures_recovered` | 1 and 8 `?` recovered |
 | T41 | 1.16 | D `missing_share_symbols_produce_an_unverified_candidate_only` | 8 `?` at positions 6-13 of `<C>`: rc 20; JSON 8 `corrected_positions` each `was` `"?"`, `now` `"q"`; never rc 0 |
-| T42 | 1.16 | D `eight_erasures_plus_one_substitution_is_never_exit_0` | `ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p` and `ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f`: rc 2 (the 1.15 text) or rc 20; never rc 0 (measured on the patch: rc 2, both) |
-| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2; 49 characters with `?`: rc 2 |
+| T42 | 1.16 | D `eight_erasures_plus_one_substitution_is_never_exit_0` | `ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p` and `ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f`: rc 2 and stderr == the 1.15 text + `\n`, for both strings (measured on the patch: rc 2, both) |
+| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2; 49 characters with `?`: rc 2; stderr == the 1.15 text + `\n` for both |
 | T44 | 1.16 | K `erasures_are_explicit_even_when_the_missing_symbol_was_zero` | as the patch |
-| T45 | 1.16 | D `strict_verbs_name_question_mark_as_invalid_character` | `ms decode -` with `ms10entrs?qqq…v7f`: rc 2, stderr == `error: invalid character '?' (not in codex32 alphabet)\n`; same for verify, inspect |
+| T45 | 1.16 | D `strict_verbs_name_question_mark_as_invalid_character` | `ms decode -` with `ms10entrs?qqq…v7f`: rc 2, stderr == `error: invalid character '?' (not in codex32 alphabet)\n`; same for verify, inspect; the uppercase `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on `ms combine -`, `ms derive -` and `ms hashlock --kind sha256 --in -`: rc 2, stderr's last line == `error: invalid character '?' (not in codex32 alphabet)` |
 | T46 | 1.17 | D `split_help_states_the_k_bound` | `ms split --help` contains `Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.` |
 | T47 | 1.18 | codec unit `failure_of_identifier_or_any_defining_share_is_an_error` | injected RNG failure -> `Err(RandomnessUnavailable)` |
-| T48 | 1.19 | D `exit_status_help_strings` | each verb's `--help` ends with its 1.19 string |
+| T48 | 1.19 | D `exit_status_help_strings` | each verb's `--help` ends with its 1.19 string; `ms repair --help` contains the 1.19 repair `about` text |
 | T49 | 1.1 R27 | `stdio_contract.rs` row R27 | section 6 |
 | T50 | 1.1 DP5, Q1 | O `do9_preimage_json_out_omits_the_hex` | `<PL>` on stdin, `ms decode --out f --json`: rc 0; stdout == the 1.1 DP5 preimage example + `\n`; no 64-zero run on stdout or stderr; f == 64 `0` + `\n` |
 | T51 | 1.1 DP2, Q2 | D `hashlock_emit_record_out_json_keeps_the_record_on_the_card` | `ms hashlock --hashlock-phrase-stdin --emit-record --out h.ms1 --json` (stdin `trail`): rc 0; stdout JSON keys == `digest,digests_by_kind,hash_operand,hash_record,kind,kind_specified,method,phrase_chars,source`; stderr line 1 == the 1.1 DP2 `--emit-record` line 1 with P = `h.ms1`; stderr has `record (phrase): phrase:68617264656e65642c747261696c`; no `warning: stdout` |
@@ -448,6 +505,15 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T56 | 1.1 DP5, BRIAN-4 | O `do11_replace_requires_out_file` | `ms decode --replace < c.ms1`: rc 64, stdout empty, stderr == `error: --replace requires --out FILE\n`; `ms combine --in s.txt --out - --replace`: rc 64, the same stderr |
 | T57 | 1.1 DP5, BRIAN-4 | O `do12_replace_never_lifts_a_same_file_refusal` | `ms decode --replace --out c.ms1 < c.ms1`: rc 8, stderr == the T15 text, c.ms1 unchanged; `ms combine --in s.txt --replace --out s.txt`: rc 8, the D6 text, s.txt unchanged; `ms decode --replace --out f < c.ms1 > f`: rc 8, the base stdout-alias text |
 | T58 | 1.1 BRIAN-1 | `out.rs` unit `exclusive_write_refuses_a_file_that_appeared_after_the_check` | the non-`--replace` write function on a path that exists (created after any early check): `Err(Refused)` whose message is the BRIAN-1 text for the verb given; the file is byte-identical afterwards |
+| T59 | 1.1 *What exists* | D `out_directory_socket_or_link_loop_is_a_write_failure` | `mkdir dd; ms encode --phrase - --out dd < p.txt`: rc 32; stderr contains `ms: cannot write the output: the --out file: Is a directory (os error 21)` and no `--replace`; the same with `--replace`: rc 32, no `ms: replaced`; `ln -s dl dl` then `--out dl`: rc 32, stderr contains `Too many levels of symbolic links (os error 40)`, no `--replace`; a bound Unix socket `so` as `--out so`: rc 32; `ms decode --out dd < c.ms1`: rc 32 |
+| T60 | 1.1 *What exists* | D `out_fifo_is_a_stream_written_without_replace` | `mkfifo ff`, a reader on ff, `ms encode --phrase - --out ff < p.txt`: rc 0; the reader gets `<C>\n`; stderr has no `ms: replaced` and no `already exists`; the same with `--replace`: rc 0, no `ms: replaced` |
+| T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 32 with `Operation not permitted (os error 1)` while ms-cli pins io-lib 0.1.3 (constellation U5 changes it) |
+| T62 | 1.8 | D `verify_json_message_names_mnem` | `<JA>` on stdin, `ms verify - --json`: rc 0; stdout == `{"schema_version":"1","status":"valid","message":"valid mnem (japanese) (12 words, 51 chars)"}\n` |
+| T63 | 1.10 | D `passphrase_note_places` | `<PH>` on stdin, `ms split --phrase - -k 2 -n 3`: stderr has the 1.10 note exactly once, on the line after `share 3 of 3:`; the same with `--json`: once; `ms combine --in s.txt --to T --json` for T in phrase, entropy, ms1: stderr line 1 == the note |
+| T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
+| T65 | 1.13 | D `combine_long_hrp_short_data_is_exit_2` | `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x` on stdin, `ms combine -`: rc 2; stderr's last line == the 1.13 text |
+| T66 | 1.16 | D `uppercase_erasure_is_filled` | `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on stdin, `ms repair --ms1 -`: rc 20; stdout contains `'?' -> 'q'`; stderr has the 1.9 seed-card line |
+| T67 | 1.1 DP1, *What exists* | D `out_naming_stdout_fires_the_advisory` | `ms encode --phrase - --out /dev/stdout < p.txt` with stdout a pipe: rc 0; stdout == `<C>\n`; stderr contains the DP1 text exactly once; no `ms: replaced` |
 
 ## 8. Plan inputs (not a plan)
 Step order suggestion for the plan author: codec (MS-04/05/13/14/15/16/18, 12) -> CLI texts
@@ -462,16 +528,24 @@ version bumps.
   `--replace`, public-only `--json`); the G-8 `--allow-argv-secret` row text (1.3); the output paragraph rewritten to DP2, DP3, DP5 and BRIAN-1/BRIAN-4
   (section 1.1 README bullets are the reference); the repair `?` paragraph (1.16); the
   exit-status strings (1.19).
-- `docs/manual-gui/src/60-ms/*`: the same, plus the manual-gui pin move (tk architect R8).
-- `43-ms.md:417` (hashlock `--json` row): "it carries the secret, so the private-key-material advisory fires" becomes
-  "it carries the secret, so the private-key-material advisory fires, except under `--out FILE`, where it carries
-  only public fields and no advisory fires".
-- `43-ms.md:723-728` (`--emit-record` paragraph): its last sentence becomes "The record carries the phrase, so it
+- Every advisory line quoted in the taken `43-ms.md` hunks reads the 1.1 DP1 text (the patch quotes its own).
+- The `43-ms.md` hashlock `--out` row: the 1.1 hashlock `--out` help text.
+- The `43-ms.md` hashlock `--json` row (the cell beginning "one JSON object on stdout in place of the `hash:` line";
+  :430 at toolkit 85b5426a) reads: "one JSON object on stdout in place of the `hash:` line; without `--out FILE` it
+  carries the secret, so the private-key-material advisory fires and the stderr card names the JSON fields instead
+  of printing the preimage; with `--out FILE` it carries only public fields, no advisory fires, and the card says
+  the preimage is in FILE".
+- `43-ms.md` `--emit-record` paragraph (beginning "**`ms hashlock --emit-record` writes the `phrase:` record.**";
+  :738-743 at toolkit 85b5426a): its last sentence becomes "The record carries the phrase, so it
   goes on the card and never in the stdout `hash:` line; under `--json` without `--out FILE` it is in the object
   (`phrase_record`) and the card names it there, and under `--out FILE --json` it stays on the card, because the JSON
   then carries only public fields."
-- `docs/manual-gui/src/60-ms/6c-hashlock.md:46` and `:159-160`: "carries the secret" gains "unless `--out` names a
-  file"; the quoted form note follows §10's G-10 text.
+- `mnemonic repair --ms1 --out FILE` (`crates/mnemonic-toolkit/src/cmd/repair.rs` and its `--out` help; SECRET `tk-repair-ms1-out-stdout-secret`):
+  in text mode stdout carries no report and no corrected string; `--json` prints only the 1.1 DP2 repair-row public
+  fields; stderr gets `repair: wrote the private file. Corrected symbols: <n>`; the help drops "With --ms1, stdout
+  still carries the report and the repaired string, as `ms repair --out` does". The 1.9 per-kind UNVERIFIED lines
+  and the 1.15 text are taken for ms1. `tests/cli_repair_parity.rs`: `uncorrectable()` also matches the 1.15 text,
+  and the harness passes with `MS_BIN` = ms-cli 0.25.0 (the run is recorded in the tk-R PR).
 - New RED rows for `mnemonic repair --ms1` with `?` and with mixed case (repair.rs); SPEC_repair_move
   gains the ms1 `?` sentence.
 - MS-06 carry-over: check the toolkit's own readers for the read-scope pin.
@@ -480,17 +554,23 @@ version bumps.
 - `pinned-upstream.toml` -> `ms-cli-v0.25.0`.
 - Take the patch's gui hunks minus the 4 `--also-print-secret` rows.
 - Rows for `--replace` (encode, repair, hashlock, decode, combine) and Save rows for decode and combine `--out`
-  (`src/schema/ms.rs` decode `:950`, combine `:999` @4609a3c). The mirrored help texts are 1.1's.
+  (`src/schema/ms.rs` `DECODE_FLAGS` and `COMBINE_FLAGS`; :215 and :677 at gui 41b4f9f). The mirrored help texts are 1.1's.
 - **G-1:** when the holder answers Replace? for the `--out` Save row of encode, repair, non-random hashlock, decode
   or combine, the argv gains `--replace` (`replace_question.rs`). Without it the run exits 8. Split and
   `hashlock --random` never get `--replace` (`--random --replace` is exit 64).
 - The gui parses no ms JSON, so DP2's field lists need no gui change. Build-first track, class B review.
-- **G-10:** `src/form/conditional.rs:1286-1288` (`form_notices`, ms hashlock) shows `--json: stdout then carries the
+- **G-10:** `src/form/conditional.rs` `form_notices` (ms hashlock; :1328 at gui 41b4f9f) shows `--json: stdout then carries the
   secret` only when `--json` is ticked and `--out` holds no path (empty or `-`); with an `--out` path the note is
   not shown, because the JSON then carries only public fields. `tests/part_b_forms.rs:297` keeps its case and gains
   the `--out` one.
-- `src/schema/ms.rs:876-878` (`--emit-record` help mirror) reads `Also print a `phrase:` record on the card (under
+- `src/schema/ms.rs` `--emit-record` help mirror (:893 at gui 41b4f9f) reads `Also print a `phrase:` record on the card (under
   --json without --out FILE, in the object instead), for `me sysw pack --pack-preimage`. Phrase source only.`
+- **Manual-gui pin move (mnemonic-toolkit repo, after gui-R tags a gui release that pins `ms-cli-v0.25.0`; tk
+  architect R8 and X-3).** One toolkit change moves `docs/manual-gui/pinned-upstream.toml` to that gui tag and the
+  `.github/workflows/manual-gui.yml` ms-cli install (`--tag ms-cli-v0.24.0 ms-cli`) to `ms-cli-v0.25.0`, regenerates
+  the ms-produced manual-gui transcripts, and applies to `docs/manual-gui/src/60-ms/*` the `43-ms.md` changes of
+  section 9. In `6c-hashlock.md` (`:48` and `:161-162` at toolkit 85b5426a) "carries the secret" gains "unless
+  `--out` names a file", and the quoted form note follows G-10.
 
 ## 11. Proposed records (direct-pushed after merge; not in this PR)
 - W1 (WORDING_REVIEW): the DP1 advisory text (1.1), as amended by tk-1 architect R1 (set -o noclobber), byte-identical to tk TK1DB-W1.
@@ -498,11 +578,13 @@ version bumps.
 - W3 (WORDING_REVIEW): the BRIAN-1 refusal, `--replace` help, `--random --replace` text, the stdin
   same-file text, the `repair: wrote the private file` line, the hashlock card line 1 under `--out FILE --json`,
   the hashlock card line 1 with `--emit-record` under `--out FILE --json`, the
-  `--emit-record --no-engraving-card` `--out FILE` refusal, the hashlock `--json` and `--emit-record` help texts,
+  `--emit-record --no-engraving-card` `--out FILE` refusal, the hashlock `--json`, `--out` and `--emit-record` help texts,
   the decode and combine `--out` help texts as ruled 2026-12-13, the BRIAN-1
   refusal with `ms decode` / `ms combine`.
 - F1 (FOLLOWUPS, secret-criticals): the MS-01 row (grade's "new secret-criticals row needed").
 - F2 (FOLLOWUPS): the MS-13 message names the data part's length as the "string length".
+- W4 (WORDING_REVIEW): the 1.11 README texts (root, ms-codec) and the DP4 `## Quickstart` heading.
+- F3 (FOLLOWUPS, mnemonic-toolkit, secret-criticals): `tk-repair-ms1-out-stdout-secret` (section 9, tk-R).
 - Closures (after merge): `ms-hashlock-random-json-only-copy`, `ms-decode-combine-out`,
   `ms-derive-phrase-arm-no-one-liner`, `ms-argv-guard-accept-warn`, `cc1205-ms4-parts-debug-prints-data`,
   `ms-codec-payload-zeroize-public-api`, `ms-verify-mnem-labelled-entr`, `cc1205-ms4-verify-says-entr`,
@@ -519,12 +601,14 @@ edited specs; TRACE test names are unique; every section 4 name is a `fn` at bas
 plants a bad cite and must fail.
 **Not covered:** behaviour that differs from both base and patch (DP2 shapes, BRIAN-1 and BRIAN-4
 texts, `--replace` on decode and combine, the exclusive write (T58), the rewritten T25, the Q2
-hashlock refusal text and card under `--out FILE --json`, the 1.15 and 1.16 strict-verb texts, DP5) is
+hashlock refusal text and card under `--out FILE --json`, the 1.15 and 1.16 strict-verb texts, DP5, the 1.9
+hashlock line's `--no-engraving-card`, the 1.11 README edits, the T67 advisory; the patch refuses a stream, a
+directory and a link loop with exit 8, so 1.1 *What exists* runs on base only) is
 not executed: no binary has it yet; the plan's RED rows carry it. What the gate does run for the
 2026-12-13 fold: the public-only JSON examples of T13, T23 and T50 (as `jq del(...)` of base or patch
 output), the base card and record pins T51 and T52 cite, and grep checks (the tk-1 R1 advisory bytes in
 two files, no open-question marker, the 70 -> 77 total, the BRIAN-1 text for decode and combine, TRACE ids
-T01..T58 once each). Prose judgement, wording quality and the toolkit/gui lists are not checked.
+T01..T67 once each). Prose judgement, wording quality and the toolkit/gui lists are not checked.
 
 ```gate
 cite base crates/ms-cli/src/out.rs:99 already exists; {what} will not overwrite it (choose another file, or move the old one first)
@@ -589,12 +673,12 @@ out stdout OK: valid mnem (japanese) (12 words, 51 chars)
 run patch 0 printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms verify -
 out stdout OK: valid v0.1 entr (12 words, 50 chars)
 run patch 20 printf '%s\n' ms10hashsqvqpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk | ms repair --ms1 -
-out stderr repair: correction UNVERIFIED — use `ms hashlock --kind <TYPE> --in FILE` with the hash type from your trusted wallet policy. Confirm the digest matches before use
+out stderr repair: correction UNVERIFIED — use `ms hashlock --kind <TYPE> --in FILE`
 run patch 0 printf '%s\n' ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk > hl.ms1 && ms hashlock --kind sha256 --in hl.ms1
 out stdout hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925
 run patch 0 printf '%s\n' "$PH" | ms split --phrase - -k 2 -n 3 2>/dev/null > s.txt && ms combine --in s.txt --json 2>/dev/null
 out stdout "language":"english","language_defaulted":true,"word_count":12
-run patch 4 printf '%s\n' "$PH" | ms split --phrase - -k 2 -n 3 2>/dev/null > s.txt && ms combine --in s.txt --json 2>/dev/null | jq -e 'select(.language_defaulted == false) | .phrase'
+run patch 4 printf '%s\n' "$PH" | ms split --phrase - -k 2 -n 3 2>/dev/null > s.txt && ms combine --in s.txt --json 2>/dev/null > c.json; { jq -e '.language_defaulted == true' c.json >/dev/null || exit 9; } && jq -e 'select(.language_defaulted == false) | .phrase' c.json
 run patch 0 printf '%s\n' ms10entrsqgqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j | ms decode - 2>/dev/null | sed -n 's/^phrase: //p' > ja.txt && ms split --phrase - --language japanese -k 2 -n 3 < ja.txt 2>/dev/null > sj.txt && ms combine --in sj.txt --json 2>/dev/null | jq -e 'select(.language_defaulted == false) | .phrase'
 out stdout あいこくしん
 run patch 0 printf '%s\n' "$PH" | ms split --phrase - -k 2 -n 3
@@ -620,4 +704,36 @@ run base 0 printf '%s\n' trail | ms hashlock --hashlock-phrase-stdin --emit-reco
 out stdout phrase:68617264656e65642c747261696c
 run base 64 printf '%s\n' trail | ms hashlock --hashlock-phrase-stdin --emit-record --no-engraving-card --out h.ms1
 out stderr error: --emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card
+run base 32 printf '%s\n' "$PH" > p.txt && mkdir dd && ms encode --phrase - --out dd < p.txt
+out stderr ms: cannot write the output: the --out file: Is a directory (os error 21)
+run base 32 printf '%s\n' "$PH" > p.txt && ln -s dl dl && ms encode --phrase - --out dl < p.txt
+out stderr ms: cannot write the output: the --out file: Too many levels of symbolic links (os error 40)
+run base 0 printf '%s\n' "$PH" > p.txt && mkfifo ff && { timeout 10 cat ff > got & } && ms encode --phrase - --out ff < p.txt && wait && cat got
+out stdout ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f
+run base 32 printf '%s\n' "$PH" > p.txt && ms encode --phrase - --out /dev/null < p.txt
+out stderr ms: cannot write the output: the --out file: Operation not permitted (os error 1)
+run base 8 ms encode --phrase "$PH" --out - --json
+run base 0 printf '%s\n%s\n' xx12vs67qr23cz7seneqty0qstjpc47ywkmmwf4vc2s4z6vcge xx12vs67psmxd8y36p6qvwzq3vkhdgyw4caa4dknw9znum06mk > s.txt && ms combine --in s.txt
+out stdout abandon abandon abandon
+run patch 2 printf '%s\n%s\n' xx12vs67qr23cz7seneqty0qstjpc47ywkmmwf4vc2s4z6vcge xx12vs67psmxd8y36p6qvwzq3vkhdgyw4caa4dknw9znum06mk > s.txt && ms combine --in s.txt
+out stderr note: share 1 of 2 is not an ms1 share string
+out stderr note: share 2 of 2 is not an ms1 share string
+out stderr error: wrong HRP: got "xx", expected "ms"
+run patch 20 printf '%s\n' ms12j22wq7f3qw66rtt202q3w2dlsfg5x0znh87ch7e7k2pxdm | ms repair --ms1 -
+out stderr repair: correction UNVERIFIED — a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string
+run patch 0 ms inspect --help
+out stdout Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.
+run patch 0 ms verify --help
+out stdout Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.
+run patch 0 ms split --help
+out stdout Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).
+run patch 0 printf '%s\n' ms10entrsqgqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j | ms verify - --json
+out stdout {"schema_version":"1","status":"valid","message":"valid mnem (japanese) (12 words, 51 chars)"}
+run patch 2 printf '%s\n' laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x | ms combine -
+out stderr error: string length 13 not a valid codex32 length (need 48-93 short or 125-127 long)
+run patch 20 printf '%s\n' MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F | ms repair --ms1 -
+out stdout '?' -> 'q'
+run patch 2 printf '%s\n' MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F | ms combine -
+out stderr error: invalid character '?' (not in codex32 alphabet)
+run patch 0 printf '%s\n' ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk > hl.ms1 && ms hashlock --kind sha256 --in hl.ms1 --no-engraving-card > o.txt 2>&1; rc=$?; ! grep -q 0000000000000000000000000000000000000000000000000000000000000000 o.txt && exit $rc
 ```
