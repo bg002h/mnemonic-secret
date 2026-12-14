@@ -343,8 +343,13 @@ only after correction fails, so a prefix substitution that makes a right length 
 usize, allowed: &'static [usize] }` where it returned `TooManyErrors`; its Display is the text after `error: `.
 JSON: kind `NoCardLength`, `details: {"card_lengths": [...], "length": <n>}`, exit 2. Only repair (and the
 toolkit's `mnemonic repair --ms1`, section 9) prints it; decode, verify, inspect and combine keep their texts (a
-strict verb's checksum error points to repair, 1.19). A share, and a single whose extra or missing character
-is the 10th or 11th, keep the text above (FOLLOWUPS F5). Final through WORDING_REVIEW row W5.
+strict verb's checksum error points to repair, 1.19). A string whose length is in the list its kind reads keeps the 1.15 uncorrectable text: a share (its list is the
+ten lengths, so a 50-character share with one extra character is 51 and keeps it) and a single whose extra or
+missing character is the 10th or 11th (its kind then reads wrongly) when their length is in the list they read
+(FOLLOWUPS F5); a share of any other length gets the text above with the ten lengths. `ms combine`'s per-share
+note (`note_failing_checksums`, `src/cmd/combine.rs`) treats `NoCardLength` like `TooManyErrors`: a share that
+repair cannot correct prints `note: share <i> of <n> does not pass its checksum, with more errors than `ms
+repair` can correct`, as at base, and never `is not an ms1 share string` (T74). Final through WORDING_REVIEW row W5.
 
 ### 1.16 MS-16 (feature): `?` erasures in `ms repair`
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a
@@ -381,7 +386,9 @@ Exactly:
 - combine: `Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.` (combine now has `--out`, so "unsafe ... output", unlike the patch).
 - repair `about` doc (first sentence: Daybreak 2026-12-14, MS1-W1): `Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters. Keep the original length and use one case throughout. With --out FILE, stdout carries no corrected string and no report.`
 - strict verbs' checksum error (`src/codex32_friendly.rs`, `InvalidChecksum`; decode, verify, inspect, combine,
-  derive, hashlock; Daybreak 2026-12-14, MS1-W1): `BCH checksum invalid (<short|long> code); engraving error or transcription typo; ms repair --ms1 - may fix it`.
+  derive, hashlock; Daybreak 2026-12-14, MS1-W1): `BCH checksum invalid (short code); engraving error or transcription typo; ms repair --ms1 - may fix it`, and for
+  the long code `BCH checksum invalid (long code); engraving error or transcription typo` with no suffix
+  (`ms repair` corrects the short code only; T75).
   Tests pin it by `contains("BCH checksum invalid")` only (the `codex32_friendly.rs` unit test,
   `tests/inspect_codex32_parse_failure.rs`), so none changes.
 
@@ -569,6 +576,8 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T71 | 1.15 (MS1-W4) | D `repair_wrong_length_lists_the_kinds_lengths` | `ms repair --ms1 -`, stdin `ms10entrsqgqsqqqqqqqqqqqqqqqqqxqqqqqqqqj9tawneveyd9j` (`<JA>` with an `x` added, 52): rc 2, stderr == `error: 52 characters is not a length this card can have (51, 58, 64, 70 or 77): a character is extra or missing (look for a correction mark)\n`; stdin `ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk` (`<PL>` with an `x` added, 76): rc 2, stderr == `error: 76 characters is not a length this card can have (75): a character is extra or missing (look for a correction mark)\n` |
 | T72 | 1.15 (MS1-W4) | D `prefix_substitution_on_a_mnem_card_still_repairs` | `ms repair --ms1 -`, stdin `ms10entrsqqqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j` (`<JA>` with its `g` read as `q`: 51, an Entr prefix): rc 20; stdout's last line == `<JA>` |
 | T73 | 1.19 (MS1-W1) | D `checksum_error_points_to_repair` | stdin `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7xf`, `ms verify -` and `ms decode -`: rc 2, stderr == `error: BCH checksum invalid (short code); engraving error or transcription typo; ms repair --ms1 - may fix it\n`; `ms repair --help` contains `Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters.` |
+| T74 | 1.15 (MS1-W4) | D `combine_note_for_a_wrong_length_share` | s.txt holds a 2-of-3 share of `<PH>` with its last character removed, then a whole share: `ms combine --in s.txt`: rc 2; stderr's first line == `note: share 1 of 2 does not pass its checksum, with more errors than `ms repair` can correct` |
+| T75 | 1.19 (MS1-W1) | D `long_code_checksum_error_names_no_repair` | stdin `ms1` + 123 `q` (126 characters), `ms inspect -`: rc 2, stderr == `error: BCH checksum invalid (long code); engraving error or transcription typo\n` |
 
 ## 8. Plan inputs (not a plan)
 Step order suggestion for the plan author: codec (MS-04/05/13/14/15/16/18, 12) -> CLI texts
