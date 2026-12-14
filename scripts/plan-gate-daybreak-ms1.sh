@@ -56,9 +56,8 @@ fail() { checks=$((checks+1)); fails=$((fails+1)); echo "FAIL $*"; }
 need_base() {
   [ -n "${BASE_READY:-}" ] && return 0
   mkdir -p "$GATE_CACHE" || { echo "FAIL cannot create $GATE_CACHE"; exit 1; }
-  if [ -z "${MS_BASE_BIN:-}" ] || [ -z "${PLAN_LIST_ALL:-}" ]; then
-    [ -d "$GATE_CACHE/base" ] || git -C "$REPO" worktree add -q --detach "$GATE_CACHE/base" "$BASE" || { echo "FAIL base worktree"; exit 1; }
-  fi
+  # the base worktree is also read by the P7-seed and P8 probes, so it exists even when both overrides are given
+  [ -d "$GATE_CACHE/base" ] || git -C "$REPO" worktree add -q --detach "$GATE_CACHE/base" "$BASE" || { echo "FAIL base worktree"; exit 1; }
   if [ -z "${MS_BASE_BIN:-}" ]; then
     ( cd "$GATE_CACHE/base" && cargo build --locked -q -p ms-cli >&2 ) || { echo "FAIL base build"; exit 1; }
     MS_BASE_BIN="$GATE_CACHE/base/target/debug/ms"
@@ -215,7 +214,8 @@ stage_probes() {
   probe T72      20 "printf '%s\n' ms10entrsqqqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j | ms repair --ms1 -" "$JA"
   probe owed-49  2  "printf '%s\n' ${SH%?} | ms repair --ms1 -"            "$UNC"
   probe owed-51  2  "printf '%s\n' ${SH}q | ms repair --ms1 -"             "$UNC"
-  probe z-prefix 2  "printf '%s\n' ms10entrzqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7 | ms repair --ms1 -" "$UNC"
+  local Z=${C:0:9}z${C:10}   # the P2-18 leg's fixture: <C> with its 10th character z and its last character removed (49)
+  probe z-prefix 2  "printf '%s\n' ${Z%?} | ms repair --ms1 -" "$UNC"
   probe T74      2  "printf '%s\n' \"\$PH\" | ms split --phrase - -k 2 -n 3 2>/dev/null > s3.txt; s1=\$(sed -n 1p s3.txt); s2=\$(sed -n 2p s3.txt); printf '%s\n%s\n' \"\${s1%?}\" \"\$s2\" > t74.txt; ms combine --in t74.txt" \
         'note: share 1 of 2 does not pass its checksum, with more errors than `ms repair` can correct' '!is not an ms1 share string'
   probe T01      0  "ms encode --phrase - < p.txt"                        "redirect or encrypt (e.g. '> file.txt' or '| age -e ...')"
