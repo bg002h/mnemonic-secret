@@ -45,9 +45,13 @@ It replaces the base text `warning: stdout carries private key material (can spe
 encrypt (e.g. '> file.txt' or '| age -e ...')`. The toolkit's `secret_advisory.rs` line becomes
 byte-identical to this text (tk-1). The text is final through WORDING_REVIEW row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
-stdout carries a secret. That includes an `--out` stream that is standard output (`same_file(--out, Stdout)`,
-e.g. `--out /dev/stdout` on encode text, or on combine `--to entropy` or `--to ms1` text, which do not refuse it;
-BRIAN-1 *What exists*): `<ADV>` fires once, after the write (T67).
+stdout carries a secret. That includes an `--out` that names standard output as a stream: `--out` resolves
+(`metadata`) to a FIFO or character device with the device and inode of fd 1 (`/dev/stdout`, `/dev/fd/1`, a link
+to either). io-lib 0.1.3 `same_file` returns `None` for such a name, so it is not the test and `refuse_stdout_alias`
+does not refuse it. On every verb and mode that writes it (encode, repair, hashlock, split and combine, text or
+`--json`; decode), `<ADV>` fires once, after the write (T67; BRIAN-1 *What exists*). A regular file that stdout was
+redirected to is not such a stream: `--replace` writes a new file and without it the write is refused (exit 8), and
+`<ADV>` does not fire (T25). Each "`<ADV>` does not fire" in DP2, DP3 and DP5 reads "unless `--out` is such a stream".
 
 **DP2, `--out FILE` with `--json` on encode, split, repair and hashlock.** No refusal and no
 `--also-print-secret` flag (the patch's flag and its exit-8 refusal are not taken). With `--out FILE`
@@ -150,7 +154,7 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   When ms reads stdin and stdin is the same file as `--out`:
   `error: the --out file and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.`
   (each side named by `argv_guard::flag_path`, as D6).
-- Stdout alias (`refuse_stdout_alias`, its base text): always for decode; for combine only under
+- Stdout alias (`refuse_stdout_alias`, its base text): always for decode (a regular file that stdout is on); for combine only under
   `--json` or `--to phrase`.
 - `--replace` lifts only the existing-FILE refusal. The two same-file refusals and the stdout-alias refusal stand
   with it (exit 8, their texts): `ms decode --replace --out c.ms1 < c.ms1` prints the stdin same-file text.
@@ -158,8 +162,8 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
 - `--out -` means no `--out` (J6); with `--json` exit 64 as on the other verbs. `--replace` without `--out FILE`
   (absent, or `-`): exit 64, `error: --replace requires --out FILE`, checked right after J6.
 - Help texts (clap doc), exactly:
-  - decode `--out`: `Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or stdout (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json.`
-  - combine `--out`: `Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, stdout (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json.`
+  - decode `--out`: `Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json.`
+  - combine `--out`: `Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json.`
   - decode and combine `--replace`: the BRIAN-1 `--replace` help text below, byte for byte.
 
 **BRIAN-1 = (b), extended to decode and combine by BRIAN-4: an existing `--out FILE` on encode, repair, non-random hashlock, decode and combine.**
@@ -203,7 +207,7 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   `error: --random never permits --replace: a random preimage cannot be re-made, so ms never overwrites a file with it. Give --out a new name.`
 - `--replace` help text: `Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone.`
 - encode and repair `--out` help text: `Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.`
-- hashlock `--out` help text: `Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so stdout may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64).`
+- hashlock `--out` help text: `Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64).`
 - split and `hashlock --random` texts and behaviour are unchanged (`already exists; a new share set /
   a --random preimage will not overwrite it (choose another file, or move the old one first)`).
 - The gui obligation G-1 (section 10): Replace? passes `--replace`.
@@ -513,7 +517,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
 | T65 | 1.13 | D `combine_long_hrp_short_data_is_exit_2` | `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x` on stdin, `ms combine -`: rc 2; stderr's last line == the 1.13 text |
 | T66 | 1.16 | D `uppercase_erasure_is_filled` | `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on stdin, `ms repair --ms1 -`: rc 20; stdout contains `'?' -> 'q'`; stderr has the 1.9 seed-card line |
-| T67 | 1.1 DP1, *What exists* | D `out_naming_stdout_fires_the_advisory` | `ms encode --phrase - --out /dev/stdout < p.txt` with stdout a pipe: rc 0; stdout == `<C>\n`; stderr contains the DP1 text exactly once; no `ms: replaced` |
+| T67 | 1.1 DP1, *What exists* | D `out_naming_stdout_fires_the_advisory` | `ms encode --phrase - --out /dev/stdout < p.txt` with stdout a pipe: rc 0; stdout == `<C>\n`; stderr contains the DP1 text exactly once; no `ms: replaced`; the same with `ms combine --in s.txt --to ms1 --out /dev/stdout` and `ms encode --phrase - --json --out /dev/stdout`: the advisory once each; `ms combine --in s.txt --to ms1 --replace --out f > f`: no advisory |
 
 ## 8. Plan inputs (not a plan)
 Step order suggestion for the plan author: codec (MS-04/05/13/14/15/16/18, 12) -> CLI texts

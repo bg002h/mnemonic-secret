@@ -28,7 +28,7 @@
 # Usage: scripts/spec-gate-daybreak-ms1.sh [--self-test]
 # Env:   MS_BASE_BIN, MS_PATCH_BIN  prebuilt `ms` binaries (else built under GATE_CACHE)
 #        DAYBREAK_PATCH             the reference patch (default the Daybreak drop path)
-#        GATE_CACHE                 build/work dir (default /scratch/cache/spec-gate-daybreak-ms1)
+#        GATE_CACHE                 build/work dir (default /scratch/cache/spec-gate-daybreak-ms1) (created if absent)
 #        SPEC                       spec file (default design/SPEC_daybreak_ms1.md)
 #        GATE_STATIC_ONLY=1         skip `run` rows (the self-test uses it)
 set -uo pipefail
@@ -78,8 +78,8 @@ build() { # $1 = worktree dir; prints the binary path
   echo "$1/target/debug/ms"
 }
 need_bins() {
+  mkdir -p "$GATE_CACHE" || { echo "FAIL cannot create GATE_CACHE $GATE_CACHE"; exit 1; }
   [ -n "${MS_BASE_BIN:-}" ] && [ -n "${MS_PATCH_BIN:-}" ] && return 0
-  mkdir -p "$GATE_CACHE"
   if [ -z "${MS_BASE_BIN:-}" ]; then
     [ -d "$GATE_CACHE/base" ] || git -C "$REPO" worktree add -q --detach "$GATE_CACHE/base" "$BASE"
     MS_BASE_BIN=$(build "$GATE_CACHE/base") || { echo "FAIL base build"; exit 1; }
@@ -119,7 +119,7 @@ while IFS= read -r line; do
       [ "${GATE_STATIC_ONLY:-0}" = 1 ] && { run_pending=skip; continue; }
       which=${rest%% *}; rest2=${rest#* }; want=${rest2%% *}; cmd=${rest2#* }
       bin=$MS_BASE_BIN; [ "$which" = patch ] && bin=$MS_PATCH_BIN
-      run_dir=$(mktemp -d "$GATE_CACHE/run.XXXX"); mkdir -p "$run_dir/bin"; ln -s "$bin" "$run_dir/bin/ms"
+      run_dir=$(mktemp -d "$GATE_CACHE/run.XXXX") || { echo "FAIL mktemp in $GATE_CACHE"; exit 1; }; mkdir -p "$run_dir/bin"; ln -s "$bin" "$run_dir/bin/ms"
       ( cd "$run_dir" && PATH="$run_dir/bin:$PATH" bash -c "$cmd" > "$run_dir/stdout" 2> "$run_dir/stderr" < /dev/null ); rc=$?
       if [ "$rc" = "$want" ]; then ok; else fail "run $which rc=$rc want $want :: $cmd"; fi
       run_out="$run_dir/stdout"; run_err="$run_dir/stderr"; run_pending=yes ;;
