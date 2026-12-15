@@ -228,21 +228,18 @@ fn out_overwrites_and_leaves_no_stale_tail() {
     );
 }
 
-/// The three verbs that gained `--out` document it; the report verbs did not
-/// gain it (§6a rules `decode`, `verify` and `inspect` report verbs, and
-/// `combine`/`derive` emit labelled reports rather than a canonical artifact).
-/// F-285 records that `ms decode` and `ms combine` still write a recovered seed
-/// to an unprotected stdout.
+/// The artifact verbs and (Daybreak DP5, BRIAN-4) `decode` and `combine` document `--out`; `verify`,
+/// `inspect` and `derive` still do not have it.
 #[test]
-fn out_is_on_exactly_the_three_artifact_verbs() {
-    for verb in ["encode", "split", "repair"] {
+fn out_is_on_the_artifact_verbs_and_decode_and_combine() {
+    for verb in ["encode", "split", "repair", "decode", "combine"] {
         let help = ms().args([verb, "--help"]).output().unwrap();
         assert!(
             String::from_utf8_lossy(&help.stdout).contains("--out"),
             "{verb} --help must document --out"
         );
     }
-    for verb in ["decode", "verify", "inspect", "combine", "derive"] {
+    for verb in ["verify", "inspect", "derive"] {
         let out = ms()
             .args([verb, "--out", "/tmp/ms-p2-should-not-exist"])
             .write_stdin(MS1.to_string())

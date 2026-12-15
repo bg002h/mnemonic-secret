@@ -1148,7 +1148,12 @@ fn existing_out_is_refused_and_names_replace() {
     assert!(!d.path().join("nowhere").exists());
     // The refusal comes before anything is read: a bad phrase on stdin does not change it.
     let o = ms_in(d.path(), &args, "not a phrase\n");
-    assert_eq!(o.status.code(), Some(8), "dangling, bad input: {}", err_s(&o));
+    assert_eq!(
+        o.status.code(),
+        Some(8),
+        "dangling, bad input: {}",
+        err_s(&o)
+    );
     assert_eq!(err_s(&o), want("encode"));
 
     let d = tempfile::tempdir().unwrap();
@@ -1352,7 +1357,7 @@ fn hashlock_emit_record_without_card_and_out_file_is_usage() {
     assert_eq!(v["phrase_record"], TRAIL_RECORD, "{v}");
 }
 
-/// T59 (spec 1.1 *What exists*), plan row P5-15 (the decode leg is in P6). Mutants: a directory, a
+/// T59 (spec 1.1 *What exists*), plan row P5-15 (the decode leg is the P6 extension at its end). Mutants: a directory, a
 /// socket or a loop named as existing (exit 8, names `--replace`).
 #[test]
 fn out_directory_socket_or_link_loop_is_a_write_failure() {
@@ -1397,6 +1402,21 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
     assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
     assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
     assert!(!err_s(&o).contains("already exists"), "{}", err_s(&o));
+
+    // P6 leg: `ms decode --out dd < c.ms1` is a write failure too.
+    let o = ms_in(
+        d.path(),
+        &["decode", "--out", "dd"],
+        &format!("{ZERO_CARD}\n"),
+    );
+    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    assert!(
+        err_s(&o)
+            .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
+        "{}",
+        err_s(&o)
+    );
+    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
 }
 
 /// T60 (spec 1.1 *What exists*), plan row P5-16. Mutant: `Path::exists` used (a FIFO refused, exit 8).
@@ -1459,8 +1479,8 @@ fn out_dev_null_is_not_an_existing_file() {
     );
 }
 
-/// T67 (spec 1.1 DP1, *What exists*), plan row P5-18 (encode, repair, split and hashlock legs; combine
-/// and decode are in P6). stdout is a pipe. Mutants: `/dev/stdout` treated as a file (no advisory);
+/// T67 (spec 1.1 DP1, *What exists*), plan row P5-18 (encode, repair, split and hashlock legs; the
+/// combine and decode legs are the P6 extension at its end). stdout is a pipe. Mutants: `/dev/stdout` treated as a file (no advisory);
 /// the advisory twice; the stream rule applied to encode and combine only.
 #[test]
 fn out_naming_stdout_fires_the_advisory() {
@@ -1534,6 +1554,49 @@ fn out_naming_stdout_fires_the_advisory() {
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert!(out_s(&o).contains(PLATE_ZERO), "{}", out_s(&o));
     assert_eq!(count_lines(&err_s(&o), &p), 1, "{}", err_s(&o));
+
+    // P6 legs: combine and decode (plan row P6, T67).
+    std::fs::write(d.path().join("s.txt"), format!("{}\n", entr_set())).unwrap();
+    let o = ms_in(
+        d.path(),
+        &[
+            "combine",
+            "--in",
+            "s.txt",
+            "--to",
+            "ms1",
+            "--out",
+            "/dev/stdout",
+        ],
+        "",
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(out_s(&o), format!("{ZERO_CARD}\n"));
+    assert_eq!(count_lines(&err_s(&o), &p), 1, "{}", err_s(&o));
+    assert!(!err_s(&o).contains("ms: replaced"), "{}", err_s(&o));
+
+    let o = ms_in(
+        d.path(),
+        &["decode", "--out", "/dev/stdout"],
+        &format!("{ZERO_CARD}\n"),
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert!(out_s(&o).contains(PH), "{}", out_s(&o));
+    assert_eq!(count_lines(&err_s(&o), &p), 1, "{}", err_s(&o));
+
+    // A regular file that stdout was redirected to is not a stream: `--replace` writes a new file
+    // and the advisory does not fire.
+    let o = StdCommand::new("bash")
+        .current_dir(d.path())
+        .args([
+            "-c",
+            "$MS combine --in s.txt --to ms1 --replace --out f > f",
+        ])
+        .env("MS", MS)
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert!(!err_s(&o).contains(EM), "{}", err_s(&o));
 }
 
 /// `<PL>` for the zero preimage (`ms hashlock --hex` of 64 zeros).

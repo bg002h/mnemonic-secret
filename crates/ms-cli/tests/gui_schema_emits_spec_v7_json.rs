@@ -251,7 +251,7 @@ fn flags_of<'a>(v: &'a serde_json::Value, verb: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn the_schema_names_every_flag_p2_added_and_the_total_is_73() {
+fn the_schema_names_every_flag_p2_added_and_the_total_is_77() {
     let v = schema_json();
     for verb in MATERIAL_VERBS {
         let flags = flags_of(&v, verb);
@@ -264,15 +264,15 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_73() {
             "{verb} must carry --allow-argv-secret in the schema; has {flags:?}"
         );
     }
-    for verb in ["encode", "split", "repair"] {
+    for verb in ["encode", "split", "repair", "decode", "combine"] {
         assert!(
             flags_of(&v, verb).contains(&"--out"),
             "{verb} must carry --out in the schema"
         );
     }
-    // Daybreak BRIAN-1: `--replace` is on encode, repair and hashlock and on no other verb
-    // (decode and combine gain it in P6); there is no `--also-print-secret` anywhere.
-    for verb in ["encode", "repair", "hashlock"] {
+    // Daybreak BRIAN-1 and BRIAN-4: `--replace` is on encode, repair, hashlock, decode and combine
+    // and on no other verb; there is no `--also-print-secret` anywhere.
+    for verb in ["encode", "repair", "hashlock", "decode", "combine"] {
         assert!(
             flags_of(&v, verb).contains(&"--replace"),
             "{verb} must carry --replace in the schema"
@@ -281,10 +281,10 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_73() {
     for sc in v["subcommands"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
         let flags = flags_of(&v, name);
-        if !["encode", "repair", "hashlock"].contains(&name) {
+        if !["encode", "repair", "hashlock", "decode", "combine"].contains(&name) {
             assert!(
                 !flags.contains(&"--replace"),
-                "{name} must not carry --replace yet"
+                "{name} must not carry --replace"
             );
         }
         assert!(
@@ -302,8 +302,9 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_73() {
         .map(|s| s["flags"].as_array().map(|a| a.len()).unwrap_or(0))
         .sum();
     assert_eq!(
-        total, 73,
-        "(Daybreak P5: 70 plus --replace on encode, repair and hashlock.) \
+        total, 77,
+        "(Daybreak: 70 plus --out x2 (decode, combine) and --replace x5 (encode, repair, hashlock, \
+         decode, combine).) \
          36 before P2, plus --in x8, --allow-argv-secret x8 and --out x3 (55), \
          plus `ms hashlock`'s FIFTEEN (--hashlock-phrase, \
          --hashlock-phrase-stdin, --hex, --in, --random, --method, --out, \
