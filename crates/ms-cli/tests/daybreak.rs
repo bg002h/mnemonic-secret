@@ -1401,8 +1401,17 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &format!("{PH}\n"),
     );
     assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    // The text between the prefix and `(os error 40)` is the C library's own:
+    // glibc says "Too many levels of symbolic links", musl "Symbolic link loop".
     assert!(
-        err_s(&o).contains("Too many levels of symbolic links (os error 40)"),
+        err_s(&o).contains("ms: cannot write the output: the --out file: "),
+        "{}",
+        err_s(&o)
+    );
+    assert!(err_s(&o).contains("(os error 40)"), "{}", err_s(&o));
+    assert!(
+        err_s(&o).contains("Too many levels of symbolic links")
+            || err_s(&o).contains("Symbolic link loop"),
         "{}",
         err_s(&o)
     );
