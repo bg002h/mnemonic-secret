@@ -413,7 +413,8 @@ fn shares() -> Vec<String> {
 fn repair_of_a_share_plate_is_0_or_20() {
     let set = shares();
     let share = &set[0];
-    assert!(!share.starts_with("ms12s"), "a distributed share: {share}");
+    // Layout: "ms1" + threshold + 4-char random id + share index (byte 8).
+    assert_ne!(share.as_bytes()[8], b's', "a distributed share: {share}");
     let o = ms(&["repair", "--ms1", "-"], share);
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     assert!(String::from_utf8_lossy(&o.stdout).contains(share.as_str()));
