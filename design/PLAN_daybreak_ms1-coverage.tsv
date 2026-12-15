@@ -83,6 +83,7 @@ the development build`). In the repair example, the stderr advisory line reads `
 (the patch shows its own advisory there).	1	P7-01
 - FILE holds the one secret line plus `\n`: decode the phrase (a preimage card: 	1	P6-01
 `--to` form (phrase, entropy hex or the one ms1; a preimage under `--to phrase`:	1	P6-09
+- An existing FILE follows BRIAN-1 below (BRIAN-4, 2026-12-13: "overwrite must be confirmed with --replace for all	1	P6-06
 constellation"; it replaces A2's R3a overwrite). Without `--replace` it is refus	1	P6-06
 `error: the --out file already exists; ms decode will not overwrite it (choose a	1	P6-06
 (`ms combine` on combine), and the write is exclusive (`create_new`, 0600). With	1	P6-17
@@ -291,7 +292,7 @@ Tests pin it by `contains("BCH checksum invalid")` only (the `codex32_friendly.r
 | 8 | repair with `?` | exit 2 (`invalid character '?'` uppercase, `mixed case a	3	P4-04
 | 9 | combine of a non-`ms` HRP set | recovered (exit 0) | exit 2 `wrong HRP` |	3	P2-01
 | 10 | repair of mixed case | corrected (exit 20) | exit 2 mixed case |	3	P2-07
-| 11 | panics | inspect long-HRP exit 101; split RNG failure exit 101 | exit 2; 	3	P2-10
+| 11 | panics | inspect long-HRP exit 101; split RNG failure exit 101 | exit 2; 	3	P2-10 (the split half) and P2-04 (the inspect half)
 | 12 | Rust API (a by-value `match` on `Payload` becomes E0509; callers per sect	3	P1-02
 | 13 | versions | ms-codec 0.10.3, ms-cli 0.24.0 | 0.11.0, 0.25.0 |	3	P8-01
 | 14 | `hashlock --hashlock-phrase-stdin --emit-record --no-engraving-card --jso	3	P5-13
