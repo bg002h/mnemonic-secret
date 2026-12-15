@@ -363,8 +363,9 @@ fn repair_of_a_corrected_non_card_is_22() {
     assert!(err.contains("NOT an ms1 card"), "{err}");
     // Spec 1.9, byte for byte: the not-a-card line replaces the seed-card line.
     assert!(
-        err.lines().any(|l| l
-            == "repair: correction UNVERIFIED \u{2014} do not use or engrave this result"),
+        err.lines().any(
+            |l| l == "repair: correction UNVERIFIED \u{2014} do not use or engrave this result"
+        ),
         "{err}"
     );
     assert!(!err.contains("cannot be self-verified"), "{err}");
@@ -438,11 +439,12 @@ fn repair_of_a_share_plate_is_0_or_20() {
     assert!(!err.contains("NOT an ms1"), "{err}");
     // Spec 1.9, byte for byte.
     assert!(
-        err.lines().any(|l| l
-            == "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be \
+        err.lines().any(|l| {
+            l == "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be \
                 self-verified; recombine it with the other shares (ms combine) and confirm the \
                 recovered seed's address/xpub or the preimage's ms hashlock digest against a \
-                trusted policy before use; BIP-93 recommends confirming a corrected codex32 string"),
+                trusted policy before use; BIP-93 recommends confirming a corrected codex32 string"
+        }),
         "{err}"
     );
     assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("{share}\n"));

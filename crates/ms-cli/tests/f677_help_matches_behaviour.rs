@@ -127,7 +127,11 @@ fn fixtures(dir: &Path, verb: &str) {
     let ja = bip39::Mnemonic::from_entropy_in(bip39::Language::Japanese, &[0u8; 16]).unwrap();
     w("phrase-ja.txt", &ja.to_string());
     w("entropy.hex", "00000000000000000000000000000000");
-    w("card.ms1", &format!("{CANON}\n"));
+    // `encode --out` refuses an existing file (BRIAN-1), and encode's own example writes card.ms1:
+    // under `encode` it must not be a fixture.
+    if verb != "encode" {
+        w("card.ms1", &format!("{CANON}\n"));
+    }
     let grouped: String = CANON
         .chars()
         .enumerate()

@@ -732,7 +732,11 @@ fn missing_share_symbols_produce_an_unverified_candidate_only() {
     let out = out_s(&o);
     assert_eq!(out.matches("'?' -> 'q'").count(), 8, "{out}");
     assert_eq!(last_line(&out), ZERO_CARD, "{out}");
-    assert!(err_s(&o).lines().any(|l| l == SEED_CARD_LINE), "{}", err_s(&o));
+    assert!(
+        err_s(&o).lines().any(|l| l == SEED_CARD_LINE),
+        "{}",
+        err_s(&o)
+    );
 }
 
 /// T42 (spec 1.16), plan row P4-05. Mutant: solves for the erasures and ignores the substitution.
@@ -781,7 +785,11 @@ fn nine_erasures_or_wrong_length_is_uncorrectable() {
         "ms?0entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
     );
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
-    assert!(err_s(&o).starts_with("error: wrong HRP: got \""), "{}", err_s(&o));
+    assert!(
+        err_s(&o).starts_with("error: wrong HRP: got \""),
+        "{}",
+        err_s(&o)
+    );
 }
 
 /// T45 (spec 1.16), plan row P4-07. Mutant: the lowercase string still says `mixed case` (the base
@@ -817,7 +825,11 @@ fn uppercase_erasure_is_filled() {
     );
     assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
     assert!(out_s(&o).contains("'?' -> 'q'"), "{}", out_s(&o));
-    assert!(err_s(&o).lines().any(|l| l == SEED_CARD_LINE), "{}", err_s(&o));
+    assert!(
+        err_s(&o).lines().any(|l| l == SEED_CARD_LINE),
+        "{}",
+        err_s(&o)
+    );
 }
 
 /// T34 (spec 1.9), plan row P4-09. Mutant: one advice line for every kind. The not-a-card line is
@@ -835,15 +847,25 @@ fn erasure_repair_is_unverified_and_advice_matches_kind() {
     assert!(!err.contains("K-of-N"), "{err}");
 
     // `<C>` with one `?`: the seed-card line.
-    let o = ms(&["repair", "--ms1", "-"], &with_chars_at(ZERO_CARD, 12..=12, '?'));
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        &with_chars_at(ZERO_CARD, 12..=12, '?'),
+    );
     assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
     let err = err_s(&o);
     assert!(err.lines().any(|l| l == SEED_CARD_LINE), "{err}");
     assert!(!err.contains("--no-engraving-card"), "{err}");
 
     // The share with position 12 substituted: the share line.
-    let sub = if SHARE_OF_PH.as_bytes()[12] == b'q' { 'p' } else { 'q' };
-    let o = ms(&["repair", "--ms1", "-"], &with_chars_at(SHARE_OF_PH, 12..=12, sub));
+    let sub = if SHARE_OF_PH.as_bytes()[12] == b'q' {
+        'p'
+    } else {
+        'q'
+    };
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        &with_chars_at(SHARE_OF_PH, 12..=12, sub),
+    );
     assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
     let err = err_s(&o);
     assert!(err.lines().any(|l| l == SHARE_LINE), "{err}");
@@ -924,7 +946,9 @@ fn split_out_json_prints_no_shares() {
     let d = tempfile::tempdir().unwrap();
     let o = ms_in(
         d.path(),
-        &["split", "--phrase", "-", "-k", "2", "-n", "3", "--out", "s.txt", "--json"],
+        &[
+            "split", "--phrase", "-", "-k", "2", "-n", "3", "--out", "s.txt", "--json",
+        ],
         &format!("{PH}\n"),
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
@@ -965,7 +989,9 @@ fn hashlock_out_json_omits_the_preimage() {
     let d = tempfile::tempdir().unwrap();
     let o = ms_in(
         d.path(),
-        &["hashlock", "--hex", "-", "--kind", "sha256", "--out", "h.ms1", "--json"],
+        &[
+            "hashlock", "--hex", "-", "--kind", "sha256", "--out", "h.ms1", "--json",
+        ],
         &format!("{ZERO_HEX}\n"),
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
@@ -1040,7 +1066,15 @@ fn repair_out_text_prints_no_report() {
     )
     .unwrap()
     .to_string();
-    let damaged = with_chars_at(&good, 12..=12, if good.as_bytes()[12] == b'q' { 'p' } else { 'q' });
+    let damaged = with_chars_at(
+        &good,
+        12..=12,
+        if good.as_bytes()[12] == b'q' {
+            'p'
+        } else {
+            'q'
+        },
+    );
     let o = ms_in(
         d.path(),
         &["repair", "--ms1", "-", "--out", "nc.ms1"],
@@ -1050,11 +1084,15 @@ fn repair_out_text_prints_no_report() {
     assert_eq!(out_s(&o), "");
     let err = err_s(&o);
     assert!(
-        err.lines().any(|l| l
-            == "repair: correction UNVERIFIED \u{2014} do not use or engrave this result"),
+        err.lines().any(
+            |l| l == "repair: correction UNVERIFIED \u{2014} do not use or engrave this result"
+        ),
         "{err}"
     );
-    assert!(err.contains("was not written: the corrected string is not a card"), "{err}");
+    assert!(
+        err.contains("was not written: the corrected string is not a card"),
+        "{err}"
+    );
     assert!(!err.contains("wrote the private file"), "{err}");
     assert!(!d.path().join("nc.ms1").exists());
 }
@@ -1069,11 +1107,21 @@ fn existing_out_is_refused_and_names_replace() {
         )
     };
     let cases: [(&str, Vec<&str>, String); 3] = [
-        ("encode", vec!["encode", "--phrase", "-", "--out", "o.txt"], format!("{PH}\n")),
-        ("repair", vec!["repair", "--ms1", "-", "--out", "o.txt"], format!("{ZERO_CARD}\n")),
+        (
+            "encode",
+            vec!["encode", "--phrase", "-", "--out", "o.txt"],
+            format!("{PH}\n"),
+        ),
+        (
+            "repair",
+            vec!["repair", "--ms1", "-", "--out", "o.txt"],
+            format!("{ZERO_CARD}\n"),
+        ),
         (
             "hashlock",
-            vec!["hashlock", "--hex", "-", "--kind", "sha256", "--out", "o.txt"],
+            vec![
+                "hashlock", "--hex", "-", "--kind", "sha256", "--out", "o.txt",
+            ],
             format!("{ZERO_HEX}\n"),
         ),
     ];
@@ -1084,7 +1132,10 @@ fn existing_out_is_refused_and_names_replace() {
         assert_eq!(o.status.code(), Some(8), "{verb}: {}", err_s(&o));
         assert_eq!(err_s(&o), want(verb), "{verb}");
         assert_eq!(out_s(&o), "", "{verb}");
-        assert_eq!(std::fs::read_to_string(d.path().join("o.txt")).unwrap(), "old\n");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("o.txt")).unwrap(),
+            "old\n"
+        );
     }
 
     // Plan leg: a dangling symlink, a hard link and a symlink to a regular file are refused too.
@@ -1102,7 +1153,10 @@ fn existing_out_is_refused_and_names_replace() {
     let o = ms_in(d.path(), &args, &format!("{PH}\n"));
     assert_eq!(o.status.code(), Some(8), "hard link: {}", err_s(&o));
     assert_eq!(err_s(&o), want("encode"));
-    assert_eq!(std::fs::read_to_string(d.path().join("other")).unwrap(), "old\n");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("other")).unwrap(),
+        "old\n"
+    );
 
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("target"), "old\n").unwrap();
@@ -1110,7 +1164,10 @@ fn existing_out_is_refused_and_names_replace() {
     let o = ms_in(d.path(), &args, &format!("{PH}\n"));
     assert_eq!(o.status.code(), Some(8), "symlink: {}", err_s(&o));
     assert_eq!(err_s(&o), want("encode"));
-    assert_eq!(std::fs::read_to_string(d.path().join("target")).unwrap(), "old\n");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("target")).unwrap(),
+        "old\n"
+    );
 
     // Under `--json` stdout is the Refused envelope only.
     let d = tempfile::tempdir().unwrap();
@@ -1155,8 +1212,14 @@ fn replace_without_out_is_a_usage_error() {
     let d = tempfile::tempdir().unwrap();
     let want = "error: --replace requires --out FILE\n";
     for (args, stdin) in [
-        (vec!["repair", "--ms1", "-", "--replace"], format!("{ZERO_CARD}\n")),
-        (vec!["encode", "--phrase", "-", "--replace", "--out", "-"], format!("{PH}\n")),
+        (
+            vec!["repair", "--ms1", "-", "--replace"],
+            format!("{ZERO_CARD}\n"),
+        ),
+        (
+            vec!["encode", "--phrase", "-", "--replace", "--out", "-"],
+            format!("{PH}\n"),
+        ),
         (
             vec!["hashlock", "--hex", "-", "--kind", "sha256", "--replace"],
             format!("{ZERO_HEX}\n"),
@@ -1195,7 +1258,11 @@ fn also_print_secret_is_not_an_option() {
     for verb in ["encode", "split", "repair", "hashlock"] {
         let o = ms_in(d.path(), &[verb, "--also-print-secret"], "");
         assert_eq!(o.status.code(), Some(64), "{verb}: {}", err_s(&o));
-        assert!(err_s(&o).contains("unexpected argument"), "{verb}: {}", err_s(&o));
+        assert!(
+            err_s(&o).contains("unexpected argument"),
+            "{verb}: {}",
+            err_s(&o)
+        );
     }
 }
 
@@ -1206,7 +1273,14 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
     let d = tempfile::tempdir().unwrap();
     let o = ms_in(
         d.path(),
-        &["hashlock", "--hashlock-phrase-stdin", "--emit-record", "--out", "h.ms1", "--json"],
+        &[
+            "hashlock",
+            "--hashlock-phrase-stdin",
+            "--emit-record",
+            "--out",
+            "h.ms1",
+            "--json",
+        ],
         "trail\n",
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
@@ -1229,7 +1303,10 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
         err.lines().next().unwrap(),
         "THE PREIMAGE -- the secret -- is in h.ms1. THIS CARD CARRIES THE PHRASE RECORD -- also secret. The JSON on stdout carries only public fields."
     );
-    assert!(err.contains(&format!("record (phrase): {TRAIL_RECORD}\n")), "{err}");
+    assert!(
+        err.contains(&format!("record (phrase): {TRAIL_RECORD}\n")),
+        "{err}"
+    );
     assert!(err.contains("THIS RECORD CARRIES THE PHRASE."), "{err}");
     assert!(!err.contains("warning: stdout"), "{err}");
 }
@@ -1239,7 +1316,12 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
 #[test]
 fn hashlock_emit_record_without_card_and_out_file_is_usage() {
     let d = tempfile::tempdir().unwrap();
-    let base = ["hashlock", "--hashlock-phrase-stdin", "--emit-record", "--no-engraving-card"];
+    let base = [
+        "hashlock",
+        "--hashlock-phrase-stdin",
+        "--emit-record",
+        "--no-engraving-card",
+    ];
     let mut text = base.to_vec();
     text.extend_from_slice(&["--out", "h.ms1"]);
     let o = ms_in(d.path(), &text, "trail\n");
@@ -1276,7 +1358,8 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
     let o = ms_in(d.path(), &args, &format!("{PH}\n"));
     assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
     assert!(
-        err_s(&o).contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
+        err_s(&o)
+            .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
         "{}",
         err_s(&o)
     );
@@ -1324,16 +1407,31 @@ fn out_fifo_is_a_stream_written_without_replace() {
         let ff2 = ff.clone();
         let reader = std::thread::spawn(move || {
             let mut s = String::new();
-            std::fs::File::open(ff2).unwrap().read_to_string(&mut s).unwrap();
+            std::fs::File::open(ff2)
+                .unwrap()
+                .read_to_string(&mut s)
+                .unwrap();
             s
         });
         let mut args = vec!["encode", "--phrase", "-", "--out", "ff"];
         args.extend(extra);
         let o = ms_in(d.path(), &args, &format!("{PH}\n"));
         assert_eq!(o.status.code(), Some(0), "{extra:?}: {}", err_s(&o));
-        assert_eq!(reader.join().unwrap(), format!("{ZERO_CARD}\n"), "{extra:?}");
-        assert!(!err_s(&o).contains("ms: replaced"), "{extra:?}: {}", err_s(&o));
-        assert!(!err_s(&o).contains("already exists"), "{extra:?}: {}", err_s(&o));
+        assert_eq!(
+            reader.join().unwrap(),
+            format!("{ZERO_CARD}\n"),
+            "{extra:?}"
+        );
+        assert!(
+            !err_s(&o).contains("ms: replaced"),
+            "{extra:?}: {}",
+            err_s(&o)
+        );
+        assert!(
+            !err_s(&o).contains("already exists"),
+            "{extra:?}: {}",
+            err_s(&o)
+        );
     }
 }
 
@@ -1394,16 +1492,39 @@ fn out_naming_stdout_fires_the_advisory() {
 
     let o = ms_in(
         d.path(),
-        &["split", "--phrase", "-", "-k", "2", "-n", "3", "--out", "/dev/stdout"],
+        &[
+            "split",
+            "--phrase",
+            "-",
+            "-k",
+            "2",
+            "-n",
+            "3",
+            "--out",
+            "/dev/stdout",
+        ],
         &format!("{PH}\n"),
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
-    assert_eq!(out_s(&o).lines().filter(|l| l.starts_with("ms1")).count(), 3, "{}", out_s(&o));
+    assert_eq!(
+        out_s(&o).lines().filter(|l| l.starts_with("ms1")).count(),
+        3,
+        "{}",
+        out_s(&o)
+    );
     assert_eq!(count_lines(&err_s(&o), &p), 1, "{}", err_s(&o));
 
     let o = ms_in(
         d.path(),
-        &["hashlock", "--hex", "-", "--kind", "sha256", "--out", "/dev/stdout"],
+        &[
+            "hashlock",
+            "--hex",
+            "-",
+            "--kind",
+            "sha256",
+            "--out",
+            "/dev/stdout",
+        ],
         &format!("{ZERO_HEX}\n"),
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
@@ -1412,7 +1533,8 @@ fn out_naming_stdout_fires_the_advisory() {
 }
 
 /// `<PL>` for the zero preimage (`ms hashlock --hex` of 64 zeros).
-const PLATE_ZERO: &str = "ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk";
+const PLATE_ZERO: &str =
+    "ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk";
 
 fn help_of(args: &[&str]) -> String {
     let o = ms(args, "");
@@ -1442,7 +1564,10 @@ fn out_and_replace_help_texts_are_exact() {
     let h = help_of(&["split", "--help"]);
     assert!(!h.contains("--replace"), "{h}");
     assert!(!h.contains("Write a new owner-only file (0600)."), "{h}");
-    assert!(h.contains("FILE must not exist: each run draws a new share set"), "{h}");
+    assert!(
+        h.contains("FILE must not exist: each run draws a new share set"),
+        "{h}"
+    );
 }
 
 /// Plan row P5-20 (spec 1.1 help texts). Mutants: `--json` help keeps "It carries the secret." alone;

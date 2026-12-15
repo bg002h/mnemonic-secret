@@ -113,11 +113,13 @@ impl clap::builder::TypedValueParser for SeparatorParser {
 #[derive(Serialize)]
 pub struct EncodeJson<'a> {
     pub schema_version: &'static str,
-    pub ms1: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms1: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<&'a str>,
     pub word_count: usize,
-    pub entropy_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entropy_hex: Option<String>,
 }
 
 /// Structured output for `ms split --json` (SPEC_ms_v0_2_kofn §3).
@@ -125,7 +127,8 @@ pub struct EncodeJson<'a> {
 #[derive(Serialize)]
 pub struct SplitJson<'a> {
     pub schema_version: &'static str,
-    pub shares: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shares: Option<Vec<String>>,
     pub k: u8,
     pub n: usize,
     pub id: String,
@@ -305,10 +308,10 @@ mod tests {
     fn encode_json_serializes_correctly() {
         let j = EncodeJson {
             schema_version: "1",
-            ms1: "ms10entrs...",
+            ms1: Some("ms10entrs..."),
             language: Some("english"),
             word_count: 12,
-            entropy_hex: "00".repeat(16),
+            entropy_hex: Some("00".repeat(16)),
         };
         let s = serde_json::to_string(&j).unwrap();
         assert!(s.starts_with("{\"schema_version\":\"1\""));
@@ -320,10 +323,10 @@ mod tests {
     fn encode_json_omits_language_for_hex_input() {
         let j = EncodeJson {
             schema_version: "1",
-            ms1: "ms10...",
+            ms1: Some("ms10..."),
             language: None,
             word_count: 12,
-            entropy_hex: "00".repeat(16),
+            entropy_hex: Some("00".repeat(16)),
         };
         let s = serde_json::to_string(&j).unwrap();
         assert!(!s.contains("language"));

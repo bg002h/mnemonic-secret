@@ -266,7 +266,10 @@ fn hashlock_out_and_json_card_carries_no_form_of_the_preimage() {
     let o = hashlock(&["--out", fs, "--json"]);
     assert_eq!(o.status.code(), Some(0));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert!(v.get("preimage_hex").is_none(), "DP2: the JSON omits preimage_hex");
+    assert!(
+        v.get("preimage_hex").is_none(),
+        "DP2: the JSON omits preimage_hex"
+    );
     let se = text(&o.stderr);
     assert!(!se.contains(HEX32), "the hex preimage is on stderr:\n{se}");
     assert_eq!(
