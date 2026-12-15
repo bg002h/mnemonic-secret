@@ -167,7 +167,7 @@ pub(crate) fn resolve_secret_payload(
 
     let (entropy, language_for_card): (Zeroizing<Vec<u8>>, Option<&'static str>) =
         if let Some(src) = phrase_source {
-            let phrase: Zeroizing<String> = read_phrase_input(src)?;
+            let phrase = read_phrase_input(src)?;
             let lang: Language = language.into();
             // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+
             // Zeroize; tracked at FOLLOWUP `rust-bip39-mnemonic-zeroize-upstream`
@@ -193,9 +193,7 @@ pub(crate) fn resolve_secret_payload(
                 Some(language.as_str()),
             )
         } else if let Some(hex_arg) = hex {
-            let hex_str = Zeroizing::new(read_input(
-                Source::new(Some(hex_arg), None).on("--hex").verb(name),
-            )?);
+            let hex_str = read_input(Source::new(Some(hex_arg), None).on("--hex").verb(name))?;
             let bytes = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             (bytes, None)
         } else {

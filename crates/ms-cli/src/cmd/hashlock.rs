@@ -337,8 +337,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     .verb("hashlock"),
             )?;
             let (_tag, payload) = ms_codec::decode(&s)?;
-            match payload {
-                Payload::Preimage(x) => Ok(Derived { x, method: None, phrase_chars: None, source: "preimage supplied (ms1 plate)",
+            match payload.into_preimage() {
+                Some(x) => Ok(Derived { x, method: None, phrase_chars: None, source: "preimage supplied (ms1 plate)",
                     phrase: None }),
                 _ => Err(CliError::BadInput(
                     "that is a seed backup, not a hashlock preimage; a preimage plate reads ms10hash... (32 bytes, 64 hex characters)".to_string(),

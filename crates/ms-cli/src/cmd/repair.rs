@@ -157,11 +157,11 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
     // `read_input` handles the `-` stdin sentinel (single line / trimmed).
     // cycle-15 Lane M (slug #6): the ms1 intake IS secret material — scrub on drop.
-    let original: Zeroizing<String> = Zeroizing::new(read_input(
+    let original: crate::parse::LockedInput = read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
             .on("--ms1")
             .verb("repair"),
-    )?);
+    )?;
 
     // `decode_with_correction` performs BCH correction internally; HRP /
     // length / BCH-uncorrectable rejections surface as `ms_codec::Error`
@@ -198,7 +198,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // ms1 is single-chunk → exactly one RepairDetail with `chunk_index = 0`.
     let report = RepairDetail {
         chunk_index: 0,
-        original_chunk: original.clone(),
+        original_chunk: Zeroizing::new(original.as_str().to_string()),
         corrected_chunk: corrected_chunk.clone(),
         corrected_positions,
     };

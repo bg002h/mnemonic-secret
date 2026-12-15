@@ -82,7 +82,7 @@ pub fn decode(s: &str) -> Result<(Tag, Payload)> {
     // already-moved-from buffer while allocating an EXTRA un-scrubbed heap copy
     // — net theater. The move is strictly fewer copies and byte-identical wire
     // behavior (`Payload::Entr(Vec<u8>)` shape is unchanged — bare-by-design per
-    // the deferred public-API slug; callers wrap at their use site, see payload.rs).
+    // the deferred public-API slug; the enum wipes its owned bytes on drop, see payload.rs).
     let payload = match *tag.as_bytes() {
         // Rule 6b (SPEC_ms_hashlock §1 rule 2): a single's tag must name the
         // kind its prefix byte carries. Checked BEFORE the per-tag arms so a
@@ -99,28 +99,19 @@ pub fn decode(s: &str) -> Result<(Tag, Payload)> {
             payload
         }
         x if x == TAG_ENTR => {
-            match payload {
-                Payload::Entr(data) => {
-                    let p = Payload::Entr(data);
-                    // §4 rule 10: validate payload length.
-                    p.validate()?;
-                    p
-                }
-                Payload::Mnem { language, entropy } => {
-                    let p = Payload::Mnem { language, entropy };
-                    // §4 rule 10: validate (language range + entropy length).
-                    p.validate()?;
-                    p
-                }
+            match &payload {
+                // §4 rule 10: validate payload length (and the Mnem language range).
+                Payload::Entr(_) | Payload::Mnem { .. } => payload.validate()?,
                 // Unreachable: rule 6b above refused the mismatch. Kept as a
                 // typed error, never a panic.
                 other => {
                     return Err(Error::TagKindMismatch {
                         tag: x,
-                        prefix: crate::envelope::prefix_of(&other),
+                        prefix: crate::envelope::prefix_of(other),
                     })
                 }
             }
+            payload
         }
         _ => {
             return Err(Error::UnknownTag {

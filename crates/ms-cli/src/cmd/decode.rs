@@ -56,14 +56,12 @@ pub struct DecodeArgs {
 /// Run `ms decode`.
 pub fn run(args: DecodeArgs) -> Result<u8> {
     use zeroize::Zeroizing;
-    // Note: `ms1` is the codex32 string, not directly secret-bearing,
-    // but it's encrypted-form-equivalent (an attacker with this string
-    // can recover the entropy). Wrap defensively.
-    let ms1: Zeroizing<String> = Zeroizing::new(read_input(
+    // An ms1 card is private recovery material: pinned and scrubbed by its owner.
+    let ms1: crate::parse::LockedInput = read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
             .on(crate::argv_guard::CH_POSITIONAL)
             .verb("decode"),
-    )?);
+    )?;
 
     let (cli_lang, defaulted) = match args.language {
         Some(l) => (l, false),
@@ -105,17 +103,18 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
             (wire_cli_lang, false)
         }
         // A preimage is rendered by `emit_preimage`, never as words, and the
-        // verb RETURNS here: the second match below (entropy extraction) is
-        // never reached for this kind and keeps its catch-all (SPEC_ms_hashlock §5).
+        // verb RETURNS here: the entropy extraction below is never reached for this kind
+        // (SPEC_ms_hashlock §5).
         Payload::Preimage(x) => return emit_preimage(x, args.json),
         // ms_codec::Payload is #[non_exhaustive]; guard against future variants.
         _ => unreachable!("ms-codec decode returned unknown Payload variant"),
     };
-    let entropy: Zeroizing<Vec<u8>> = match payload {
-        Payload::Entr(b) => Zeroizing::new(b),
-        Payload::Mnem { entropy, .. } => Zeroizing::new(entropy),
-        _ => unreachable!("ms-codec decode returned unknown Payload variant"),
-    };
+    // The wire language was read from `&payload` above, so the byte `into_entropy` also returns is
+    // not needed here.
+    let entropy: Zeroizing<Vec<u8>> = payload
+        .into_entropy()
+        .expect("seed variant checked above")
+        .0;
 
     let lang: Language = effective_lang.into();
     // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+Zeroize;

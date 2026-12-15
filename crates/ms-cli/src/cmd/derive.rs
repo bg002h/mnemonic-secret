@@ -480,11 +480,11 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // consistent `(effective_lang, effective_lang_defaulted)` for the labels.
     let (mnemonic, effective_lang, effective_lang_defaulted): (Mnemonic, CliLanguage, bool) =
         if let Some(h) = &hex_arg {
-            let hex_str = Zeroizing::new(read_input(
+            let hex_str = read_input(
                 Source::new(Some(h.as_str()), None)
                     .on("--hex")
                     .verb("derive"),
-            )?);
+            )?;
             let entropy = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             let m = Mnemonic::from_entropy_in(lang, &entropy[..]).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
@@ -497,7 +497,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
             let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
         } else {
-            let ms1 = Zeroizing::new(read_input(ms1_src)?);
+            let ms1 = read_input(ms1_src)?;
             let (_tag, payload) = ms_codec::decode(&ms1)?;
             // H4: the WIRE language byte is authoritative for Payload::Mnem; a
             // --language-default fix would derive the WRONG fingerprint for a
@@ -522,7 +522,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // the side channel (`pp_admitted`) is consulted before the placeholder.
     // F-687: without the override, `--passphrase -` is stdin (it used to be
     // the literal one-character passphrase) and `@env:VAR` the environment.
-    let passphrase: Zeroizing<String> =
+    let passphrase =
         crate::passphrase_input::resolve_or_empty(pp_value, args.passphrase_stdin, pp_admitted)?;
 
     // Derive (signing context required for fingerprint/derive_priv/from_priv).

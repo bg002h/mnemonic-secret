@@ -529,7 +529,7 @@ impl Codex32String {
 }
 
 /// A codex32 string, split into its constituent partrs
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Parts<'s> {
     hrp: &'s str,
     threshold: usize,
@@ -537,6 +537,15 @@ pub struct Parts<'s> {
     share_index: Fe,
     payload: &'s str,
     checksum: &'s str,
+}
+
+impl fmt::Debug for Parts<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Parts")
+            .field("threshold", &self.threshold)
+            .field("data", &"[REDACTED]")
+            .finish()
+    }
 }
 
 impl<'s> Parts<'s> {

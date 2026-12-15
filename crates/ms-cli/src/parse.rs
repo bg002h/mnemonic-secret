@@ -7,9 +7,101 @@
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::Path;
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{CliError, Result};
+
+/// Storage a [`LockedInput`] can scrub in place without freeing it.
+pub(crate) trait InputStorage: Zeroize {
+    fn scrub_in_place(&mut self);
+}
+
+impl InputStorage for String {
+    fn scrub_in_place(&mut self) {
+        #[cfg(test)]
+        LOCKED_KB_AT_SCRUB.store(vm_lck_kb(), std::sync::atomic::Ordering::SeqCst);
+        self.zeroize();
+    }
+}
+
+impl InputStorage for Vec<String> {
+    fn scrub_in_place(&mut self) {
+        #[cfg(test)]
+        LOCKED_KB_AT_SCRUB.store(vm_lck_kb(), std::sync::atomic::Ordering::SeqCst);
+        // `Vec::zeroize` would free the inner `String` buffers before they are unlocked.
+        for item in self.iter_mut() {
+            item.zeroize();
+        }
+    }
+}
+
+/// The kernel's `VmLck` (kB) of this process, or 0 where `/proc/self/status` is absent.
+#[cfg(test)]
+pub(crate) fn vm_lck_kb() -> usize {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|l| l.strip_prefix("VmLck:"))
+                .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// Test seam (spec 1.6, T31): `VmLck` in kB at the moment a `LockedInput` scrubs its value.
+#[cfg(test)]
+pub(crate) static LOCKED_KB_AT_SCRUB: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// A secret input buffer that owns its page locks (spec 1.6). Never expose mutable storage: the heap
+/// address must stay stable until `Drop` scrubs the contents, then the `pins` field munlocks, then
+/// the storage is freed.
+pub(crate) struct LockedInput<T: InputStorage = String> {
+    pins: Vec<crate::mlock::PinnedPageRange>,
+    value: Zeroizing<T>,
+}
+
+impl LockedInput {
+    /// Pin the allocation `value` already owns (no copy), best effort.
+    pub(crate) fn new(value: Zeroizing<String>) -> Self {
+        let pin = crate::mlock::pin_pages_for(value.as_bytes());
+        Self {
+            pins: vec![pin],
+            value,
+        }
+    }
+}
+
+impl LockedInput<Vec<String>> {
+    pub(crate) fn shares() -> Self {
+        Self {
+            pins: Vec::new(),
+            value: Zeroizing::new(Vec::new()),
+        }
+    }
+
+    /// Pin the share's allocation, then keep it.
+    pub(crate) fn push_share(&mut self, share: String) {
+        self.pins
+            .push(crate::mlock::pin_pages_for(share.as_bytes()));
+        self.value.push(share);
+    }
+}
+
+impl<T: InputStorage> std::ops::Deref for LockedInput<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T: InputStorage> Drop for LockedInput<T> {
+    fn drop(&mut self) {
+        // Scrub first; the `pins` field then drops (munlock), then `value` is freed.
+        self.value.scrub_in_place();
+    }
+}
 
 /// **Where one verb's material comes from.**
 ///
@@ -118,7 +210,7 @@ impl<'a> Source<'a> {
 
     /// The raw bytes this source names, as a scrub-on-drop `String`, or the
     /// contention refusal.
-    fn read_raw(&self, thing: Thing) -> Result<Zeroizing<String>> {
+    fn read_raw(&self, thing: Thing) -> Result<LockedInput> {
         match (self.in_path, self.arg) {
             (Some(p), Some(_)) => Err(CliError::Usage(format!(
                 "cannot read from both {} and the argument channel \
@@ -126,13 +218,13 @@ impl<'a> Source<'a> {
                 crate::argv_guard::flag_path("--in", p)
             ))),
             (Some(p), None) => read_in_file(p),
-            (None, Some(s)) if s != "-" => Ok(Zeroizing::new(s.to_string())),
+            (None, Some(s)) if s != "-" => Ok(LockedInput::new(Zeroizing::new(s.to_string()))),
             // The override's side channel is consulted BEFORE stdin. `-` here
             // is a placeholder that satisfies clap's arity, not a real read --
             // which is why the gate runs the same invocation with stdin at
             // /dev/null: material that truly came from stdin cannot survive it.
             (None, _) => match crate::argv_guard::admitted(self.channel) {
-                Some([first, ..]) => Ok(Zeroizing::new(first.clone())),
+                Some([first, ..]) => Ok(LockedInput::new(Zeroizing::new(first.clone()))),
                 _ => {
                     // §6j J3 (D10): `--in FILE` is offered where it reads the same input from a file.
                     let in_alt = thing == Thing::Ms1
@@ -171,7 +263,7 @@ fn read_error(msg: String, e: &io::Error) -> CliError {
 /// **It never falls back to stdin.** `--in -` is stdin, but `Source::new` turns it into the stdin form
 /// before this function is reached (§6j J1); only a path gets here, so a mistyped `--in` path still fails
 /// rather than reading a terminal or the previous stage of a pipeline.
-pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
+pub(crate) fn read_in_file(path: &Path) -> Result<LockedInput> {
     let fail = |e: io::Error| {
         read_error(
             format!(
@@ -186,10 +278,7 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
     file.read_to_string(&mut buf).map_err(fail)?;
     strip_bom(&mut buf);
-    // Same treatment the stdin buffer gets: pin the freshly-read secret pages
-    // for this function's scope (Cycle B SPEC §2 row 5).
-    let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
-    Ok(buf)
+    Ok(LockedInput::new(buf))
 }
 
 /// Read input from either the supplied arg (if `Some` and not `"-"`) or stdin.
@@ -200,18 +289,18 @@ pub(crate) fn read_in_file(path: &Path) -> Result<Zeroizing<String>> {
 ///
 /// The `arg` is `None` when the positional was omitted, `Some("-")` when the
 /// user explicitly requested stdin, or `Some(s)` when the user provided a value.
-pub fn read_input(src: Source) -> Result<String> {
+pub fn read_input(src: Source) -> Result<LockedInput> {
     let thing = if src.channel == "--hex" {
         Thing::Hex
     } else {
         Thing::Ms1
     };
-    let raw: Zeroizing<String> = src.read_raw(thing)?;
-    let s = strip_whitespace(&raw);
+    let raw = src.read_raw(thing)?;
+    let s = Zeroizing::new(strip_whitespace(&raw));
     if s.is_empty() {
         return Err(src.empty());
     }
-    Ok(s)
+    Ok(LockedInput::new(s))
 }
 
 /// Read a BIP-39 phrase from either the supplied arg or stdin.
@@ -219,15 +308,14 @@ pub fn read_input(src: Source) -> Result<String> {
 /// collapsed to single spaces — preserving the space-separated word structure
 /// that `bip39::Mnemonic::parse_in` requires.
 ///
-/// SPEC v0.9.0 §1 item 2 — returns `Zeroizing<String>` so callers can
-/// move the secret-bearing buffer to a scrub-on-drop binding.
-pub fn read_phrase_input(src: Source) -> Result<Zeroizing<String>> {
-    let raw: Zeroizing<String> = src.read_raw(Thing::Phrase)?;
+/// Returns the normalized allocation, pinned (best effort) until it is scrubbed (spec 1.6).
+pub fn read_phrase_input(src: Source) -> Result<LockedInput> {
+    let raw = src.read_raw(Thing::Phrase)?;
     let s = Zeroizing::new(normalize_phrase(&raw));
     if s.is_empty() {
         return Err(src.empty());
     }
-    Ok(s)
+    Ok(LockedInput::new(s))
 }
 
 /// Normalize a BIP-39 phrase: trim edges and collapse whitespace runs.
@@ -267,8 +355,8 @@ fn record_hint(err: &mut impl Write, what: &str, in_alt: bool) {
 /// terminal (D10), one leading BOM removed (D8). The terminal's echo is left as it is, so typed text is
 /// shown (FIX_seed_visible D1).
 ///
-/// [`read_stdin`] stays as it was for the passphrase path (its bytes are never touched).
-pub(crate) fn read_record_stdin(what: &str, in_alt: bool) -> Result<Zeroizing<String>> {
+/// [`read_stdin`] is the separate passphrase path: it strips one trailing line ending.
+pub(crate) fn read_record_stdin(what: &str, in_alt: bool) -> Result<LockedInput> {
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
     if io::stdin().is_terminal() {
         record_hint(&mut io::stderr().lock(), what, in_alt);
@@ -277,32 +365,27 @@ pub(crate) fn read_record_stdin(what: &str, in_alt: bool) -> Result<Zeroizing<St
         .read_to_string(&mut buf)
         .map_err(|e| read_error(format!("failed to read stdin: {}", e), &e))?;
     strip_bom(&mut buf);
-    let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
-    Ok(buf)
+    Ok(LockedInput::new(buf))
 }
 
-pub(crate) fn read_stdin() -> Result<Zeroizing<String>> {
-    // SPEC v0.9.0 §1 item 2 — wrap the raw stdin buffer so the byte
-    // sequence scrubs on drop. The trimmed copy emitted by callers is
-    // their responsibility to wrap.
+/// Read the whole of stdin for the passphrase path, stripping ONE trailing line ending. The returned
+/// owner keeps the buffer pinned until it is scrubbed (spec 1.6).
+pub(crate) fn read_stdin() -> Result<LockedInput> {
+    read_stdin_from(&mut io::stdin(), io::stdin().is_terminal())
+}
+
+/// [`read_stdin`] over any reader; `is_terminal` turns the echo off for the read (restored by the
+/// guard's drop).
+pub(crate) fn read_stdin_from(r: &mut impl Read, is_terminal: bool) -> Result<LockedInput> {
+    // The raw stdin buffer scrubs on drop (SPEC v0.9.0 §1 item 2) and is pinned by the owner it is
+    // moved into; its heap address is stable across that move.
     let mut buf: Zeroizing<String> = Zeroizing::new(String::new());
-    // At a terminal, echo off for the read (restored by the guard's drop).
-    let _echo = io::stdin()
-        .is_terminal()
-        .then(|| crate::passphrase_input::echo_off_or_warn(0, &mut io::stderr().lock()));
-    io::stdin()
-        .read_to_string(&mut buf)
+    let _echo =
+        is_terminal.then(|| crate::passphrase_input::echo_off_or_warn(0, &mut io::stderr().lock()));
+    r.read_to_string(&mut buf)
         .map_err(|e| read_error(format!("failed to read stdin: {}", e), &e))?;
-    // Cycle B Phase 3b Site 5 — pin the heap pages of the freshly-read
-    // stdin buffer for the function-local scope. Per SPEC §2 row 5: scope-
-    // bound to the buffer's lifetime within read_stdin. The buffer's heap
-    // data pointer is stable across the move into the caller via Ok(buf);
-    // however the pin is bound to this function's scope and drops at
-    // return — that is the SPEC-locked tradeoff (post-substitution
-    // normalize_phrase produces a fresh allocation; future hardening
-    // could pin the normalized buffer at the caller site if desired).
-    let _entropy_pin = crate::mlock::pin_pages_for(buf.as_bytes());
-    Ok(buf)
+    crate::passphrase_input::strip_one_newline(&mut buf);
+    Ok(LockedInput::new(buf))
 }
 
 /// Strip mstring display separators from `s`: ALL Unicode whitespace PLUS `-`

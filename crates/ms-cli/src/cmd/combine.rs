@@ -73,8 +73,8 @@ pub struct CombineArgs {
 fn read_shares(
     args: &[String],
     in_path: Option<&std::path::Path>,
-) -> Result<Zeroizing<Vec<String>>> {
-    let mut out: Vec<String> = Vec::with_capacity(args.len());
+) -> Result<crate::parse::LockedInput<Vec<String>>> {
+    let mut out = crate::parse::LockedInput::shares();
     // `--in` reads one share per line, separators stripped per line -- the
     // SAME loop the `-` path runs, so a grouped card re-ingests either way.
     // §6j J1: `--in -` with no positional shares is the positional `-` branch below.
@@ -96,7 +96,7 @@ fn read_shares(
         for line in buf.lines() {
             let s = crate::format::strip_display_separators(line);
             if !s.is_empty() {
-                out.push(s);
+                out.push_share(s);
             }
         }
         if out.is_empty() {
@@ -105,7 +105,7 @@ fn read_shares(
                 crate::argv_guard::flag_path("--in", p)
             )));
         }
-        return Ok(Zeroizing::new(out));
+        return Ok(out);
     }
     // The override substitutes each admitted share with `-`, one for one, so
     // the first `admitted.len()` `-` markers are placeholders and any further
@@ -120,7 +120,7 @@ fn read_shares(
             if let Some(share) = admitted.next() {
                 let s = crate::format::strip_display_separators(share);
                 if !s.is_empty() {
-                    out.push(s);
+                    out.push_share(s);
                 }
                 continue;
             }
@@ -133,11 +133,11 @@ fn read_shares(
             for line in buf.lines() {
                 let s = crate::format::strip_display_separators(line);
                 if !s.is_empty() {
-                    out.push(s);
+                    out.push_share(s);
                 }
             }
         } else {
-            out.push(crate::format::strip_display_separators(a));
+            out.push_share(crate::format::strip_display_separators(a));
         }
     }
     if out.is_empty() {
@@ -146,15 +146,14 @@ fn read_shares(
                 .into(),
         ));
     }
-    Ok(Zeroizing::new(out))
+    Ok(out)
 }
 
 /// Run `ms combine`. Writes the recovered secret to stdout per the `--to` form.
 pub fn run(mut args: CombineArgs) -> Result<u8> {
     // The share strings themselves are secret-equivalent — wrap them. `-` reads
     // one share per line from stdin; display separators are stripped per share.
-    let shares: Zeroizing<Vec<String>> =
-        read_shares(&std::mem::take(&mut args.shares), args.in_path.as_deref())?;
+    let shares = read_shares(&std::mem::take(&mut args.shares), args.in_path.as_deref())?;
 
     // Recover the secret. combine_shares surfaces the §2 error taxonomy
     // (SecretShareSuppliedToCombine / Codex32(ThresholdNotPassed/Mismatched*/

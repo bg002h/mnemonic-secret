@@ -84,7 +84,7 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
             "cannot read both ms1 and --phrase from stdin".into(),
         ));
     }
-    let ms1: Zeroizing<String> = Zeroizing::new(read_input(ms1_src)?);
+    let ms1: crate::parse::LockedInput = read_input(ms1_src)?;
 
     // --language is advisory-only for a mnem ms1 (the wire byte wins). Option
     // type ⇒ omission is distinguishable from explicit `--language english`, so a
@@ -122,7 +122,7 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
     let entropy: Zeroizing<Vec<u8>> = entropy_recovered;
 
     // Step 3: parse --phrase if present.
-    let phrase_supplied: Option<Zeroizing<String>> = match phrase_arg.as_ref() {
+    let phrase_supplied: Option<crate::parse::LockedInput> = match phrase_arg.as_ref() {
         Some(p) => Some(read_phrase_input(
             Source::new(Some(p.as_str()), None)
                 .on("--phrase")
