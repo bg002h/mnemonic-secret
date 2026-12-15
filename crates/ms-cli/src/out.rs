@@ -637,4 +637,21 @@ mod exclusive_write_tests {
         );
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
     }
+
+    /// Review s2, plant A4 (`write_artifact_for` always renames): without `--replace` the write is the
+    /// exclusive create, so a file that is there is refused with the BRIAN-1 text and left as it was.
+    #[test]
+    fn write_artifact_for_without_replace_refuses_an_existing_file() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_for(&p, "new\n", "encode", false));
+        assert_eq!(
+            m,
+            "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+        write_artifact_for(&p, "new\n", "encode", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new\n");
+    }
 }

@@ -961,4 +961,32 @@ mod random_failure_tests {
             );
         }
     }
+
+    /// Review s2, plants B23 and B22 (the identifier or a filler draw failure swallowed with `let _ =`):
+    /// the fill fails at one draw only and succeeds afterwards, so a swallowed failure shows as `Ok`.
+    #[test]
+    fn a_failed_draw_is_an_error_even_when_the_next_draw_succeeds() {
+        for failure_at in 0..3 {
+            let mut calls = 0;
+            let result = encode_shares_with(
+                Tag::ENTR,
+                Threshold::new(3).unwrap(),
+                5,
+                &Payload::Entr(vec![0; 16]),
+                |buf| {
+                    let this = calls;
+                    calls += 1;
+                    if this == failure_at {
+                        return Err(Error::RandomnessUnavailable);
+                    }
+                    buf.fill(1);
+                    Ok(())
+                },
+            );
+            assert!(
+                matches!(result, Err(Error::RandomnessUnavailable)),
+                "failure at draw {failure_at}: {result:?}"
+            );
+        }
+    }
 }
