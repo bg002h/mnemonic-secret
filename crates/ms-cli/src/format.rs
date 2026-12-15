@@ -146,7 +146,8 @@ pub struct CombineJson<'a> {
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ms1: Option<String>,
-    pub entropy_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entropy_hex: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phrase: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,8 +164,11 @@ pub struct CombineJson<'a> {
 #[derive(Serialize)]
 pub struct DecodeJson<'a> {
     pub schema_version: &'static str,
-    pub entropy_hex: String,
-    pub phrase: String,
+    /// Absent under `--out FILE --json`, which prints public fields only (spec 1.1, DP5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entropy_hex: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phrase: Option<String>,
     pub language: &'a str,
     pub word_count: usize,
     pub language_defaulted: bool,

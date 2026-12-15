@@ -137,7 +137,7 @@ pub(crate) enum Exists {
     /// A directory, a socket or a symbolic-link loop: the write reports it (exit 32).
     Failure,
     /// A regular file, a hard link, a block device, a symbolic link to one, a dangling symbolic link.
-    Exists,
+    Present,
 }
 
 /// Is `p` itself one of the standard-stream alias names?
@@ -192,13 +192,13 @@ pub(crate) fn classify(path: &Path) -> Exists {
             } else if failure {
                 Exists::Failure
             } else {
-                Exists::Exists
+                Exists::Present
             }
         }
         #[cfg(unix)]
         Err(e) if e.raw_os_error() == Some(libc::ELOOP) => Exists::Failure,
         Err(_) => match std::fs::symlink_metadata(path) {
-            Ok(_) => Exists::Exists,
+            Ok(_) => Exists::Present,
             Err(_) => Exists::Absent,
         },
     }
@@ -252,7 +252,7 @@ pub(crate) fn check_replace_flag(replace: bool, out: Option<&Path>, random: bool
 /// BRIAN-1: an existing `--out` FILE is refused (exit 8) unless `--replace`. Called before any input
 /// is read. A stream and a write failure are not refused here: the write handles them as at base.
 pub(crate) fn refuse_existing_unless_replace(path: &Path, verb: &str, replace: bool) -> Result<()> {
-    if !replace && classify(path) == Exists::Exists {
+    if !replace && classify(path) == Exists::Present {
         return Err(exists_refusal(path, &format!("ms {verb}"), true));
     }
     Ok(())
@@ -267,6 +267,62 @@ pub(crate) fn write_artifact_for(path: &Path, body: &str, verb: &str, replace: b
     } else {
         write_artifact_create_new(path, body, &format!("ms {verb}"), true)
     }
+}
+
+/// The `--out` target of a verb that reads its input and also prints (`decode`, `combine`): the
+/// path, `--replace`, and the verb named in the refusal. `write` is the one write, made before
+/// anything is printed on stdout (spec 1.1, DP5).
+pub(crate) struct OutTarget<'a> {
+    pub path: &'a Path,
+    pub replace: bool,
+    pub verb: &'static str,
+}
+
+impl OutTarget<'_> {
+    /// Write `body` to the `--out` FILE (a new owner-only file; `--replace` overwrites).
+    pub(crate) fn write(&self, body: &str) -> Result<()> {
+        write_artifact_for(self.path, body, self.verb, self.replace)
+    }
+}
+
+/// The checks of `decode --out` and `combine --out` that run before any input is read, in the
+/// order of spec section 5: J6 (`--out -` is no `--out`; with `--json` it is usage), the
+/// `--replace` flag, the stdout alias (only when ms prints on stdout), D6 against `--in` and
+/// against standard input when the verb reads it, then the existing-FILE refusal.
+pub(crate) fn gate_out_before_input(
+    out: &mut Option<std::path::PathBuf>,
+    replace: bool,
+    json: bool,
+    verb: &'static str,
+    in_path: Option<&Path>,
+    stdout_prints: bool,
+    reads_stdin: bool,
+) -> Result<()> {
+    out_dash_means_no_out(out, json, false)?;
+    check_replace_flag(replace, out.as_deref(), false)?;
+    let Some(path) = out.as_deref() else {
+        return Ok(());
+    };
+    if stdout_prints {
+        refuse_stdout_alias(path)?;
+    }
+    refuse_same_file(Some(path), in_path)?;
+    if reads_stdin {
+        refuse_stdin_alias(path)?;
+    }
+    refuse_existing_unless_replace(path, verb, replace)
+}
+
+/// D6 for standard input: `--out` is never the file the verb reads from stdin.
+fn refuse_stdin_alias(path: &Path) -> Result<()> {
+    use mnemonic_io_lib::write::{same_file, Endpoint};
+    if same_file(Endpoint::Path(path), &[Endpoint::Stdin]).is_some() {
+        return Err(CliError::Refused(format!(
+            "{} and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.",
+            crate::argv_guard::flag_path("--out", path)
+        )));
+    }
+    Ok(())
 }
 
 /// Like `write_artifact`, but REFUSES an existing path (exit 8, naming it)
@@ -433,7 +489,7 @@ fn replaced_notice(path: &Path) {
 pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let before = look_before(path);
     // A stream (a FIFO, `/dev/null`, a standard-stream alias) is written into, never replaced.
-    let replaced = classify(path) == Exists::Exists && matches!(before, Before::Regular(_));
+    let replaced = classify(path) == Exists::Present && matches!(before, Before::Regular(_));
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
         .map_err(|e| write_failure(path, &e, &before))?;
     if replaced {

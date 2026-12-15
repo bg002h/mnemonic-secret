@@ -63,6 +63,20 @@ pub struct CombineArgs {
     /// Emit a single JSON object on stdout instead of text.
     #[arg(long)]
     pub json: bool,
+
+    /// Write the recovered secret to a new owner-only file.
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
+    )]
+    pub out: Option<std::path::PathBuf>,
+
+    #[arg(
+        long,
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+    )]
+    pub replace: bool,
 }
 
 /// Read the share strings: positional `args` minus a leading `-`, which means
@@ -149,8 +163,39 @@ fn read_shares(
     Ok(out)
 }
 
+/// Does this invocation read the shares from standard input: `--in -` with no positional share, or a
+/// `-` positional beyond the ones the argv guard substituted for admitted shares.
+fn reads_stdin(args: &CombineArgs) -> bool {
+    match args.in_path.as_deref() {
+        Some(p) if p == std::path::Path::new("-") => args.shares.is_empty(),
+        Some(_) => false,
+        None => {
+            let admitted = crate::argv_guard::admitted(crate::argv_guard::CH_POSITIONAL)
+                .map_or(0, |a| a.len());
+            args.shares.iter().filter(|a| *a == "-").count() > admitted
+        }
+    }
+}
+
 /// Run `ms combine`. Writes the recovered secret to stdout per the `--to` form.
 pub fn run(mut args: CombineArgs) -> Result<u8> {
+    // The checks that run before any share is read (spec section 5). Stdout carries something
+    // only under `--json` or `--to phrase`.
+    let reads_stdin = reads_stdin(&args);
+    crate::out::gate_out_before_input(
+        &mut args.out,
+        args.replace,
+        args.json,
+        "combine",
+        args.in_path.as_deref(),
+        args.json || args.to == CombineTo::Phrase,
+        reads_stdin,
+    )?;
+    let out_file = args.out.as_deref().map(|path| crate::out::OutTarget {
+        path,
+        replace: args.replace,
+        verb: "combine",
+    });
     // The share strings themselves are secret-equivalent — wrap them. `-` reads
     // one share per line from stdin; display separators are stripped per share.
     let shares = read_shares(&std::mem::take(&mut args.shares), args.in_path.as_deref())?;
@@ -184,7 +229,7 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
             // under `--to phrase` (the default). `--to entropy` and `--to ms1`
             // are honoured below with its 32 bytes, as for a seed.
             if args.to == CombineTo::Phrase {
-                return crate::cmd::decode::emit_preimage(x, args.json);
+                return crate::cmd::decode::emit_preimage(x, args.json, out_file.as_ref());
             }
             (Zeroizing::new(x.to_vec()), CliLanguage::English, "preimage")
         }
@@ -192,17 +237,25 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
         _ => unreachable!("combine_shares returned an unknown Payload variant"),
     };
 
+    // The file is written before anything is printed on stdout or stderr, so a failed write ends
+    // the run with its own text first (plan leg of T19) and stdout empty (spec 1.1, DP5).
+    let public_only = out_file.is_some();
+    if let Some(o) = &out_file {
+        let body = artifact_body(args.to, &payload, &entropy, language)?;
+        o.write(&body)?;
+    }
+
     // First on stderr, for any kind but preimage, text and JSON (spec 1.10).
     if kind != "preimage" {
         eprintln!("{}", super::split::PASSPHRASE_NOTE);
     }
     match args.to {
         // --to phrase re-renders the words in-language → no loss → no advisory.
-        CombineTo::Phrase => emit_phrase(&entropy, language, kind, args.json)?,
+        CombineTo::Phrase => emit_phrase(&entropy, language, kind, args.json, public_only)?,
         // L26: --to entropy DROPS the wordlist language → advisory (stderr-only,
         // exit 0; non-English only). The hex itself is correct + unchanged.
         CombineTo::Entropy => {
-            emit_entropy(&entropy, kind, args.json)?;
+            emit_entropy(&entropy, kind, args.json, public_only)?;
             // Bare hex drops the kind, and a preimage's 64 hex look exactly like
             // seed entropy (FIX_bughunt_ms #4). Text mode only: `--json` carries
             // `kind`.
@@ -217,14 +270,16 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
         }
         // --to ms1 re-encodes the mnem payload (carries the language byte) → no
         // loss → no advisory.
-        CombineTo::Ms1 => emit_ms1(&payload, &entropy, kind, args.json)?,
+        CombineTo::Ms1 => emit_ms1(&payload, &entropy, kind, args.json, public_only)?,
     }
 
-    emit_output_class_advisory(
-        OutputClass::PrivateKeyMaterial,
-        true,
-        &mut std::io::stderr().lock(),
-    );
+    if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
+        emit_output_class_advisory(
+            OutputClass::PrivateKeyMaterial,
+            true,
+            &mut std::io::stderr().lock(),
+        );
+    }
     Ok(0)
 }
 
@@ -259,12 +314,35 @@ const PREIMAGE_AS_ENTROPY_WARNING: &str = "warning: these 64 hex characters are 
      clear, so never use them as a seed (ms encode, ms split or ms derive --hex); --to ms1 \
      prints the preimage plate string";
 
+/// The `--out` file body for the `--to` form: the phrase, the entropy hex or the ms1 string, each
+/// followed by a newline (a preimage under `--to phrase` never gets here: `emit_preimage` writes it).
+fn artifact_body(
+    to: CombineTo,
+    payload: &Payload,
+    entropy: &[u8],
+    language: CliLanguage,
+) -> Result<Zeroizing<String>> {
+    let body = match to {
+        CombineTo::Phrase => {
+            let lang: Language = language.into();
+            // SAFETY: third-party-blocked, as in `emit_phrase`.
+            Mnemonic::from_entropy_in(lang, entropy)
+                .expect("combine_shares validates entropy length; from_entropy_in cannot fail")
+                .to_string()
+        }
+        CombineTo::Entropy => hex::encode(entropy),
+        CombineTo::Ms1 => ms_codec::encode(payload.kind().single_tag(), payload)?,
+    };
+    Ok(Zeroizing::new(format!("{body}\n")))
+}
+
 /// Render the recovered secret as a BIP-39 phrase in its language.
 fn emit_phrase(
     entropy: &[u8],
     language: CliLanguage,
     kind: &'static str,
     json: bool,
+    public_only: bool,
 ) -> Result<()> {
     let lang: Language = language.into();
     // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+Zeroize;
@@ -279,8 +357,8 @@ fn emit_phrase(
             schema_version: "1",
             kind: kind.to_string(),
             ms1: None,
-            entropy_hex: hex::encode(entropy),
-            phrase: Some(phrase.to_string()),
+            entropy_hex: (!public_only).then(|| hex::encode(entropy)),
+            phrase: (!public_only).then(|| phrase.to_string()),
             language: Some(language.as_str()),
             language_defaulted: Some(kind == "entr"),
             word_count: Some(word_count),
@@ -292,8 +370,10 @@ fn emit_phrase(
         );
         println!("{}", *s);
     } else {
-        println!("entropy: {}", hex::encode(entropy));
-        println!("phrase: {}", *phrase);
+        if !public_only {
+            println!("entropy: {}", hex::encode(entropy));
+            println!("phrase: {}", *phrase);
+        }
         // Bug hunt 2026-11-25 ms#2: an Entr share set carries no wordlist
         // language, so "english" is a default, not a fact read off the shares.
         // Say so the way `ms decode` does for an Entr card.
@@ -321,13 +401,13 @@ fn emit_phrase(
 }
 
 /// Render just the raw entropy hex.
-fn emit_entropy(entropy: &[u8], kind: &'static str, json: bool) -> Result<()> {
+fn emit_entropy(entropy: &[u8], kind: &'static str, json: bool, public_only: bool) -> Result<()> {
     if json {
         let json = CombineJson {
             schema_version: "1",
             kind: kind.to_string(),
             ms1: None,
-            entropy_hex: hex::encode(entropy),
+            entropy_hex: (!public_only).then(|| hex::encode(entropy)),
             phrase: None,
             language: None,
             language_defaulted: None,
@@ -339,21 +419,28 @@ fn emit_entropy(entropy: &[u8], kind: &'static str, json: bool) -> Result<()> {
             to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {e}")))?,
         );
         println!("{}", *s);
-    } else {
+    } else if !public_only {
         println!("{}", hex::encode(entropy));
     }
     Ok(())
 }
 
 /// Re-encode the recovered secret as a single (unshared) ms1 string.
-fn emit_ms1(payload: &Payload, entropy: &[u8], kind: &'static str, json: bool) -> Result<()> {
-    let ms1 = ms_codec::encode(payload.kind().single_tag(), payload)?;
+fn emit_ms1(
+    payload: &Payload,
+    entropy: &[u8],
+    kind: &'static str,
+    json: bool,
+    public_only: bool,
+) -> Result<()> {
+    let ms1: Zeroizing<String> =
+        Zeroizing::new(ms_codec::encode(payload.kind().single_tag(), payload)?);
     if json {
         let json = CombineJson {
             schema_version: "1",
             kind: kind.to_string(),
-            ms1: Some(ms1.clone()),
-            entropy_hex: hex::encode(entropy),
+            ms1: (!public_only).then(|| ms1.to_string()),
+            entropy_hex: (!public_only).then(|| hex::encode(entropy)),
             phrase: None,
             language: None,
             language_defaulted: None,
@@ -365,8 +452,8 @@ fn emit_ms1(payload: &Payload, entropy: &[u8], kind: &'static str, json: bool) -
             to_string(&json).map_err(|e| CliError::Internal(format!("json serialization: {e}")))?,
         );
         println!("{}", *s);
-    } else {
-        println!("{ms1}");
+    } else if !public_only {
+        println!("{}", *ms1);
     }
     Ok(())
 }

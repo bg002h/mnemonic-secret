@@ -203,11 +203,14 @@ fn do7_preimage_card_out_holds_its_hex() {
     let d = fixture();
     let plain = ms_in(d.path(), &["decode"], &format!("{PLATE_ZERO}\n"));
     assert_eq!(plain.status.code(), Some(0), "{}", err_s(&plain));
-    let want: String = out_s(&plain)
+    let mut want = String::new();
+    for l in out_s(&plain)
         .lines()
         .filter(|l| !l.starts_with("preimage:"))
-        .map(|l| format!("{l}\n"))
-        .collect();
+    {
+        want.push_str(l);
+        want.push('\n');
+    }
     assert_eq!(want.lines().count(), 7, "{want}");
     let o = ms_in(
         d.path(),
@@ -241,6 +244,8 @@ fn do8_failed_write_is_32_and_writes_nothing() {
         assert_eq!(o.status.code(), Some(32), "{what}: {}", err_s(&o));
         assert_eq!(out_s(&o), "", "{what}");
         let e = err_s(&o);
+        // The write is made before any note, so the failure text is first on stderr (T19 and its
+        // plan leg for combine).
         assert!(
             e.starts_with("ms: cannot write the output: "),
             "{what}: {e}"
