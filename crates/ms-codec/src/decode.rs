@@ -258,6 +258,12 @@ fn parse_ms1_symbols(s: &str) -> Result<Vec<u8>> {
     let rest = &s[HRP_PREFIX.len()..];
     let mut symbols: Vec<u8> = Vec::with_capacity(rest.len());
     for c in rest.chars() {
+        // `?` marks an erased symbol (BIP-93: "Implementations interpret `?` as an erasure"). It
+        // is held as symbol 0 here; `correct_checksum` solves for it and reports it as `was '?'`.
+        if c == '?' {
+            symbols.push(0);
+            continue;
+        }
         let sym = if c.is_ascii() {
             let lc = c.to_ascii_lowercase() as u8;
             CODEX32_ALPHABET.iter().position(|&b| b == lc)
@@ -359,6 +365,12 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     // BCH correction does not change the string length).
     let symbols = parse_ms1_symbols(s)?;
 
+    // `?` marks an erased symbol: solve for the erasures. Erasures and substitutions are not
+    // combined (a string with `?` and any other error is uncorrectable).
+    if s.contains('?') {
+        return fill_erasures(s, symbols);
+    }
+
     // Polymod residue against ms1's target constant.
     let mut input = crate::bch::hrp_expand("ms");
     input.extend_from_slice(&symbols);
@@ -404,6 +416,88 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     }
 
     Ok((encode_ms1_string(&corrected), details))
+}
+
+/// Most erasures (`?`) the code fills: the BCH code has minimum distance 9, so up to 8 symbols at
+/// known positions are determined by the rest.
+const MAX_ERASURES: usize = 8;
+
+/// Solve for the `?` symbols of `s` (`symbols` holds each as 0): the checksum is linear over GF(2),
+/// so each erased symbol's five bits are unknowns of one linear system, and the string is a codeword
+/// exactly when the residue equals [`crate::bch::MS_REGULAR_CONST`]. A unique solution is required,
+/// then a full recheck of the residue. Every failure (more than 8 erasures, no solution because a
+/// known symbol is wrong too, a non-unique solution) is [`uncorrectable`]: erasures and
+/// substitutions are not combined.
+fn fill_erasures(s: &str, symbols: Vec<u8>) -> Result<(String, Vec<CorrectionDetail>)> {
+    let symbols = zeroize::Zeroizing::new(symbols);
+    let erased: Vec<usize> = s[HRP_PREFIX.len()..]
+        .chars()
+        .enumerate()
+        .filter(|&(_, c)| c == '?')
+        .map(|(i, _)| i)
+        .collect();
+    if erased.len() > MAX_ERASURES {
+        return Err(uncorrectable(s));
+    }
+
+    let mut input = zeroize::Zeroizing::new(crate::bch::hrp_expand("ms"));
+    let offset = input.len();
+    input.extend_from_slice(&symbols);
+    // The residue the string must reach, offset by its value with every erasure at 0.
+    let base = crate::bch::polymod_run(&input);
+    let target = base ^ crate::bch::MS_REGULAR_CONST;
+
+    // One column per erased bit: the residue change when that bit is set (the polymod is affine,
+    // so a difference of two evaluations is linear). Reduced into an echelon basis keyed by the
+    // leading bit, each row remembering which columns it combines.
+    let mut basis: [(u128, u64); 128] = [(0, 0); 128];
+    for (k, &pos) in erased.iter().enumerate() {
+        for bit in 0..5 {
+            let col = k * 5 + bit;
+            input[offset + pos] = 1 << bit;
+            let mut row = (crate::bch::polymod_run(&input) ^ base, 1u64 << col);
+            input[offset + pos] = 0;
+            loop {
+                if row.0 == 0 {
+                    // A dependent column: the solution is not unique.
+                    return Err(uncorrectable(s));
+                }
+                let lead = 127 - row.0.leading_zeros() as usize;
+                if basis[lead].0 == 0 {
+                    basis[lead] = row;
+                    break;
+                }
+                row = (row.0 ^ basis[lead].0, row.1 ^ basis[lead].1);
+            }
+        }
+    }
+    // Reduce the target through the basis; what is left must vanish.
+    let mut rest = target;
+    let mut chosen = 0u64;
+    while rest != 0 {
+        let lead = 127 - rest.leading_zeros() as usize;
+        if basis[lead].0 == 0 {
+            return Err(uncorrectable(s));
+        }
+        rest ^= basis[lead].0;
+        chosen ^= basis[lead].1;
+    }
+
+    let mut details: Vec<CorrectionDetail> = Vec::with_capacity(erased.len());
+    for (k, &pos) in erased.iter().enumerate() {
+        let sym = ((chosen >> (k * 5)) & 0x1F) as u8;
+        input[offset + pos] = sym;
+        details.push(CorrectionDetail {
+            position: pos,
+            was: '?',
+            now: CODEX32_ALPHABET[sym as usize] as char,
+        });
+    }
+    // Full recheck of the filled string.
+    if crate::bch::polymod_run(&input) != crate::bch::MS_REGULAR_CONST {
+        return Err(uncorrectable(s));
+    }
+    Ok((encode_ms1_string(&input[offset..]), details))
 }
 
 #[cfg(test)]

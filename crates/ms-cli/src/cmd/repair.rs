@@ -175,9 +175,15 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // the format, not a non-card: clean it is echoed (0), corrected it is a
     // candidate like a card (20) and is filed (final review I-2).
     let mut share: Option<(char, char)> = None;
+    // A hashlock plate (a preimage card) takes its own advice: it cannot be self-verified either,
+    // but its digest can be checked against the wallet policy (spec 1.9).
+    let mut plate = false;
     let (corrections, not_a_card): (Vec<CorrectionDetail>, Option<CliError>) =
         match ms_codec::decode_with_correction(&original) {
-            Ok((_tag, _payload, corrections)) => (corrections, None),
+            Ok((_tag, payload, corrections)) => {
+                plate = matches!(payload.kind(), ms_codec::PayloadKind::Preimage);
+                (corrections, None)
+            }
             Err(
                 e @ (ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }),
             ) => return Err(e.into()),
@@ -256,22 +262,33 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // with no cross-chunk hash / internal redundancy, so the correction
     // cannot self-verify. The reason BODY mirrors the toolkit engine's ms1
     // `SetVerify::Unverified` reason text (prefixed `repair: ` here) (D27/D9 parity).
-    if any_correction && share.is_some() {
-        // Same shape as the toolkit engine's K-of-N share reason, naming
-        // ms-cli's own verb. Recombining cannot verify the correction either:
-        // K shares always interpolate to SOME secret.
-        eprintln!(
-            "repair: correction UNVERIFIED — a corrected K-of-N share cannot be \
-             self-verified; recombine it with the other shares (ms combine) and confirm \
-             the recovered seed's address/xpub against a known-good copy before use; \
-             BIP-93 recommends confirming a corrected codex32 string"
-        );
-    } else if any_correction {
-        eprintln!(
-            "repair: correction UNVERIFIED — a corrected seed card cannot be \
-             self-verified; confirm the derived address/xpub against a known-good \
-             copy before use; BIP-93 recommends confirming a corrected codex32 string"
-        );
+    // The UNVERIFIED line names what to do for this kind of result (spec 1.9, byte for byte).
+    if any_correction {
+        if not_a_card.is_some() {
+            eprintln!("repair: correction UNVERIFIED \u{2014} do not use or engrave this result");
+        } else if share.is_some() {
+            // Recombining cannot verify the correction either: K shares always interpolate to
+            // SOME secret, so the check is against a trusted policy.
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be \
+                 self-verified; recombine it with the other shares (ms combine) and confirm \
+                 the recovered seed's address/xpub or the preimage's ms hashlock digest against \
+                 a trusted policy before use; BIP-93 recommends confirming a corrected codex32 \
+                 string"
+            );
+        } else if plate {
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE \
+                 --no-engraving-card` with the hash type from your trusted wallet policy. \
+                 Confirm the digest matches before use"
+            );
+        } else {
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be \
+                 self-verified; confirm the derived address/xpub against a known-good \
+                 copy before use; BIP-93 recommends confirming a corrected codex32 string"
+            );
+        }
     }
     if let Some((threshold, index)) = share {
         eprintln!(
