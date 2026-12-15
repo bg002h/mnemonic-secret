@@ -606,6 +606,21 @@ fn passphrase_note_places() {
             err_s(&o)
         );
     }
+
+    // ms#78 review s1 I1: with `--out` the write comes first, so `ms: replaced f` precedes the note.
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("s.txt"), &set).unwrap();
+    std::fs::write(d.path().join("f"), "old").unwrap();
+    let o = ms_in(
+        d.path(),
+        &["combine", "--in", "s.txt", "--replace", "--out", "f"],
+        "",
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    let err = err_s(&o);
+    let mut ls = err.lines();
+    assert_eq!(ls.next(), Some("ms: replaced f"), "{err}");
+    assert_eq!(ls.next(), Some(PASSPHRASE_NOTE), "{err}");
 }
 
 /// T46 (spec 1.17), plan row P3-11. Mutant: help keeps `2 ≤ K ≤ N ≤ 31`.
