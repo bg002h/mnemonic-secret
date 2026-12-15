@@ -187,7 +187,7 @@ probe() { # id rc command substring...   (substring starting with '!' must be AB
   mkdir -p "$d/bin"; ln -s "$MS_BASE_BIN" "$d/bin/ms"
   printf '%s\n' "$PH" > "$d/p.txt"
   printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > "$d/c.ms1"
-  out=$( cd "$d" && PATH="$d/bin:$PATH" bash -c "$cmd" 2>&1 < /dev/null ); rc=$?
+  out=$( cd "$d" && PATH="$d/bin:$PATH" env -u BASH_ENV SHELL=/bin/bash bash -c "$cmd" 2>&1 < /dev/null ); rc=$?
   if [ "$rc" != "$want" ]; then fail "probe $id: rc $rc, want $want :: $cmd"; rm -rf "$d"; return; fi
   for s in "$@"; do
     if [ "${s:0:1}" = "!" ]; then

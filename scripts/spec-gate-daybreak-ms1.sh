@@ -120,7 +120,7 @@ while IFS= read -r line; do
       which=${rest%% *}; rest2=${rest#* }; want=${rest2%% *}; cmd=${rest2#* }
       bin=$MS_BASE_BIN; [ "$which" = patch ] && bin=$MS_PATCH_BIN
       run_dir=$(mktemp -d "$GATE_CACHE/run.XXXX") || { echo "FAIL mktemp in $GATE_CACHE"; exit 1; }; mkdir -p "$run_dir/bin"; ln -s "$bin" "$run_dir/bin/ms"
-      ( cd "$run_dir" && PATH="$run_dir/bin:$PATH" bash -c "$cmd" > "$run_dir/stdout" 2> "$run_dir/stderr" < /dev/null ); rc=$?
+      ( cd "$run_dir" && PATH="$run_dir/bin:$PATH" env -u BASH_ENV SHELL=/bin/bash bash -c "$cmd" > "$run_dir/stdout" 2> "$run_dir/stderr" < /dev/null ); rc=$?
       if [ "$rc" = "$want" ]; then ok; else fail "run $which rc=$rc want $want :: $cmd"; fi
       run_out="$run_dir/stdout"; run_err="$run_dir/stderr"; run_pending=yes ;;
     out)
