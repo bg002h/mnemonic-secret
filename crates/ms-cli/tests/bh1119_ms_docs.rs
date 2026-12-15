@@ -49,6 +49,16 @@ fn bh1119_ms_i8_readme_repair_example_matches_cli() {
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert_eq!(stdout.lines().last(), Some(FIXED));
     let stderr = String::from_utf8(out.stderr).unwrap();
+    // The advisory line is the DP1 `<P>` text (Daybreak ms-1, spec 1.1), pinned here word for word.
+    let adv = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
+    assert!(
+        stderr.lines().any(|l| l == adv),
+        "repair no longer prints the `<P>` advisory: {stderr}"
+    );
+    assert!(
+        r.lines().any(|x| x == format!("#   {adv}")),
+        "README example lacks the `<P>` advisory"
+    );
     for l in stderr.lines() {
         let want = format!("#   {l}");
         assert!(

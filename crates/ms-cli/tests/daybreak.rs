@@ -1670,3 +1670,108 @@ fn hashlock_random_json_out_prints_the_only_copy_notice() {
     );
     assert!(d.path().join("r.ms1").is_file());
 }
+
+// ---------------------------------------------------------------------------------------------
+// P7: docs (MS-03, MS-11, DP4)
+// ---------------------------------------------------------------------------------------------
+
+fn read_repo_file(rel: &str) -> String {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()))
+}
+
+/// T28 (spec 1.3, 1.11, DP4), plan row P7-01. Mutants: the patch's `development build` wording;
+/// a README that keeps `< seed.txt` or "tagged release above predates"; an Output rules bullet
+/// reworded; the MS-03 paragraph or the `--out` example line not in `ms encode --help`.
+#[test]
+fn private_guidance_avoids_shell_file_examples() {
+    let readmes = [
+        ("README.md", read_repo_file("README.md")),
+        (
+            "crates/ms-cli/README.md",
+            read_repo_file("crates/ms-cli/README.md"),
+        ),
+        (
+            "crates/ms-codec/README.md",
+            read_repo_file("crates/ms-codec/README.md"),
+        ),
+    ];
+    for (name, r) in &readmes {
+        assert!(!r.contains("< seed.txt"), "{name} keeps `< seed.txt`");
+        assert!(
+            !r.contains("tagged release above predates"),
+            "{name} keeps the predates sentence"
+        );
+        assert!(
+            !r.contains("development build"),
+            "{name} contains `development build`"
+        );
+    }
+    let label = "**Label the backup \u{201c}ms1\u{201d} and record its kind**";
+    assert!(
+        readmes[0].1.contains(label),
+        "root README lacks the label paragraph"
+    );
+    assert!(
+        readmes[2].1.contains(label),
+        "ms-codec README lacks the label paragraph"
+    );
+    let codec = &readmes[2].1;
+    assert!(codec.lines().any(|l| l == "## Ownership and wiping"));
+    assert!(codec.contains("ms-codec accepts one to eight"));
+    assert!(codec.contains(
+        "Each returns a wiping owner, or `None` for the wrong kind; `into_entropy` also returns the Mnem language byte (`None` for Entr)."
+    ));
+
+    let cli = &readmes[1].1;
+    assert!(
+        cli.lines().any(|l| l == "## Quickstart"),
+        "heading `## Quickstart`"
+    );
+    assert!(cli.lines().any(|l| l == "### Output rules"));
+    for bullet in [
+        "- `encode`, `repair`, `decode`, `combine` and `hashlock` (non-random) write `--out FILE` owner-only (0600) and refuse an existing FILE (exit 8); `--replace` permits replacing it, including the target of a symlink, and prints `ms: replaced <path>` on stderr. `split` and `hashlock --random` always refuse an existing FILE: their output cannot be re-made.",
+        "- With `--out FILE` the secret goes to FILE only (`hashlock --emit-record` also prints the `phrase:` record, a secret, on the stderr card). Stdout keeps only public output: `--json` prints only public fields (every verb with `--out`), `repair` prints no report, and `decode` and `combine` print no secret line. A hashlock's public digest still goes to stdout.",
+        "- Shell redirection can create a file that other accounts can read. Use `--out FILE`, or encrypt the output directly. Keep temporary plaintext off persistent media where possible.",
+        "- Memory locking is best effort. The CLI attempts to lock completed input buffers through use, including normalized phrases, passphrases and share strings. It wipes these buffers before releasing their page locks. The initial read, earlier allocations, terminal history and copies made by other software are outside this guarantee.",
+    ] {
+        assert!(cli.lines().any(|l| l == bullet), "Output rules lacks: {bullet}");
+    }
+    assert!(!cli.contains("--also-print-secret"));
+    // The repair example's stderr advisory is `<P>`.
+    let want = format!("#   {}", adv_p());
+    assert!(cli.lines().any(|l| l == want), "repair example lacks `<P>`");
+
+    // `--help` texts: no shell-file example; `ms encode --help` has the MS-03 paragraph and the
+    // `--out` example line.
+    for verb in [
+        "encode", "decode", "verify", "inspect", "derive", "split", "combine", "repair", "hashlock",
+    ] {
+        let o = ms(&[verb, "--help"], "");
+        assert_eq!(o.status.code(), Some(0), "{verb}");
+        assert!(
+            !out_s(&o).contains("< seed.txt"),
+            "{verb} help keeps `< seed.txt`"
+        );
+        assert!(
+            !out_s(&o).contains("tagged release above predates"),
+            "{verb} help"
+        );
+    }
+    let o = ms(&["encode", "--help"], "");
+    let h = out_s(&o);
+    assert!(
+        h.lines().any(|l| {
+            l
+            == "  ms encode --in phrase.txt --out new-card.ms1  # the ms1 to a new owner-only file"
+        }),
+        "{h}"
+    );
+    let flat = h.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains("Keep secrets off the command line. Phrases and hex are refused unless --allow-argv-secret is given (argv is visible to `ps` and lands in shell history). Use --in FILE, or `-` for stdin."),
+        "{flat}"
+    );
+}
