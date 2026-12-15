@@ -28,6 +28,13 @@ pub(crate) fn stdout_write(args: std::fmt::Arguments<'_>) {
     let _ = Out.write_fmt(args);
 }
 
+/// Is fd 1 a terminal? Asked here and nowhere else (`tests/output_errors.rs` keeps stdout out of every
+/// other file). The advisory text depends on it (spec 1.1, DP1); no environment variable decides it.
+pub(crate) fn stdout_is_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+}
+
 /// The stdout handle for `write!`/`writeln!`: never returns an error, records it.
 pub(crate) struct Out;
 

@@ -344,6 +344,7 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
     if args.json || args.out.is_none() {
         emit_output_class_advisory(
             OutputClass::PrivateKeyMaterial,
+            true,
             &mut std::io::stderr().lock(),
         );
     }

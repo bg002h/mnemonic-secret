@@ -148,6 +148,10 @@ pub struct CombineJson<'a> {
     pub phrase: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<&'a str>,
+    /// Phrase mode only: `true` when the language is the default for an Entr set (no wordlist
+    /// language on the wire), `false` for a Mnem set (spec 1.7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_defaulted: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub word_count: Option<usize>,
 }

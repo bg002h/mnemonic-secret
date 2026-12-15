@@ -372,18 +372,9 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     if args.phrase_stdin {
         // A flag that exists only to be refused: a usage error (64).
         return Err(CliError::Usage(
-            "there is no --phrase-stdin: on `derive`, stdin carries the ms1, not a BIP-39 \
-             phrase.\n      \
-             \n      \
-             DO NOT reach for --passphrase-stdin. That is the BIP-39 PASSPHRASE, a \
-             different secret; piping a seed phrase into it derives the wrong wallet \
-             silently.\n      \
-             \n      \
-             To go from a phrase file to an account xpub, through private channels \
-             only:\n      \
-             \n      \
-             \x20\x20ms encode --in phrase.txt --out card.ms1\n      \
-             \x20\x20ms derive --in card.ms1 --origin-path <NAME>"
+            "there is no --phrase-stdin. For mnemonic words on stdin use\n      \
+             ms derive --phrase - --origin-path <NAME>\n      \
+             DO NOT reach for --passphrase-stdin. That is the separate BIP-39 passphrase. Using the words there derives a different wallet."
                 .into(),
         ));
     }
@@ -624,7 +615,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // WatchOnly: ms derive emits only public key material (master fingerprint +
     // optional account xpub). Unconditional — covers --json AND text modes AND
     // non-defaulted language. Coexists with the language-defaulted note above.
-    emit_output_class_advisory(OutputClass::WatchOnly, &mut std::io::stderr().lock());
+    emit_output_class_advisory(OutputClass::WatchOnly, false, &mut std::io::stderr().lock());
     Ok(0)
 }
 

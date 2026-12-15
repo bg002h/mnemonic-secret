@@ -92,6 +92,7 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     // The report prints `payload_bytes` (BIP-39 entropy / a hashlock preimage).
     emit_output_class_advisory(
         OutputClass::PrivateKeyMaterial,
+        false,
         &mut std::io::stderr().lock(),
     );
     Ok(if would_decode {

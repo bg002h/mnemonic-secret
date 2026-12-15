@@ -100,17 +100,21 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
     // through the helper, which honors the WIRE language byte for Payload::Mnem
     // (H5) and carries the #[non_exhaustive] guard + disagreement note.
     let mut stderr = std::io::stderr().lock();
+    let is_mnem;
     let (entropy_recovered, effective_lang, _effective_lang_defaulted): (
         Zeroizing<Vec<u8>>,
         CliLanguage,
         bool,
     ) = match ms_codec::decode(&ms1) {
-        Ok((_tag, payload)) => crate::cmd::payload_lang::payload_entropy_and_language(
-            payload,
-            cli_lang,
-            defaulted,
-            &mut stderr,
-        )?,
+        Ok((_tag, payload)) => {
+            is_mnem = matches!(&payload, ms_codec::Payload::Mnem { .. });
+            crate::cmd::payload_lang::payload_entropy_and_language(
+                payload,
+                cli_lang,
+                defaulted,
+                &mut stderr,
+            )?
+        }
         // A future format is an input this version cannot use: exit 2 like any
         // other, with the error line naming the tag (exit-code spec R5: the
         // message agrees with the code, so no "OK" line).
@@ -160,21 +164,36 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
     // No --phrase: simple validity OK.
     let word_count = entropy.len() * 3 / 4;
     let str_len = ms1.len();
-    emit_simple_ok(word_count, str_len, args.json)?;
+    emit_simple_ok(
+        word_count,
+        str_len,
+        is_mnem.then_some(effective_lang.as_str()),
+        args.json,
+    )?;
     Ok(0)
 }
 
-fn emit_simple_ok(word_count: usize, str_len: usize, json: bool) -> Result<()> {
+/// `wire_language` is `Some` for a Mnem card: the label names the language the card carries.
+fn emit_simple_ok(
+    word_count: usize,
+    str_len: usize,
+    wire_language: Option<&str>,
+    json: bool,
+) -> Result<()> {
+    let label = match wire_language {
+        Some(lang) => format!("mnem ({lang})"),
+        None => "v0.1 entr".to_owned(),
+    };
     if json {
         let j = VerifySuccessJson {
             schema_version: "1",
             status: "valid",
-            message: &format!("valid v0.1 entr ({} words, {} chars)", word_count, str_len),
+            message: &format!("valid {label} ({} words, {} chars)", word_count, str_len),
         };
         println!("{}", to_string(&j).expect("verify json"));
     } else {
         println!(
-            "OK: valid v0.1 entr ({} words, {} chars)",
+            "OK: valid {label} ({} words, {} chars)",
             word_count, str_len
         );
     }

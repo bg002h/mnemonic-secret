@@ -198,9 +198,12 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
     // leaves stdout EMPTY, so "stdout carries private key material" would be
     // false; `--out FILE --json` still prints every share in the JSON report,
     // so keying on `--out` alone would silence a TRUE warning.
+    // After the share labels (spec 1.10): the shares carry no BIP-39 passphrase.
+    eprintln!("{PASSPHRASE_NOTE}");
     if args.json || args.out.is_none() {
         emit_output_class_advisory(
             OutputClass::PrivateKeyMaterial,
+            true,
             &mut std::io::stderr().lock(),
         );
     }
@@ -287,6 +290,9 @@ fn emit_labels(shares: &[String]) {
         let _ = writeln!(err, "share {} of {}:", i + 1, shares.len());
     }
 }
+
+/// Printed by `split` after the share labels and by `combine` first (spec 1.10).
+pub(super) const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
 
 #[cfg(test)]
 mod tests {

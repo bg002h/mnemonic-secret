@@ -69,7 +69,7 @@ ms repair --in broken.txt
 #   #   ms1 chunk 0: 1 correction at position 17: 'z' -> 'q'
 #   ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f   # corrected on last line
 # stderr:
-#   warning: stdout carries private key material (can spend) — redirect or encrypt (e.g. '> file.txt' or '| age -e ...')
+#   warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only
 #   repair: correction UNVERIFIED — a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string
 # exit status: 20 (16 a correction was applied + 4 verify before trusting)
 

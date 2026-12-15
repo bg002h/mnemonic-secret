@@ -244,6 +244,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // mnemonic-toolkit's emit_output_class_advisory for PrivateKeyMaterial).
     emit_output_class_advisory(
         OutputClass::PrivateKeyMaterial,
+        true,
         &mut std::io::stderr().lock(),
     );
 

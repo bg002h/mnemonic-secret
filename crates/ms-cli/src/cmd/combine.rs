@@ -192,6 +192,10 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
         _ => unreachable!("combine_shares returned an unknown Payload variant"),
     };
 
+    // First on stderr, for any kind but preimage, text and JSON (spec 1.10).
+    if kind != "preimage" {
+        eprintln!("{}", super::split::PASSPHRASE_NOTE);
+    }
     match args.to {
         // --to phrase re-renders the words in-language → no loss → no advisory.
         CombineTo::Phrase => emit_phrase(&entropy, language, kind, args.json)?,
@@ -218,6 +222,7 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
 
     emit_output_class_advisory(
         OutputClass::PrivateKeyMaterial,
+        true,
         &mut std::io::stderr().lock(),
     );
     Ok(0)
@@ -277,6 +282,7 @@ fn emit_phrase(
             entropy_hex: hex::encode(entropy),
             phrase: Some(phrase.to_string()),
             language: Some(language.as_str()),
+            language_defaulted: Some(kind == "entr"),
             word_count: Some(word_count),
         };
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
@@ -301,14 +307,15 @@ fn emit_phrase(
             println!("language: {} ({} words)", language.as_str(), word_count);
         }
         println!("kind: {kind}");
-        if kind == "entr" {
-            eprintln!(
-                "note: these shares carry no wordlist language, so the phrase is shown in the \
-                 default '{}'; if your wallet was created with a different wordlist, recombine \
-                 with --to ms1 and decode that card with `ms decode --language <lang>`.",
-                language.as_str()
-            );
-        }
+    }
+    // The same note in text and JSON mode: the language is a default, not a fact read off the shares.
+    if kind == "entr" {
+        eprintln!(
+            "note: these shares carry no wordlist language, so the phrase is shown in the \
+             default '{}'; if your wallet was created with a different wordlist, recombine \
+             with --to ms1 and decode that card with `ms decode --language <lang>`.",
+            language.as_str()
+        );
     }
     Ok(())
 }
@@ -323,6 +330,7 @@ fn emit_entropy(entropy: &[u8], kind: &'static str, json: bool) -> Result<()> {
             entropy_hex: hex::encode(entropy),
             phrase: None,
             language: None,
+            language_defaulted: None,
             word_count: None,
         };
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
@@ -348,6 +356,7 @@ fn emit_ms1(payload: &Payload, entropy: &[u8], kind: &'static str, json: bool) -
             entropy_hex: hex::encode(entropy),
             phrase: None,
             language: None,
+            language_defaulted: None,
             word_count: None,
         };
         // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized

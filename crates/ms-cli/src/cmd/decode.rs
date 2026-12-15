@@ -143,6 +143,7 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
     }
     emit_output_class_advisory(
         OutputClass::PrivateKeyMaterial,
+        true,
         &mut std::io::stderr().lock(),
     );
     Ok(0)
@@ -269,6 +270,7 @@ pub(crate) fn emit_preimage(x: &[u8; 32], json: bool) -> crate::error::Result<u8
     let mut err = std::io::stderr().lock();
     crate::advisory::emit_output_class_advisory(
         crate::advisory::OutputClass::PrivateKeyMaterial,
+        true,
         &mut err,
     );
     Ok(0)

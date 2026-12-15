@@ -874,7 +874,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         }
     }
     if args.json {
-        emit_output_class_advisory(OutputClass::PrivateKeyMaterial, &mut stderr);
+        emit_output_class_advisory(OutputClass::PrivateKeyMaterial, true, &mut stderr);
     }
     Ok(0)
 }
