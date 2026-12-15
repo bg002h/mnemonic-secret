@@ -246,11 +246,6 @@ fn bughunt_ms_07_codec_non_alphabet_is_invalid_char() {
             format!("{}B{}", &upper[..12], &upper[13..]),
             'B',
         ),
-        (
-            "erasure mark ?",
-            format!("{}?{}", &good[..12], &good[13..]),
-            '?',
-        ),
     ] {
         match decode_with_correction(&s) {
             Err(Error::Codex32(ms_codec::codex32::Error::InvalidChar(c))) => {
@@ -258,12 +253,7 @@ fn bughunt_ms_07_codec_non_alphabet_is_invalid_char() {
             }
             other => panic!("{label}: want InvalidChar({want:?}), got {other:?}"),
         }
-        // decode() names the same character for a letter outside the
-        // alphabet. (For `?` in a lowercase string, decode's codex32 case
-        // check answers first, with InvalidCase: not asserted here.)
-        if want == '?' {
-            continue;
-        }
+        // decode() names the same character for a letter outside the alphabet.
         match decode(&s) {
             Err(Error::Codex32(ms_codec::codex32::Error::InvalidChar(c))) => {
                 assert_eq!(c, want, "{label}: decode names the same character")
@@ -271,4 +261,16 @@ fn bughunt_ms_07_codec_non_alphabet_is_invalid_char() {
             other => panic!("{label}: decode: want InvalidChar({want:?}), got {other:?}"),
         }
     }
+    // The erasure mark `?` (Daybreak T40/T45, spec 1.9): the strict `decode` refuses it as an
+    // invalid character, named as typed, in lowercase too; the correcting entry fills it.
+    let erased = format!("{}?{}", &good[..12], &good[13..]);
+    match decode(&erased) {
+        Err(Error::Codex32(ms_codec::codex32::Error::InvalidChar(c))) => {
+            assert_eq!(c, '?', "decode names the erasure mark as typed")
+        }
+        other => panic!("decode: want InvalidChar('?'), got {other:?}"),
+    }
+    let (_, _, changes) = decode_with_correction(&erased).expect("an erasure is filled");
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].was, '?');
 }

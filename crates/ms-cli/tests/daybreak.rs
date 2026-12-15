@@ -684,3 +684,168 @@ fn long_code_checksum_error_names_no_repair() {
         "error: BCH checksum invalid (long code); engraving error or transcription typo\n"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// P4: repair advice per kind and `?` erasures (MS-09, MS-16; spec 1.9, 1.16).
+// ---------------------------------------------------------------------------------------------
+
+/// The 1.9 seed-card line, byte for byte.
+const SEED_CARD_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string";
+/// The 1.9 hashlock-plate line, byte for byte.
+const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
+/// The 1.9 share line, byte for byte.
+const SHARE_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string";
+/// `<PL>`: the hashlock plate of the all-zero preimage.
+const PLATE: &str = "ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk";
+/// A split share of `<PH>` (2-of-3).
+const SHARE_OF_PH: &str = "ms12j22wq7f3qw66rtt202q3w2dlsfg5x0znh87ch7e7k2pxdm";
+
+/// `s` with the characters at the string indices `at` replaced by `ch`.
+fn with_chars_at(s: &str, at: std::ops::RangeInclusive<usize>, ch: char) -> String {
+    s.chars()
+        .enumerate()
+        .map(|(i, c)| if at.contains(&i) { ch } else { c })
+        .collect()
+}
+
+/// T41 (spec 1.16), plan row P4-04, with its plan leg (text mode). Mutants: exit 0 for a filled
+/// result; the filled position reported as unchanged.
+#[test]
+fn missing_share_symbols_produce_an_unverified_candidate_only() {
+    // 8 `?` at positions 6-13 of the data part of `<C>` (string indices 9..=16).
+    let damaged = with_chars_at(ZERO_CARD, 9..=16, '?');
+    assert_eq!(damaged.matches('?').count(), 8);
+    let o = ms(&["repair", "--ms1", "-", "--json"], &damaged);
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["verdict"], "candidate", "{v}");
+    let pos = v["repairs"][0]["corrected_positions"].as_array().unwrap();
+    assert_eq!(pos.len(), 8, "{v}");
+    for (i, p) in pos.iter().enumerate() {
+        assert_eq!(p["position"], 6 + i, "{v}");
+        assert_eq!(p["was"], "?", "{v}");
+        assert_eq!(p["now"], "q", "{v}");
+    }
+    // Text mode: `'?' -> 'q'` per position, the corrected string, the seed-card line.
+    let o = ms(&["repair", "--ms1", "-"], &damaged);
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    let out = out_s(&o);
+    assert_eq!(out.matches("'?' -> 'q'").count(), 8, "{out}");
+    assert_eq!(last_line(&out), ZERO_CARD, "{out}");
+    assert!(err_s(&o).lines().any(|l| l == SEED_CARD_LINE), "{}", err_s(&o));
+}
+
+/// T42 (spec 1.16), plan row P4-05. Mutant: solves for the erasures and ignores the substitution.
+#[test]
+fn eight_erasures_plus_one_substitution_is_never_exit_0() {
+    for damaged in [
+        "ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p",
+        "ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f",
+    ] {
+        let o = ms(&["repair", "--ms1", "-"], damaged);
+        assert_eq!(o.status.code(), Some(2), "{damaged}: {}", err_s(&o));
+        assert_eq!(out_s(&o), "", "{damaged}");
+        assert_eq!(err_s(&o), UNCORRECTABLE, "{damaged}");
+    }
+}
+
+/// T43 (spec 1.16), plan row P4-06 and its plan leg. Mutants: 9 erasures solved; the 49-character
+/// `?` string prints the 1.15 text; a `?` in `ms1` treated as an erasure. The two HRP legs pass on
+/// base (guard legs).
+#[test]
+fn nine_erasures_or_wrong_length_is_uncorrectable() {
+    let nine = with_chars_at(ZERO_CARD, 9..=17, '?');
+    assert_eq!(nine.matches('?').count(), 9);
+    let o = ms(&["repair", "--ms1", "-"], &nine);
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert_eq!(out_s(&o), "");
+    assert_eq!(err_s(&o), UNCORRECTABLE);
+
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        "ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7",
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert_eq!(out_s(&o), "");
+    assert_eq!(err_s(&o), no_card_length(49, "50, 56, 62, 69 or 75"));
+
+    // Plan leg: a `?` in `ms1` itself is not an erasure.
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        "m?10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert_eq!(err_s(&o), "error: wrong HRP: got \"m?\", expected \"ms\"\n");
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        "ms?0entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert!(err_s(&o).starts_with("error: wrong HRP: got \""), "{}", err_s(&o));
+}
+
+/// T45 (spec 1.16), plan row P4-07. Mutant: the lowercase string still says `mixed case` (the base
+/// fault, `?` read as an upper-case non-letter).
+#[test]
+fn strict_verbs_name_question_mark_as_invalid_character() {
+    const WANT: &str = "error: invalid character '?' (not in codex32 alphabet)";
+    let lower = "ms10entrs?qqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
+    assert_eq!(lower.len(), 50);
+    for verb in ["decode", "verify", "inspect"] {
+        let o = ms(&[verb, "-"], lower);
+        assert_eq!(o.status.code(), Some(2), "{verb}: {}", err_s(&o));
+        assert_eq!(err_s(&o), format!("{WANT}\n"), "{verb}");
+    }
+    let upper = "MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F";
+    for args in [
+        &["combine", "-"][..],
+        &["derive", "-"][..],
+        &["hashlock", "--kind", "sha256", "--in", "-"][..],
+    ] {
+        let o = ms(args, upper);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", err_s(&o));
+        assert_eq!(last_line(&err_s(&o)), WANT, "{args:?}");
+    }
+}
+
+/// T66 (spec 1.16), plan row P4-08. Mutant: an upper-case `?` string refused.
+#[test]
+fn uppercase_erasure_is_filled() {
+    let o = ms(
+        &["repair", "--ms1", "-"],
+        "MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F",
+    );
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    assert!(out_s(&o).contains("'?' -> 'q'"), "{}", out_s(&o));
+    assert!(err_s(&o).lines().any(|l| l == SEED_CARD_LINE), "{}", err_s(&o));
+}
+
+/// T34 (spec 1.9), plan row P4-09. Mutant: one advice line for every kind. The not-a-card line is
+/// asserted in `exit_codes_constellation.rs::repair_of_a_corrected_non_card_is_22`.
+#[test]
+fn erasure_repair_is_unverified_and_advice_matches_kind() {
+    // `<PL>` with index 10 changed (`v` -> `q`): the hashlock-plate line, and only that line.
+    let plate = with_chars_at(PLATE, 10..=10, 'q');
+    assert_ne!(plate, PLATE);
+    let o = ms(&["repair", "--ms1", "-"], &plate);
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    let err = err_s(&o);
+    assert!(err.lines().any(|l| l == PLATE_LINE), "{err}");
+    assert!(!err.contains("seed card"), "{err}");
+    assert!(!err.contains("K-of-N"), "{err}");
+
+    // `<C>` with one `?`: the seed-card line.
+    let o = ms(&["repair", "--ms1", "-"], &with_chars_at(ZERO_CARD, 12..=12, '?'));
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    let err = err_s(&o);
+    assert!(err.lines().any(|l| l == SEED_CARD_LINE), "{err}");
+    assert!(!err.contains("--no-engraving-card"), "{err}");
+
+    // The share with position 12 substituted: the share line.
+    let sub = if SHARE_OF_PH.as_bytes()[12] == b'q' { 'p' } else { 'q' };
+    let o = ms(&["repair", "--ms1", "-"], &with_chars_at(SHARE_OF_PH, 12..=12, sub));
+    assert_eq!(o.status.code(), Some(20), "{}", err_s(&o));
+    let err = err_s(&o);
+    assert!(err.lines().any(|l| l == SHARE_LINE), "{err}");
+    assert!(!err.contains("seed card"), "{err}");
+}

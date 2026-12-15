@@ -280,8 +280,8 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
             "invalid character 'B' (not in codex32 alphabet)",
         ),
         (
-            "ms10entrsqz4?42424242424242424242424q8lurdrzjnyn08",
-            "invalid character '?' (not in codex32 alphabet)",
+            "ms10entrsqz4!42424242424242424242424q8lurdrzjnyn08",
+            "invalid character '!' (not in codex32 alphabet)",
         ),
         (
             "ms10entrsqz4\u{133}42424242424242424242424q8lurdrzjnyn08",
@@ -298,12 +298,12 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
     // Text mode: the same message on stderr.
     let o = ms(
         &["repair", "--ms1", "-"],
-        "ms10entrsqz4?42424242424242424242424q8lurdrzjnyn08",
+        "ms10entrsqz4!42424242424242424242424q8lurdrzjnyn08",
     );
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         err_s(&o),
-        "error: invalid character '?' (not in codex32 alphabet)\n"
+        "error: invalid character '!' (not in codex32 alphabet)\n"
     );
     assert_eq!(out_s(&o), "");
 }

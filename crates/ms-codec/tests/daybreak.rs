@@ -164,3 +164,47 @@ fn correct_checksum_names_no_card_length() {
         }
     }
 }
+
+/// T44 (spec 1.16), plan row P4-03. Mutants: an erasure whose true symbol was zero reported as
+/// unchanged; a `?` treated as a substitution; nine `?` accepted; a `?` plus a substitution accepted.
+#[test]
+fn erasures_are_explicit_even_when_the_missing_symbol_was_zero() {
+    for len in [16, 20, 24, 28, 32] {
+        for p in [
+            Payload::Entr(vec![0; len]),
+            Payload::Mnem {
+                language: 3,
+                entropy: vec![0; len],
+            },
+        ] {
+            let card = encode(ms_codec::Tag::ENTR, &p).unwrap();
+            for k in 1..=8 {
+                let mut damaged = card.to_uppercase().into_bytes();
+                let last = damaged.len() - 1;
+                for &pos in &[10, 3, 7, 12, 19, 22, last - 2, last][..k] {
+                    damaged[pos] = b'?';
+                }
+                let damaged = String::from_utf8(damaged).unwrap();
+                let (fixed, changes) = correct_checksum(&damaged).unwrap();
+                assert_eq!(fixed, card);
+                assert_eq!(changes.len(), k);
+                assert!(changes.iter().all(|e| e.was == '?'));
+                assert!(changes.windows(2).all(|p| p[0].position < p[1].position));
+                assert_eq!(decode_with_correction(&damaged).unwrap().1, p);
+            }
+            let mut excess = card.clone();
+            excess.replace_range(10..19, "?????????");
+            assert!(correct_checksum(&excess).is_err());
+            let mut mixed = card;
+            mixed.replace_range(
+                10..12,
+                if mixed.as_bytes()[11] == b'p' {
+                    "?q"
+                } else {
+                    "?p"
+                },
+            );
+            assert!(correct_checksum(&mixed).is_err());
+        }
+    }
+}
