@@ -51,9 +51,9 @@ const ZEROIZE_ROWS: &[ZeroizeRow] = &[
     },
     // ---- parse.rs ----
     ZeroizeRow {
-        label: "parse::read_phrase_input returns Zeroizing<String>",
+        label: "parse::read_phrase_input returns a pinned wiping owner",
         source_file: "src/parse.rs",
-        evidence: &["pub fn read_phrase_input(src: Source) -> Result<Zeroizing<String>>"],
+        evidence: &["pub fn read_phrase_input(src: Source) -> Result<LockedInput>"],
     },
     ZeroizeRow {
         label: "parse::read_stdin raw buffer wrapped",
@@ -101,12 +101,12 @@ const ZEROIZE_ROWS: &[ZeroizeRow] = &[
     ZeroizeRow {
         label: "cmd/inspect ms1 intake wrapped (slug #5)",
         source_file: "src/cmd/inspect.rs",
-        evidence: &["Zeroizing::new(read_input("],
+        evidence: &[": crate::parse::LockedInput = read_input("],
     },
     ZeroizeRow {
         label: "cmd/repair ms1 intake wrapped (slug #6)",
         source_file: "src/cmd/repair.rs",
-        evidence: &["Zeroizing::new(read_input("],
+        evidence: &[": crate::parse::LockedInput = read_input("],
     },
     ZeroizeRow {
         label: "cmd/repair RepairDetail chunk fields are Zeroizing<String> (slug #6)",

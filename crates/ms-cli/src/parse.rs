@@ -403,7 +403,7 @@ mod tests {
         // Note: can't easily test stdin path in a unit test; integration tests
         // (Phase 4) cover the stdin path via `assert_cmd`'s `write_stdin`.
         let out = read_input(Source::new(Some("  ms10  "), None)).unwrap();
-        assert_eq!(out, "ms10");
+        assert_eq!(out.as_str(), "ms10");
     }
 
     #[test]
@@ -422,5 +422,75 @@ mod tests {
     fn read_phrase_input_with_explicit_arg_preserves_spaces() {
         let out = read_phrase_input(Source::new(Some("abandon abandon about"), None)).unwrap();
         assert_eq!(out.as_str(), "abandon abandon about");
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    /// T31 (spec 1.6), plan row P1-03. The pins release only after the scrub: a `LockedInput` that is
+    /// dropped (never scrubbed by the test) records the kernel's `VmLck` at the moment of the scrub, and
+    /// the lock is still held then. Mutants: no explicit `Drop` (the `pins` field drops first), a `Drop`
+    /// that clears `pins` before the scrub, or a pin released at the end of `read_stdin` as at base.
+    #[test]
+    fn normalized_buffers_own_their_page_guards_until_scrubbed() {
+        // The normalized allocation (not the raw read) is what the pin covers.
+        let before = crate::mlock::attempts_for_test();
+        let input = read_phrase_input(Source::new(Some("  test   words "), None)).unwrap();
+        assert_eq!(input.as_str(), "test words");
+        assert!(crate::mlock::attempts_for_test() > before);
+        assert_eq!(input.pins.len(), 1);
+        let ptr = input.as_ptr();
+        let pin = &input.pins[0];
+        if pin.page_count > 0 {
+            let start = pin.start as usize;
+            assert!(start <= ptr as usize);
+            assert!(
+                ptr as usize + input.len()
+                    <= start + pin.page_count * crate::mlock::page_size_for_test()
+            );
+        }
+        drop(input);
+
+        ordering_leg();
+    }
+
+    /// Scrub first, unlock second: read from `/proc/self/status`, so Linux only.
+    #[cfg(target_os = "linux")]
+    fn ordering_leg() {
+        LOCKED_KB_AT_SCRUB.store(usize::MAX, Ordering::SeqCst);
+        let input = LockedInput::new(Zeroizing::new("order of release".to_string()));
+        if input.pins[0].page_count == 0 {
+            eprintln!("skipped: the page lock was refused (RLIMIT_MEMLOCK)");
+            assert!(crate::mlock::failure_count_for_test() > 0);
+            return;
+        }
+        let locked = vm_lck_kb();
+        assert!(locked > 0, "VmLck is {locked} kB with a live pin");
+        drop(input);
+        assert_eq!(
+            LOCKED_KB_AT_SCRUB.load(Ordering::SeqCst),
+            locked,
+            "the pages were already unlocked when the value was scrubbed"
+        );
+        assert!(
+            vm_lck_kb() < locked,
+            "the pin was not released after the scrub"
+        );
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn ordering_leg() {}
+
+    /// Plan row P1-04, spec 1.6 "`read_stdin` strips one trailing newline". Mutants: strips all trailing
+    /// newlines, or none, or `\r` alone; the caller in passphrase_input.rs strips a second time.
+    #[test]
+    fn read_stdin_strips_one_trailing_newline() {
+        for (given, want) in [("a\n\n", "a\n"), ("a\n", "a"), ("a", "a"), ("a\r\n", "a")] {
+            let got = read_stdin_from(&mut io::Cursor::new(given.as_bytes()), false).unwrap();
+            assert_eq!(got.as_str(), want, "input {given:?}");
+        }
     }
 }

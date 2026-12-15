@@ -278,7 +278,8 @@ fn unreachable_catch_all_count_is_pinned() {
         }
     }
     walk(&root, &mut n);
-    assert_eq!(n, 4, "the ms-cli `_ => unreachable!` census moved: every catch-all over Payload/PayloadKind/InspectKind needs a Preimage arm before this number changes");
+    // decode now takes its entropy through `into_entropy`, after its preimage arm.
+    assert_eq!(n, 3, "the ms-cli `_ => unreachable!` census moved: every catch-all over Payload/PayloadKind/InspectKind needs a Preimage arm before this number changes");
 }
 
 /// The SECRET_FLAGS doc comment was corrected while the line was edited (tests N-4).
