@@ -260,6 +260,8 @@ stage_probes() {
   probe P8-01    0  "grep -m1 '^version' $GATE_CACHE/base/crates/ms-codec/Cargo.toml" 'version = "0.10.3"'
   probe P8-02    0  "grep -m1 '^version' $GATE_CACHE/base/crates/ms-cli/Cargo.toml"   'version = "0.24.0"'
   probe P8-03    0  "grep -n '^ms-codec = ' $GATE_CACHE/base/crates/ms-cli/Cargo.toml" 'version = "=0.10.3"'
+  probe P8-04    0  "grep -o -n -m1 'tag ms-cli-v[0-9.]*' $GATE_CACHE/base/crates/ms-cli/README.md" '10:tag ms-cli-v0.24.0'
+  probe P8-05    0  "grep -o -n -m1 '^Status: ms-codec [0-9.]* / ms-cli [0-9.]*' $GATE_CACHE/base/README.md" '5:Status: ms-codec 0.10.3 / ms-cli 0.24.0'
   echo "  probes run on $MS_BASE_BIN"
 }
 
