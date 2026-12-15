@@ -346,13 +346,15 @@ fn random_out_refuses_to_overwrite_but_other_sources_overwrite() {
         monday,
         "the existing preimage must be untouched"
     );
-    // A phrase source overwrites (its artifact is a function of its input).
+    // A phrase source overwrites with `--replace` (its artifact is a function of its input);
+    // without it the existing FILE is refused (BRIAN-1).
     let out = ms()
         .args([
             "hashlock",
             "--hashlock-phrase-stdin",
             "--out",
             p.to_str().unwrap(),
+            "--replace",
             "--no-engraving-card",
         ])
         .write_stdin(PHRASE)

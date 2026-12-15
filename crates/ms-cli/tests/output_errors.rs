@@ -242,6 +242,8 @@ fn full_stdout_after_an_out_file_exits_32_and_keeps_the_file() {
         "sha256",
         "--out",
         f.to_str().unwrap(),
+        // `full_case` runs this twice over the same FILE: the second run replaces it (BRIAN-1).
+        "--replace",
     ]);
     let o = on_full(&a);
     let err = String::from_utf8_lossy(&o.stderr);

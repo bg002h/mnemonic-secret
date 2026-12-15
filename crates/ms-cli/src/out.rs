@@ -375,3 +375,46 @@ mod notice_tests {
         assert_eq!(w("a\\b"), None);
     }
 }
+
+#[cfg(test)]
+mod exclusive_write_tests {
+    use super::*;
+
+    fn refused(r: Result<()>) -> String {
+        match r {
+            Err(CliError::Refused(m)) => m,
+            Err(_) => panic!("not a Refused error"),
+            Ok(()) => panic!("the write succeeded over an existing file"),
+        }
+    }
+
+    /// T58 (spec 1.1 BRIAN-1), plan row P5-14: a file that appears after any early check is refused
+    /// with the BRIAN-1 text for the verb, and is byte-identical afterwards. Mutant: `write_artifact`
+    /// (rename over the file) after an early check only.
+    #[test]
+    fn exclusive_write_refuses_a_file_that_appeared_after_the_check() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_create_new(&p, "new\n", "ms encode", true));
+        assert_eq!(
+            m,
+            "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+
+    /// `split` and `hashlock --random` pass `offers_replace = false` and keep the base text.
+    #[test]
+    fn exclusive_write_without_the_replace_offer_keeps_the_base_text() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_create_new(&p, "new\n", "a new share set", false));
+        assert_eq!(
+            m,
+            "the --out file already exists; a new share set will not overwrite it (choose another file, or move the old one first)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+}

@@ -181,20 +181,17 @@ fn hashlock_out_and_json_print_the_preimage_once() {
     let fs = f.to_str().unwrap();
     let o = hashlock(&["--out", fs, "--json"]);
     assert_eq!(o.status.code(), Some(0));
+    // DP2: under `--out FILE --json` the JSON carries only public fields; F holds the one copy.
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
-    let ms1 = v["preimage_ms1"].as_str().unwrap().to_string();
+    assert!(v.get("preimage_ms1").is_none(), "{v}");
+    assert!(v.get("preimage_hex").is_none(), "{v}");
+    let ms1 = std::fs::read_to_string(&f).unwrap();
+    let ms1 = ms1.trim_end().to_string();
     assert!(ms1.starts_with("ms10h"), "{ms1}");
-    assert_eq!(
-        std::fs::read_to_string(&f).unwrap(),
-        format!("{ms1}\n"),
-        "F holds the same unbroken ms1 as the JSON"
-    );
     let se = text(&o.stderr);
     assert_no_ms1_on(&se, &ms1);
     assert!(
-        se.contains(&format!(
-            "preimage (ms1):  written to {fs} and in the JSON (preimage_ms1)\n"
-        )),
+        se.contains(&format!("preimage (ms1):  written to {fs}\n")),
         "{se}"
     );
 }
@@ -269,18 +266,18 @@ fn hashlock_out_and_json_card_carries_no_form_of_the_preimage() {
     let o = hashlock(&["--out", fs, "--json"]);
     assert_eq!(o.status.code(), Some(0));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert_eq!(v["preimage_hex"], HEX32, "the JSON keeps preimage_hex");
+    assert!(v.get("preimage_hex").is_none(), "DP2: the JSON omits preimage_hex");
     let se = text(&o.stderr);
     assert!(!se.contains(HEX32), "the hex preimage is on stderr:\n{se}");
     assert_eq!(
         first_line(&se),
         format!(
-            "THE PREIMAGE -- the secret -- is in {fs} and in the JSON on stdout, \
-             not on this card."
+            "THE PREIMAGE -- the secret -- is in {fs}, not on this card. \
+             The JSON on stdout carries only public fields."
         )
     );
     assert!(
-        se.contains("preimage (hex):  in the JSON (preimage_hex)\n"),
+        se.contains("preimage (hex):  not printed; `ms decode --in` on that file prints it\n"),
         "{se}"
     );
 }

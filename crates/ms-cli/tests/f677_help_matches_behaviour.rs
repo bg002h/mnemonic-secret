@@ -294,13 +294,15 @@ fn split_stdout_advisory_fires_only_when_stdout_carries_shares() {
     assert!(!b.stdout.is_empty());
     assert!(String::from_utf8_lossy(&b.stderr).contains(WARN));
 
-    // 3. --out FILE --json: the JSON report on stdout carries every share.
+    // 3. --out FILE --json: since Daybreak DP2 the JSON carries only public
+    //    fields (no `shares`), so stdout carries no shares and the warning
+    //    would be false.
     let c = run(&["--out", "c.txt", "--json"]);
     assert!(c.status.success());
-    assert!(String::from_utf8_lossy(&c.stdout).contains("\"shares\""));
+    assert!(!String::from_utf8_lossy(&c.stdout).contains("\"shares\""));
     assert!(
-        String::from_utf8_lossy(&c.stderr).contains(WARN),
-        "--json puts the shares on stdout and the warning was suppressed"
+        !String::from_utf8_lossy(&c.stderr).contains(WARN),
+        "warned that stdout carries shares when the JSON carries only public fields"
     );
 }
 

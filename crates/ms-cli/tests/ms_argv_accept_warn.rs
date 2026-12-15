@@ -786,8 +786,8 @@ fn argv_ms1_hashlock_out_value_named_json() {
         ],
         Some(H32),
         7,
-        "THE PREIMAGE -- the secret -- is in {P} and in the JSON on stdout, not on this card.",
-        "written to {P} and in the JSON (preimage_ms1)",
+        "THE PREIMAGE -- the secret -- is in {P}, not on this card. The JSON on stdout carries only public fields.",
+        "written to {P}",
     );
 }
 

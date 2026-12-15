@@ -251,7 +251,7 @@ fn flags_of<'a>(v: &'a serde_json::Value, verb: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn the_schema_names_every_flag_p2_added_and_the_total_is_70() {
+fn the_schema_names_every_flag_p2_added_and_the_total_is_73() {
     let v = schema_json();
     for verb in MATERIAL_VERBS {
         let flags = flags_of(&v, verb);
@@ -270,6 +270,28 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_70() {
             "{verb} must carry --out in the schema"
         );
     }
+    // Daybreak BRIAN-1: `--replace` is on encode, repair and hashlock and on no other verb
+    // (decode and combine gain it in P6); there is no `--also-print-secret` anywhere.
+    for verb in ["encode", "repair", "hashlock"] {
+        assert!(
+            flags_of(&v, verb).contains(&"--replace"),
+            "{verb} must carry --replace in the schema"
+        );
+    }
+    for sc in v["subcommands"].as_array().unwrap() {
+        let name = sc["name"].as_str().unwrap();
+        let flags = flags_of(&v, name);
+        if !["encode", "repair", "hashlock"].contains(&name) {
+            assert!(
+                !flags.contains(&"--replace"),
+                "{name} must not carry --replace yet"
+            );
+        }
+        assert!(
+            !flags.contains(&"--also-print-secret"),
+            "{name} must not carry --also-print-secret"
+        );
+    }
     // ...and gen-man's --out, the OTHER meaning, is still described too.
     assert!(flags_of(&v, "gen-man").contains(&"--out"));
 
@@ -280,8 +302,9 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_70() {
         .map(|s| s["flags"].as_array().map(|a| a.len()).unwrap_or(0))
         .sum();
     assert_eq!(
-        total, 70,
-        "36 before P2, plus --in x8, --allow-argv-secret x8 and --out x3 (55), \
+        total, 73,
+        "(Daybreak P5: 70 plus --replace on encode, repair and hashlock.) \
+         36 before P2, plus --in x8, --allow-argv-secret x8 and --out x3 (55), \
          plus `ms hashlock`'s FIFTEEN (--hashlock-phrase, \
          --hashlock-phrase-stdin, --hex, --in, --random, --method, --out, \
          --json, --no-engraving-card, --emit-record, --group-size, --separator, \

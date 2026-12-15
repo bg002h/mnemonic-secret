@@ -81,7 +81,7 @@ fn an_existing_0644_target_is_tightened_to_0600_and_holds_the_new_artifact() {
 
     let out = ms()
         .args(["encode", "--in", &seed.display().to_string()])
-        .args(["--out", &stale.display().to_string()])
+        .args(["--out", &stale.display().to_string(), "--replace"])
         .output()
         .unwrap();
     assert_eq!(
@@ -152,13 +152,14 @@ fn split_out_writes_recombinable_shares_owner_only() {
         .stdout(predicates::str::contains(PHRASE));
 }
 
-/// **`repair --out` is RULED: the artifact line ALONE, byte-pinned.**
+/// **`repair --out` is RULED: the artifact line ALONE, byte-pinned** (Daybreak DP3:
+/// stdout is then empty; the report is not printed anywhere).
 ///
 /// It is also the one verb that writes `--out` while exiting non-zero — 4,
 /// VERIFY-ME — and the file is written all the same, because a correction the
 /// operator must confirm is still the artifact they asked for.
 #[test]
-fn repair_out_holds_the_corrected_ms1_alone_while_stdout_keeps_the_report() {
+fn repair_out_holds_the_corrected_ms1_alone_and_stdout_is_empty() {
     let dir = tempfile::tempdir().unwrap();
     let broken = write_tmp(dir.path(), "broken.ms1", MS1_ONE_ERROR);
     let fixed = dir.path().join("fixed.ms1");
@@ -183,14 +184,11 @@ fn repair_out_holds_the_corrected_ms1_alone_while_stdout_keeps_the_report() {
     );
     assert_eq!(mode_at(&fixed), 0o600);
 
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    // DP3 (spec 1.1): with `--out FILE` stdout carries nothing -- no report, no corrected string.
     assert!(
-        stdout.contains("# Repair report"),
-        "the report stays on the stream the operator is READING: {stdout}"
-    );
-    assert!(
-        stdout.contains("# "),
-        "both comment lines stay on stdout: {stdout}"
+        out.stdout.is_empty(),
+        "stdout is empty under --out FILE: {}",
+        String::from_utf8_lossy(&out.stdout)
     );
 }
 
@@ -211,8 +209,9 @@ fn gen_man_out_still_means_a_directory() {
     );
 }
 
-/// `--out` OVERWRITES, per §6b's explicit ruling — no refusal, no `.1` suffix.
-/// A shrinking overwrite leaves no tail of the previous file.
+/// `--out --replace` OVERWRITES (BRIAN-1; without `--replace` an existing FILE is
+/// refused) -- no `.1` suffix. A shrinking overwrite leaves no tail of the
+/// previous file.
 #[test]
 fn out_overwrites_and_leaves_no_stale_tail() {
     let dir = tempfile::tempdir().unwrap();
@@ -220,7 +219,7 @@ fn out_overwrites_and_leaves_no_stale_tail() {
     let target = dir.path().join("card.ms1");
     std::fs::write(&target, "x".repeat(4096)).unwrap();
     ms().args(["encode", "--in", &seed.display().to_string()])
-        .args(["--out", &target.display().to_string()])
+        .args(["--out", &target.display().to_string(), "--replace"])
         .assert()
         .success();
     assert_eq!(
