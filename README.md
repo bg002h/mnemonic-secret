@@ -1,6 +1,8 @@
 # mnemonic-secret (`ms1`)
 
-Reference implementation of the **ms1** backup format — BIP-93 codex32 directly applied to **BIP-39 entropy** (and to hashlock preimages) for steel-engravable backups with strong BCH error correction. Sibling to [`md1`](https://github.com/bg002h/descriptor-mnemonic) (wallet descriptors) and [`mk1`](https://github.com/bg002h/mnemonic-key) (xpubs); the three engrave together as a coherent restoration bundle.
+Reference implementation of the **ms1** backup format — an ms-specific envelope using the BIP-93 codex32 checksum and sharing scheme for **BIP-39 entropy** (and to hashlock preimages) for steel-engravable backups with strong BCH error correction. Sibling to [`md1`](https://github.com/bg002h/descriptor-mnemonic) (wallet descriptors) and [`mk1`](https://github.com/bg002h/mnemonic-key) (xpubs); the three engrave together as a coherent restoration bundle.
+
+**Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A generic BIP-93 master-seed importer cannot be assumed to decode the ms envelope. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.
 
 Status: ms-codec 0.10.3 / ms-cli 0.24.0. Three payload kinds ship: `entr` (BIP-39 entropy), `mnem` (BIP-39 entropy plus its wordlist language) and the hashlock `preimage` (32 bytes, id `hash`). K-of-N share encoding of `entr` and `mnem` secrets ships too (`encode_shares` / `combine_shares`; `ms split` / `ms combine`). See [`MIGRATION.md`](MIGRATION.md) for when each arrived.
 
@@ -29,7 +31,7 @@ To recover a BIP-39 mnemonic from the decoded entropy:
 ```rust
 use bip39::{Language, Mnemonic};
 let mnemonic = Mnemonic::from_entropy_in(Language::English, &entropy).unwrap();
-println!("{}", mnemonic);
+assert_eq!(mnemonic.word_count(), 12);
 ```
 
 Then derive your BIP-32 master seed via the BIP-39 PBKDF2 (with optional passphrase) — exactly as your wallet does today.
