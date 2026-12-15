@@ -1146,6 +1146,10 @@ fn existing_out_is_refused_and_names_replace() {
     assert_eq!(o.status.code(), Some(8), "dangling: {}", err_s(&o));
     assert_eq!(err_s(&o), want("encode"));
     assert!(!d.path().join("nowhere").exists());
+    // The refusal comes before anything is read: a bad phrase on stdin does not change it.
+    let o = ms_in(d.path(), &args, "not a phrase\n");
+    assert_eq!(o.status.code(), Some(8), "dangling, bad input: {}", err_s(&o));
+    assert_eq!(err_s(&o), want("encode"));
 
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("other"), "old\n").unwrap();
