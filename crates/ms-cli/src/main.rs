@@ -79,15 +79,15 @@ pub(crate) struct Cli {
 
 /// One `Exit status:` line per verb (exit-code spec R11; the root legend
 /// names the bits). Shown by both `-h` and `--help`.
-const EXIT_SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (a secret on argv; --out is stdout); 32 an I/O failure (added to the code); 64 a bad command line.";
-const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (a secret on argv; --out is stdout; --random --out exists; a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
-const EXIT_INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (a secret on argv); 32 an I/O failure (added to the code); 64 a bad command line.";
-const EXIT_VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (a secret on argv); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+const EXIT_INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
 const EXIT_PRINTER: &str =
     "Exit status: 0 done; 32 an I/O failure (stdout or --out); 64 a bad command line.";
-const EXIT_REPAIR: &str = "Exit status: 0 already valid (echoed); 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (printed, --out not written); 2 uncorrectable, or not a card or share; 8 refused (a secret on argv; --out is stdout); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
-const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (a secret on argv; --out exists or is stdout); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
-const EXIT_COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (a secret on argv); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+const EXIT_COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
 
 #[derive(Subcommand, Debug)]
 enum Command {
@@ -98,7 +98,7 @@ enum Command {
     /// Encode a BIP-39 mnemonic (or hex entropy) as an ms1 string for engraving.
     #[command(
         after_help = EXIT_SEED_READER,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms encode --in phrase.txt                     # ms1 on stdout; word count etc. on stderr\n  ms encode --in phrase.txt --group-size 5      # the ms1 in groups of 5, for hand engraving\n  ms encode --phrase - < phrase.txt             # the phrase on stdin\n  ms encode --hex - --no-engraving-card < entropy.hex\n  ms encode --in phrase.txt --out card.ms1      # the ms1 to an owner-only file\n  ms encode --in phrase.txt --json | jq .ms1\n\nThe secret never goes on the command line: ms refuses it there unless\n--allow-argv-secret is given (argv is visible to `ps` and lands in shell\nhistory). Use --in FILE, or `-` for stdin.", EXIT_SEED_READER)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms encode --in phrase.txt                     # ms1 on stdout; word count etc. on stderr\n  ms encode --in phrase.txt --group-size 5      # the ms1 in groups of 5, for hand engraving\n  ms encode --phrase - < phrase.txt             # the phrase on stdin\n  ms encode --hex - --no-engraving-card < entropy.hex\n  ms encode --in phrase.txt --out new-card.ms1  # the ms1 to a new owner-only file\n  ms encode --in phrase.txt --json | jq .ms1\n\nKeep secrets off the command line. Phrases and hex are refused unless\n--allow-argv-secret is given (argv is visible to `ps` and lands in shell\nhistory). Use --in FILE, or `-` for stdin.", EXIT_SEED_READER)
     )]
     Encode(cmd::encode::EncodeArgs),
 
@@ -167,10 +167,10 @@ enum Command {
 
     /// Repair an ms1 string via BCH error correction (exit 20 = corrected, VERIFY before use).
     ///
-    /// Single-HRP context: no `--hrp` flag. Up to BCH(93,80,8) t=4 single-chunk
-    /// correction capacity via `ms_codec::decode_with_correction`. The corrected
-    /// ms1 is emitted on stdout (with a stderr `PrivateKeyMaterial` advisory
-    /// per D9 — ms1 is BIP-39 entropy and sensitive). Exit 20 (16 corrected +
+    /// Type ? for each character after ms1 that you cannot read (up to 8, and then every other
+    /// character must be right), or let repair fix up to 4 changed characters. Keep the original
+    /// length and use one case throughout. With --out FILE, stdout carries no corrected string and
+    /// no report. Exit 20 (16 corrected +
     /// 4 unverified) on correction-applied (a corrected ms1 is an UNVERIFIED
     /// candidate that cannot self-verify; confirm independently before use; D26);
     /// exit 0 if input was already valid; exit 2 if BCH-uncorrectable
@@ -188,7 +188,7 @@ enum Command {
     /// Any K of the N shares recombine to the original via `ms combine`. The
     /// whole N-share SET is secret-equivalent (a stderr `PrivateKeyMaterial`
     /// advisory is emitted). A non-English `--phrase` splits as a `mnem`
-    /// share-set so the wordlist language survives the split. Bounds: 2 ≤ K ≤ N ≤ 31.
+    /// share-set so the wordlist language survives the split. Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.
     #[command(
         after_help = EXIT_SPLIT,
         after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms split --in phrase.txt -k 2 -n 3\n  ms split --hex - -k 3 -n 5 < entropy.hex\n  ms split --in phrase.txt -k 2 -n 3 --out shares.txt   # one share per line, owner-only\n  ms split --language japanese --in phrase-ja.txt -k 2 -n 3 --json | jq .shares", EXIT_SPLIT)
@@ -203,7 +203,7 @@ enum Command {
     /// private key material (a stderr advisory is emitted).
     #[command(
         after_help = EXIT_COMBINE,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms combine --in shares.txt                # recover the BIP-39 phrase (one share per line)\n  ms combine - < shares.txt                 # the same shares on stdin\n  ms combine --in shares.txt --to ms1       # recover a single ms1 string\n  ms combine --in shares.txt --to entropy   # recover raw entropy hex\n  ms combine --in shares.txt --json | jq .phrase", EXIT_COMBINE)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms combine --in shares.txt                # recover the BIP-39 phrase (one share per line)\n  ms combine - < shares.txt                 # the same shares on stdin\n  ms combine --in shares.txt --to ms1       # recover a single ms1 string\n  ms combine --in shares.txt --to entropy   # recover raw entropy hex\n  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'", EXIT_COMBINE)
     )]
     Combine(cmd::combine::CombineArgs),
 }

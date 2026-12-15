@@ -93,10 +93,17 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
 }
 
 /// The exit-8 (REFUSED) refusal for an existing `--out` path. `what` names the artifact
-/// that cannot be re-made ("a --random preimage", "a new share set").
-fn exists_refusal(path: &std::path::Path, what: &str) -> CliError {
+/// that cannot be re-made ("a --random preimage", "a new share set") or the verb ("ms encode").
+/// `offers_replace` selects the tail: a verb that takes `--replace` says so (spec 1.1, BRIAN-1);
+/// `split` and `hashlock --random` keep the base text.
+fn exists_refusal(path: &std::path::Path, what: &str, offers_replace: bool) -> CliError {
+    let tail = if offers_replace {
+        "choose another file, or add --replace to overwrite it"
+    } else {
+        "choose another file, or move the old one first"
+    };
     CliError::Refused(format!(
-        "{} already exists; {what} will not overwrite it (choose another file, or move the old one first)",
+        "{} already exists; {what} will not overwrite it ({tail})",
         crate::argv_guard::flag_path("--out", path)
     ))
 }
@@ -105,12 +112,217 @@ fn exists_refusal(path: &std::path::Path, what: &str) -> CliError {
 /// `symlink_metadata` does not follow links, so a dangling symlink counts as
 /// existing, as it does for `O_EXCL`. Any other lookup error is left for the
 /// create to report. The create stays `create_new`: this check is early, not
-/// atomic.
+/// atomic. For `split` and `hashlock --random`, which keep the base rule: any entry at the
+/// name is refused. The one exception is an `--out` that names standard output as a stream
+/// (`/dev/stdout`, `/dev/fd/1`): it is written into, so that `<ADV>` has something to warn about
+/// (spec 1.1, *What exists* and T67).
 pub(crate) fn refuse_existing_out(path: &std::path::Path, what: &str) -> Result<()> {
+    if names_stdout_stream(path) {
+        return Ok(());
+    }
     match std::fs::symlink_metadata(path) {
-        Ok(_) => Err(exists_refusal(path, what)),
+        Ok(_) => Err(exists_refusal(path, what, false)),
         Err(_) => Ok(()),
     }
+}
+
+/// What stands at an `--out` name (spec 1.1, *What exists*; constellation J8 until U5 moves ms to io-lib).
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+pub(crate) enum Exists {
+    /// `symlink_metadata` finds nothing.
+    Absent,
+    /// A standard-stream alias, a FIFO or a character device (`/dev/null`), named directly or
+    /// through symbolic links: written into, never replaced.
+    Stream,
+    /// A directory, a socket or a symbolic-link loop: the write reports it (exit 32).
+    Failure,
+    /// A regular file, a hard link, a block device, a symbolic link to one, a dangling symbolic link.
+    Present,
+}
+
+/// Is `p` itself one of the standard-stream alias names?
+fn is_stream_alias(p: &Path) -> bool {
+    let Some(s) = p.to_str() else { return false };
+    if s == "/dev/stdout" || s == "/dev/stderr" {
+        return true;
+    }
+    let fd = |prefix: &str| {
+        s.strip_prefix(prefix)
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    fd("/dev/fd/") || fd("/proc/self/fd/")
+}
+
+/// Classify `path` per spec 1.1 *What exists*.
+pub(crate) fn classify(path: &Path) -> Exists {
+    // The name, or a link on its symbolic-link chain, is a standard-stream alias.
+    let mut cur = path.to_path_buf();
+    for _ in 0..40 {
+        if is_stream_alias(&cur) {
+            return Exists::Stream;
+        }
+        match std::fs::symlink_metadata(&cur) {
+            Ok(md) if md.file_type().is_symlink() => match std::fs::read_link(&cur) {
+                Ok(t) => {
+                    cur = match cur.parent() {
+                        Some(par) if t.is_relative() => par.join(t),
+                        _ => t,
+                    };
+                }
+                Err(_) => break,
+            },
+            _ => break,
+        }
+    }
+    match std::fs::metadata(path) {
+        Ok(md) => {
+            let ft = md.file_type();
+            #[cfg(unix)]
+            let (stream, failure) = {
+                use std::os::unix::fs::FileTypeExt;
+                (
+                    ft.is_fifo() || ft.is_char_device(),
+                    ft.is_dir() || ft.is_socket(),
+                )
+            };
+            #[cfg(not(unix))]
+            let (stream, failure) = (false, ft.is_dir());
+            if stream {
+                Exists::Stream
+            } else if failure {
+                Exists::Failure
+            } else {
+                Exists::Present
+            }
+        }
+        #[cfg(unix)]
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => Exists::Failure,
+        Err(_) => match std::fs::symlink_metadata(path) {
+            Ok(_) => Exists::Present,
+            Err(_) => Exists::Absent,
+        },
+    }
+}
+
+/// Does `--out` name standard output as a stream: a stream by [`classify`] whose device and inode
+/// are those of fd 1? io-lib 0.1.3 `same_file` is `None` for such a name, so this is the test.
+pub(crate) fn names_stdout_stream(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if classify(path) != Exists::Stream {
+            return false;
+        }
+        match (std::fs::metadata(path), crate::sink::stdout_identity()) {
+            (Ok(md), Some(id)) => (md.dev(), md.ino()) == id,
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Does stdout carry a secret from this `--out`: no `--out` (stdout is where the artifact goes),
+/// or an `--out` that names stdout as a stream. `<ADV>` fires exactly then (spec 1.1, DP1).
+pub(crate) fn stdout_carries_the_artifact(out: Option<&Path>) -> bool {
+    match out {
+        None => true,
+        Some(p) => names_stdout_stream(p),
+    }
+}
+
+/// `--replace` is a usage error (exit 64) without `--out FILE`, and with `hashlock --random`, whose
+/// preimage cannot be re-made. Checked right after J6 (`--out -` is already `None`); `--random` first.
+pub(crate) fn check_replace_flag(replace: bool, out: Option<&Path>, random: bool) -> Result<()> {
+    if replace && random {
+        return Err(CliError::Usage(
+            "--random never permits --replace: a random preimage cannot be re-made, so ms never overwrites a file with it. Give --out a new name."
+                .to_string(),
+        ));
+    }
+    if replace && out.is_none() {
+        return Err(CliError::Usage("--replace requires --out FILE".to_string()));
+    }
+    Ok(())
+}
+
+/// BRIAN-1: an existing `--out` FILE is refused (exit 8) unless `--replace`. Called before any input
+/// is read. A stream and a write failure are not refused here: the write handles them as at base.
+pub(crate) fn refuse_existing_unless_replace(path: &Path, verb: &str, replace: bool) -> Result<()> {
+    if !replace && classify(path) == Exists::Present {
+        return Err(exists_refusal(path, &format!("ms {verb}"), true));
+    }
+    Ok(())
+}
+
+/// The write for a verb that takes `--replace`: with it, `write_artifact` (temp + rename). Without
+/// it, a new file through `create_new`, so a file that appeared since the check is refused; a stream
+/// and a write failure go to `write_artifact` as at base.
+pub(crate) fn write_artifact_for(path: &Path, body: &str, verb: &str, replace: bool) -> Result<()> {
+    if replace || matches!(classify(path), Exists::Stream | Exists::Failure) {
+        write_artifact(path, body)
+    } else {
+        write_artifact_create_new(path, body, &format!("ms {verb}"), true)
+    }
+}
+
+/// The `--out` target of a verb that reads its input and also prints (`decode`, `combine`): the
+/// path, `--replace`, and the verb named in the refusal. `write` is the one write, made before
+/// anything is printed on stdout (spec 1.1, DP5).
+pub(crate) struct OutTarget<'a> {
+    pub path: &'a Path,
+    pub replace: bool,
+    pub verb: &'static str,
+}
+
+impl OutTarget<'_> {
+    /// Write `body` to the `--out` FILE (a new owner-only file; `--replace` overwrites).
+    pub(crate) fn write(&self, body: &str) -> Result<()> {
+        write_artifact_for(self.path, body, self.verb, self.replace)
+    }
+}
+
+/// The checks of `decode --out` and `combine --out` that run before any input is read, in the
+/// order of spec section 5: J6 (`--out -` is no `--out`; with `--json` it is usage), the
+/// `--replace` flag, the stdout alias (only when ms prints on stdout), D6 against `--in` and
+/// against standard input when the verb reads it, then the existing-FILE refusal.
+pub(crate) fn gate_out_before_input(
+    out: &mut Option<std::path::PathBuf>,
+    replace: bool,
+    json: bool,
+    verb: &'static str,
+    in_path: Option<&Path>,
+    stdout_prints: bool,
+    reads_stdin: bool,
+) -> Result<()> {
+    out_dash_means_no_out(out, json, false)?;
+    check_replace_flag(replace, out.as_deref(), false)?;
+    let Some(path) = out.as_deref() else {
+        return Ok(());
+    };
+    if stdout_prints {
+        refuse_stdout_alias(path)?;
+    }
+    refuse_same_file(Some(path), in_path)?;
+    if reads_stdin {
+        refuse_stdin_alias(path)?;
+    }
+    refuse_existing_unless_replace(path, verb, replace)
+}
+
+/// D6 for standard input: `--out` is never the file the verb reads from stdin.
+fn refuse_stdin_alias(path: &Path) -> Result<()> {
+    use mnemonic_io_lib::write::{same_file, Endpoint};
+    if same_file(Endpoint::Path(path), &[Endpoint::Stdin]).is_some() {
+        return Err(CliError::Refused(format!(
+            "{} and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.",
+            crate::argv_guard::flag_path("--out", path)
+        )));
+    }
+    Ok(())
 }
 
 /// Like `write_artifact`, but REFUSES an existing path (exit 8, naming it)
@@ -123,6 +335,7 @@ pub(crate) fn write_artifact_create_new(
     path: &std::path::Path,
     body: &str,
     what: &str,
+    offers_replace: bool,
 ) -> Result<()> {
     use std::io::Write;
     let mut opts = std::fs::OpenOptions::new();
@@ -137,7 +350,7 @@ pub(crate) fn write_artifact_create_new(
     let mut f = match opts.open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(exists_refusal(path, what));
+            return Err(exists_refusal(path, what, offers_replace));
         }
         Err(e) => return Err(write_failure(path, &e, &Before::Absent)),
     };
@@ -275,9 +488,11 @@ fn replaced_notice(path: &Path) {
 /// the moment the operator is looking at the screen.
 pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let before = look_before(path);
+    // A stream (a FIFO, `/dev/null`, a standard-stream alias) is written into, never replaced.
+    let replaced = classify(path) == Exists::Present && matches!(before, Before::Regular(_));
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
         .map_err(|e| write_failure(path, &e, &before))?;
-    if matches!(before, Before::Regular(_)) {
+    if replaced {
         replaced_notice(path);
     }
     Ok(())
@@ -373,5 +588,70 @@ mod notice_tests {
         assert_eq!(w("it's").as_deref(), Some("'it'\\''s'"));
         assert_eq!(w("r\tx.txt"), None);
         assert_eq!(w("a\\b"), None);
+    }
+}
+
+#[cfg(test)]
+mod exclusive_write_tests {
+    use super::*;
+
+    fn refused(r: Result<()>) -> String {
+        match r {
+            Err(CliError::Refused(m)) => m,
+            Err(_) => panic!("not a Refused error"),
+            Ok(()) => panic!("the write succeeded over an existing file"),
+        }
+    }
+
+    /// T58 (spec 1.1 BRIAN-1), plan row P5-14: a file that appears after any early check is refused
+    /// with the BRIAN-1 text for the verb, and is byte-identical afterwards. Mutant: `write_artifact`
+    /// (rename over the file) after an early check only.
+    #[test]
+    fn exclusive_write_refuses_a_file_that_appeared_after_the_check() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_create_new(&p, "new\n", "ms encode", true));
+        assert_eq!(
+            m,
+            "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+
+    /// `split` and `hashlock --random` pass `offers_replace = false` and keep the base text.
+    #[test]
+    fn exclusive_write_without_the_replace_offer_keeps_the_base_text() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_create_new(
+            &p,
+            "new\n",
+            "a new share set",
+            false,
+        ));
+        assert_eq!(
+            m,
+            "the --out file already exists; a new share set will not overwrite it (choose another file, or move the old one first)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+
+    /// Review s2, plant A4 (`write_artifact_for` always renames): without `--replace` the write is the
+    /// exclusive create, so a file that is there is refused with the BRIAN-1 text and left as it was.
+    #[test]
+    fn write_artifact_for_without_replace_refuses_an_existing_file() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F");
+        std::fs::write(&p, "appeared\n").unwrap();
+        let m = refused(write_artifact_for(&p, "new\n", "encode", false));
+        assert_eq!(
+            m,
+            "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
+        );
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+        write_artifact_for(&p, "new\n", "encode", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new\n");
     }
 }

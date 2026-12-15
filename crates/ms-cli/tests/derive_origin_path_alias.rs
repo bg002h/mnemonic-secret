@@ -130,7 +130,7 @@ fn the_phrase_stdin_remedy_prints_origin_path() {
         .expect("ms runs");
     let e = String::from_utf8_lossy(&o.stderr);
     assert!(
-        e.contains("ms derive --in card.ms1 --origin-path <NAME>"),
+        e.contains("ms derive --phrase - --origin-path <NAME>"),
         "{e}"
     );
     assert!(!e.contains("--template"), "{e}");

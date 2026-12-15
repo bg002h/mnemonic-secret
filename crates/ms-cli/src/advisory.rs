@@ -56,15 +56,37 @@ pub enum OutputClass {
     Template,
 }
 
-/// Emit the one-line stderr class advisory. Byte-identical to mnemonic-toolkit's
-/// `secret_advisory::emit_output_class_advisory` (cross-repo parity, see the
-/// byte-parity test). Inert outputs do NOT call this.
-pub fn emit_output_class_advisory<W: std::io::Write>(class: OutputClass, stderr: &mut W) {
-    let line = match class {
-        OutputClass::PrivateKeyMaterial =>
-            "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')",
-        OutputClass::WatchOnly => "note: stdout is watch-only \u{2014} public keys only, cannot spend",
-        OutputClass::Template => "note: stdout is a keyless descriptor template (no keys)",
-    };
-    let _ = writeln!(stderr, "{line}");
+/// The advisory line for `class` (spec 1.1, DP1). `PrivateKeyMaterial` is one of four texts, picked by
+/// where fd 1 goes (`on_terminal`) and by whether the verb takes `--out FILE` (`offers_out_file`:
+/// every verb that prints a secret except `inspect`). The other classes ignore both.
+fn advisory_line(class: OutputClass, offers_out_file: bool, on_terminal: bool) -> &'static str {
+    match (class, on_terminal, offers_out_file) {
+        (OutputClass::PrivateKeyMaterial, true, true) =>
+            "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)",
+        (OutputClass::PrivateKeyMaterial, true, false) =>
+            "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done",
+        (OutputClass::PrivateKeyMaterial, false, true) =>
+            "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only",
+        (OutputClass::PrivateKeyMaterial, false, false) =>
+            "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...')",
+        (OutputClass::WatchOnly, _, _) => "note: stdout is watch-only \u{2014} public keys only, cannot spend",
+        (OutputClass::Template, _, _) => "note: stdout is a keyless descriptor template (no keys)",
+    }
+}
+
+/// Emit the one-line stderr class advisory (`offers_out_file`: the verb takes `--out FILE`; see
+/// [`advisory_line`]). The same four lines are in mnemonic-toolkit's `secret_advisory.rs`
+/// (cross-repo parity, see the byte-parity test). Inert outputs do NOT call this.
+pub fn emit_output_class_advisory<W: std::io::Write>(
+    class: OutputClass,
+    offers_out_file: bool,
+    stderr: &mut W,
+) {
+    let on_terminal =
+        matches!(class, OutputClass::PrivateKeyMaterial) && crate::sink::stdout_is_terminal();
+    let _ = writeln!(
+        stderr,
+        "{}",
+        advisory_line(class, offers_out_file, on_terminal)
+    );
 }

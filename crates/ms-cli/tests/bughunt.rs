@@ -120,7 +120,8 @@ fn preimage_shares_and_single() -> (String, String) {
     (shares.join("\n"), ms_codec::encode(Tag::HASH, &x).unwrap())
 }
 const X11_HEX: &str = "1111111111111111111111111111111111111111111111111111111111111111";
-const PRIVATE_KEY_ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')";
+const PRIVATE_KEY_ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
+const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
 const PREIMAGE_AS_ENTROPY_WARNING: &str = "warning: these 64 hex characters are a hashlock PREIMAGE, not seed entropy \u{2014} the first spend of the hash path publishes them in the clear, so never use them as a seed (ms encode, ms split or ms derive --hex); --to ms1 prints the preimage plate string";
 
 #[test]
@@ -185,7 +186,11 @@ fn bughunt_ms_04e_combine_to_entropy_entr_has_no_preimage_warning() {
     let o = ms(&["combine", "--to", "entropy", "-"], &input);
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(out_s(&o), format!("{X11_HEX}\n"));
-    assert_eq!(err_s(&o), format!("{PRIVATE_KEY_ADVISORY}\n"));
+    // No preimage warning; the passphrase note (spec 1.10) comes first for any kind but preimage.
+    assert_eq!(
+        err_s(&o),
+        format!("{PASSPHRASE_NOTE}\n{PRIVATE_KEY_ADVISORY}\n")
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -275,8 +280,8 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
             "invalid character 'B' (not in codex32 alphabet)",
         ),
         (
-            "ms10entrsqz4?42424242424242424242424q8lurdrzjnyn08",
-            "invalid character '?' (not in codex32 alphabet)",
+            "ms10entrsqz4!42424242424242424242424q8lurdrzjnyn08",
+            "invalid character '!' (not in codex32 alphabet)",
         ),
         (
             "ms10entrsqz4\u{133}42424242424242424242424q8lurdrzjnyn08",
@@ -293,12 +298,12 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
     // Text mode: the same message on stderr.
     let o = ms(
         &["repair", "--ms1", "-"],
-        "ms10entrsqz4?42424242424242424242424q8lurdrzjnyn08",
+        "ms10entrsqz4!42424242424242424242424q8lurdrzjnyn08",
     );
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         err_s(&o),
-        "error: invalid character '?' (not in codex32 alphabet)\n"
+        "error: invalid character '!' (not in codex32 alphabet)\n"
     );
     assert_eq!(out_s(&o), "");
 }
@@ -311,7 +316,6 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
 // "more than 8" errors.
 // ---------------------------------------------------------------------------
 #[test]
-#[ignore = "deferred-minor: ms-too-many-errors-says-more-than-8"]
 fn bughunt_ms_08_cli_repair_message_claims_more_than_8() {
     const ALPHABET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
     let mut bad = b"ms10entrsqz4242424242424242424242424q8lurdrzjnyn08".to_vec();
@@ -331,6 +335,14 @@ fn bughunt_ms_08_cli_repair_message_claims_more_than_8() {
         !msg.contains("more than 8"),
         "`ms repair` on a string with 5 substitutions says: {msg:?} (the decoder corrects at most 4)"
     );
+    // T39 (spec 1.15) plan leg: the exact text, one line on stdout, exit 2, and the bound kept.
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        msg,
+        "uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both"
+    );
+    assert_eq!(out_s(&o).lines().count(), 1, "{}", out_s(&o));
+    assert_eq!(v["error"]["details"], serde_json::json!({"bound": 8}));
 }
 
 // ---------------------------------------------------------------------------

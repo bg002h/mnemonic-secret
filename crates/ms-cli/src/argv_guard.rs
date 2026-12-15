@@ -19,8 +19,8 @@
 //! and length, never its value -- then the private channel and the history purge
 //! block (`design/FIX_ms_argv_1130.md` W1-W4). The value of `--in`/`--out` is a
 //! path and is used as given, named by position and length in every message. A
-//! phrase, hex, a passphrase or a hashlock phrase is still refused, with or
-//! without `--allow-argv-secret`; the value of `--phrase`, `--hex`,
+//! phrase, hex, a passphrase or a hashlock phrase is refused unless
+//! explicitly admitted by `--allow-argv-secret`; the value of `--phrase`, `--hex`,
 //! `--passphrase` and `--hashlock-phrase` keeps its flag-keyed verdict even when
 //! it is ms1-shaped.
 //!

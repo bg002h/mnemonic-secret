@@ -290,7 +290,7 @@ Corrected-result UNVERIFIED lines on stderr, exactly:
 - share: `repair: correction UNVERIFIED — a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string`
 
 ### 1.10 MS-10 (M, funds): passphrase note
-`ms split` (after the share labels) and `ms combine` (first, for any kind but preimage, text and JSON)
+`ms split` (after the share labels) and `ms combine` (first, for any kind but preimage, text and JSON; Daybreak 2026-12-14 (MS-10, ms#78 review s1 I1): with `--out FILE` the write comes first, so `ms: replaced <path>` precedes the note as R16 and R24 put it first on encode and repair, and a failed write prints only its R5 text, exit 32, and no note)
 print on stderr:
 `note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.`
 The combine Entr language note also prints under `--json` (patch). Toolkit mirror: G-2 (tk-1, split and
@@ -565,7 +565,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T60 | 1.1 *What exists* | D `out_fifo_is_a_stream_written_without_replace` | `mkfifo ff`, a reader on ff, `ms encode --phrase - --out ff < p.txt`: rc 0; the reader gets `<C>\n`; stderr has no `ms: replaced` and no `already exists`; the same with `--replace`: rc 0, no `ms: replaced` |
 | T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 32 with `Operation not permitted (os error 1)` while ms-cli pins io-lib 0.1.3 (constellation U5 changes it) |
 | T62 | 1.8 | D `verify_json_message_names_mnem` | `<JA>` on stdin, `ms verify - --json`: rc 0; stdout == `{"schema_version":"1","status":"valid","message":"valid mnem (japanese) (12 words, 51 chars)"}\n` |
-| T63 | 1.10 | D `passphrase_note_places` | `<PH>` on stdin, `ms split --phrase - -k 2 -n 3`: stderr has the 1.10 note exactly once, on the line after `share 3 of 3:`; the same with `--json`: once; `ms combine --in s.txt --to T --json` for T in phrase, entropy, ms1: stderr line 1 == the note |
+| T63 | 1.10 | D `passphrase_note_places` | `<PH>` on stdin, `ms split --phrase - -k 2 -n 3`: stderr has the 1.10 note exactly once, on the line after `share 3 of 3:`; the same with `--json`: once; `ms combine --in s.txt --to T --json` for T in phrase, entropy, ms1: stderr line 1 == the note; and `printf old > f; ms combine --in s.txt --replace --out f`: rc 0, stderr line 1 == `ms: replaced f`, line 2 == the note (Daybreak 2026-12-14, ms#78 review s1 I1) |
 | T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
 | T65 | 1.13 | D `combine_long_hrp_short_data_is_exit_2` | `laaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12e0ds56ptqt4x` on stdin, `ms combine -`: rc 2; stderr's last line == the 1.13 text |
 | T66 | 1.16 | D `uppercase_erasure_is_filled` | `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on stdin, `ms repair --ms1 -`: rc 20; stdout contains `'?' -> 'q'`; stderr has the 1.9 seed-card line |

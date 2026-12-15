@@ -24,9 +24,15 @@ pub fn friendly_codex32(e: &Error) -> String {
             "mixed case at character '{}' (codex32 strings must be all-lower or all-upper)",
             c
         ),
+        // `ms repair` corrects the short code only, so only its text points there (spec 1.19).
         Error::InvalidChecksum { checksum, .. } => format!(
-            "BCH checksum invalid ({} code); engraving error or transcription typo",
-            checksum
+            "BCH checksum invalid ({} code); engraving error or transcription typo{}",
+            checksum,
+            if *checksum == "short" {
+                "; ms repair --ms1 - may fix it"
+            } else {
+                ""
+            }
         ),
         Error::InvalidThreshold(c) => format!(
             "threshold character '{}' invalid (must be '0' for unshared or '2'-'9' for K-of-N)",

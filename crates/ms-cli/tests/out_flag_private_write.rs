@@ -81,7 +81,7 @@ fn an_existing_0644_target_is_tightened_to_0600_and_holds_the_new_artifact() {
 
     let out = ms()
         .args(["encode", "--in", &seed.display().to_string()])
-        .args(["--out", &stale.display().to_string()])
+        .args(["--out", &stale.display().to_string(), "--replace"])
         .output()
         .unwrap();
     assert_eq!(
@@ -152,13 +152,14 @@ fn split_out_writes_recombinable_shares_owner_only() {
         .stdout(predicates::str::contains(PHRASE));
 }
 
-/// **`repair --out` is RULED: the artifact line ALONE, byte-pinned.**
+/// **`repair --out` is RULED: the artifact line ALONE, byte-pinned** (Daybreak DP3:
+/// stdout is then empty; the report is not printed anywhere).
 ///
 /// It is also the one verb that writes `--out` while exiting non-zero — 4,
 /// VERIFY-ME — and the file is written all the same, because a correction the
 /// operator must confirm is still the artifact they asked for.
 #[test]
-fn repair_out_holds_the_corrected_ms1_alone_while_stdout_keeps_the_report() {
+fn repair_out_holds_the_corrected_ms1_alone_and_stdout_is_empty() {
     let dir = tempfile::tempdir().unwrap();
     let broken = write_tmp(dir.path(), "broken.ms1", MS1_ONE_ERROR);
     let fixed = dir.path().join("fixed.ms1");
@@ -183,14 +184,11 @@ fn repair_out_holds_the_corrected_ms1_alone_while_stdout_keeps_the_report() {
     );
     assert_eq!(mode_at(&fixed), 0o600);
 
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    // DP3 (spec 1.1): with `--out FILE` stdout carries nothing -- no report, no corrected string.
     assert!(
-        stdout.contains("# Repair report"),
-        "the report stays on the stream the operator is READING: {stdout}"
-    );
-    assert!(
-        stdout.contains("# "),
-        "both comment lines stay on stdout: {stdout}"
+        out.stdout.is_empty(),
+        "stdout is empty under --out FILE: {}",
+        String::from_utf8_lossy(&out.stdout)
     );
 }
 
@@ -211,8 +209,9 @@ fn gen_man_out_still_means_a_directory() {
     );
 }
 
-/// `--out` OVERWRITES, per §6b's explicit ruling — no refusal, no `.1` suffix.
-/// A shrinking overwrite leaves no tail of the previous file.
+/// `--out --replace` OVERWRITES (BRIAN-1; without `--replace` an existing FILE is
+/// refused) -- no `.1` suffix. A shrinking overwrite leaves no tail of the
+/// previous file.
 #[test]
 fn out_overwrites_and_leaves_no_stale_tail() {
     let dir = tempfile::tempdir().unwrap();
@@ -220,7 +219,7 @@ fn out_overwrites_and_leaves_no_stale_tail() {
     let target = dir.path().join("card.ms1");
     std::fs::write(&target, "x".repeat(4096)).unwrap();
     ms().args(["encode", "--in", &seed.display().to_string()])
-        .args(["--out", &target.display().to_string()])
+        .args(["--out", &target.display().to_string(), "--replace"])
         .assert()
         .success();
     assert_eq!(
@@ -229,21 +228,18 @@ fn out_overwrites_and_leaves_no_stale_tail() {
     );
 }
 
-/// The three verbs that gained `--out` document it; the report verbs did not
-/// gain it (§6a rules `decode`, `verify` and `inspect` report verbs, and
-/// `combine`/`derive` emit labelled reports rather than a canonical artifact).
-/// F-285 records that `ms decode` and `ms combine` still write a recovered seed
-/// to an unprotected stdout.
+/// The artifact verbs and (Daybreak DP5, BRIAN-4) `decode` and `combine` document `--out`; `verify`,
+/// `inspect` and `derive` still do not have it.
 #[test]
-fn out_is_on_exactly_the_three_artifact_verbs() {
-    for verb in ["encode", "split", "repair"] {
+fn out_is_on_the_artifact_verbs_and_decode_and_combine() {
+    for verb in ["encode", "split", "repair", "decode", "combine"] {
         let help = ms().args([verb, "--help"]).output().unwrap();
         assert!(
             String::from_utf8_lossy(&help.stdout).contains("--out"),
             "{verb} --help must document --out"
         );
     }
-    for verb in ["decode", "verify", "inspect", "combine", "derive"] {
+    for verb in ["verify", "inspect", "derive"] {
         let out = ms()
             .args([verb, "--out", "/tmp/ms-p2-should-not-exist"])
             .write_stdin(MS1.to_string())

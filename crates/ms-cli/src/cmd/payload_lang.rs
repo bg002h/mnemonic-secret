@@ -38,7 +38,7 @@ pub(crate) fn payload_entropy_and_language(
     cli_lang_defaulted: bool,
     stderr: &mut impl Write,
 ) -> crate::error::Result<(Zeroizing<Vec<u8>>, CliLanguage, bool)> {
-    Ok(match payload {
+    let (lang, defaulted) = match &payload {
         // A preimage is not a seed: refuse HERE, before the catch-all, with
         // the executable remedy (SPEC_ms_hashlock §5; review I-3).
         Payload::Preimage(_) => {
@@ -46,12 +46,12 @@ pub(crate) fn payload_entropy_and_language(
                 "this is a hashlock preimage plate, not a seed backup; use `ms hashlock --in FILE` (or `ms hashlock -` on stdin) to re-derive its digest".to_string(),
             ))
         }
-        Payload::Entr(b) => (Zeroizing::new(b), cli_lang, cli_lang_defaulted),
+        Payload::Entr(_) => (cli_lang, cli_lang_defaulted),
         Payload::Mnem {
             language: wire_code,
-            entropy,
+            ..
         } => {
-            let wire_cli = CliLanguage::from_code(wire_code).unwrap_or(CliLanguage::English);
+            let wire_cli = CliLanguage::from_code(*wire_code).unwrap_or(CliLanguage::English);
             // Wire wins; warn only if the user EXPLICITLY supplied --language
             // that disagrees. Byte-for-byte the decode.rs note string.
             if !cli_lang_defaulted && wire_cli != cli_lang {
@@ -62,11 +62,13 @@ pub(crate) fn payload_entropy_and_language(
                     cli_lang.as_str()
                 );
             }
-            (Zeroizing::new(entropy), wire_cli, false)
+            (wire_cli, false)
         }
         // ms_codec::Payload is #[non_exhaustive]; guard against future variants.
         _ => unreachable!("ms-codec decode returned unknown Payload variant"),
-    })
+    };
+    let (entropy, _wire_language) = payload.into_entropy().expect("seed variant checked above");
+    Ok((entropy, lang, defaulted))
 }
 
 #[cfg(test)]

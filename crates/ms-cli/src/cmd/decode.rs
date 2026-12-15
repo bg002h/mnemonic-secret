@@ -51,19 +51,50 @@ pub struct DecodeArgs {
     /// Emit a single JSON object on stdout instead of labeled-block text.
     #[arg(long)]
     pub json: bool,
+
+    /// Write the recovered phrase to a new owner-only file.
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
+    )]
+    pub out: Option<std::path::PathBuf>,
+
+    #[arg(
+        long,
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+    )]
+    pub replace: bool,
 }
 
 /// Run `ms decode`.
-pub fn run(args: DecodeArgs) -> Result<u8> {
+pub fn run(mut args: DecodeArgs) -> Result<u8> {
     use zeroize::Zeroizing;
-    // Note: `ms1` is the codex32 string, not directly secret-bearing,
-    // but it's encrypted-form-equivalent (an attacker with this string
-    // can recover the entropy). Wrap defensively.
-    let ms1: Zeroizing<String> = Zeroizing::new(read_input(
+    // The checks that run before the input is read (spec section 5).
+    let reads_stdin = Source::new(args.ms1.as_deref(), args.in_path.as_deref())
+        .on(crate::argv_guard::CH_POSITIONAL)
+        .verb("decode")
+        .reads_stdin();
+    crate::out::gate_out_before_input(
+        &mut args.out,
+        args.replace,
+        args.json,
+        "decode",
+        args.in_path.as_deref(),
+        true,
+        reads_stdin,
+    )?;
+    let out_file = args.out.as_deref().map(|path| crate::out::OutTarget {
+        path,
+        replace: args.replace,
+        verb: "decode",
+    });
+    // An ms1 card is private recovery material: pinned and scrubbed by its owner.
+    let ms1: crate::parse::LockedInput = read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
             .on(crate::argv_guard::CH_POSITIONAL)
             .verb("decode"),
-    )?);
+    )?;
 
     let (cli_lang, defaulted) = match args.language {
         Some(l) => (l, false),
@@ -105,17 +136,18 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
             (wire_cli_lang, false)
         }
         // A preimage is rendered by `emit_preimage`, never as words, and the
-        // verb RETURNS here: the second match below (entropy extraction) is
-        // never reached for this kind and keeps its catch-all (SPEC_ms_hashlock §5).
-        Payload::Preimage(x) => return emit_preimage(x, args.json),
+        // verb RETURNS here: the entropy extraction below is never reached for this kind
+        // (SPEC_ms_hashlock §5).
+        Payload::Preimage(x) => return emit_preimage(x, args.json, out_file.as_ref()),
         // ms_codec::Payload is #[non_exhaustive]; guard against future variants.
         _ => unreachable!("ms-codec decode returned unknown Payload variant"),
     };
-    let entropy: Zeroizing<Vec<u8>> = match payload {
-        Payload::Entr(b) => Zeroizing::new(b),
-        Payload::Mnem { entropy, .. } => Zeroizing::new(entropy),
-        _ => unreachable!("ms-codec decode returned unknown Payload variant"),
-    };
+    // The wire language was read from `&payload` above, so the byte `into_entropy` also returns is
+    // not needed here.
+    let entropy: Zeroizing<Vec<u8>> = payload
+        .into_entropy()
+        .expect("seed variant checked above")
+        .0;
 
     let lang: Language = effective_lang.into();
     // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+Zeroize;
@@ -125,6 +157,12 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
     let phrase: Zeroizing<String> = Zeroizing::new(mnemonic.to_string());
     let word_count = phrase.split_whitespace().count();
 
+    // The file is written before anything is printed (spec 1.1, DP5).
+    if let Some(o) = &out_file {
+        let body: Zeroizing<String> = Zeroizing::new(format!("{}\n", *phrase));
+        o.write(&body)?;
+    }
+    let public_only = out_file.is_some();
     if args.json {
         emit_json(
             &entropy[..],
@@ -132,6 +170,7 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
             effective_lang.as_str(),
             word_count,
             effective_lang_defaulted,
+            public_only,
         )?;
     } else {
         emit_text(
@@ -140,12 +179,16 @@ pub fn run(args: DecodeArgs) -> Result<u8> {
             effective_lang.as_str(),
             word_count,
             effective_lang_defaulted,
+            public_only,
         )?;
     }
-    emit_output_class_advisory(
-        OutputClass::PrivateKeyMaterial,
-        &mut std::io::stderr().lock(),
-    );
+    if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
+        emit_output_class_advisory(
+            OutputClass::PrivateKeyMaterial,
+            true,
+            &mut std::io::stderr().lock(),
+        );
+    }
     Ok(0)
 }
 
@@ -155,11 +198,12 @@ fn emit_json(
     language: &str,
     word_count: usize,
     language_defaulted: bool,
+    public_only: bool,
 ) -> Result<()> {
     let json = DecodeJson {
         schema_version: "1",
-        entropy_hex: hex::encode(entropy),
-        phrase: phrase.to_string(),
+        entropy_hex: (!public_only).then(|| hex::encode(entropy)),
+        phrase: (!public_only).then(|| phrase.to_string()),
         language,
         word_count,
         language_defaulted,
@@ -179,9 +223,12 @@ fn emit_text(
     language: &str,
     word_count: usize,
     language_defaulted: bool,
+    public_only: bool,
 ) -> Result<()> {
-    println!("entropy: {}", hex::encode(entropy));
-    println!("phrase: {}", phrase);
+    if !public_only {
+        println!("entropy: {}", hex::encode(entropy));
+        println!("phrase: {}", phrase);
+    }
     if language_defaulted {
         println!(
             "language: {} ({} words, default — verify against your records)",
@@ -203,7 +250,14 @@ fn emit_text(
 /// Render a preimage: kind, hex, digest. NEVER words -- a preimage is not
 /// entropy, and a 24-word rendering would be a seed nobody holds
 /// (SPEC_ms_hashlock §5).
-pub(crate) fn emit_preimage(x: &[u8; 32], json: bool) -> crate::error::Result<u8> {
+///
+/// With `out_file` the 64 hex go to the file (written first) and stdout carries public fields
+/// only: no `preimage:` line, no `preimage_hex` (spec 1.1, DP5).
+pub(crate) fn emit_preimage(
+    x: &[u8; 32],
+    json: bool,
+    out_file: Option<&crate::out::OutTarget<'_>>,
+) -> crate::error::Result<u8> {
     use ms_codec::hashlock::HashKind;
     use std::io::Write;
     // EVERY KIND'S DIGEST, NOT sha256's ALONE (F-534).
@@ -223,7 +277,10 @@ pub(crate) fn emit_preimage(x: &[u8; 32], json: bool) -> crate::error::Result<u8
         .iter()
         .map(|k| (k.token(), hex::encode(k.digest(x).as_slice())))
         .collect();
-    let hx = hex::encode(x);
+    let hx = zeroize::Zeroizing::new(hex::encode(x));
+    if let Some(o) = out_file {
+        o.write(&format!("{}\n", *hx))?;
+    }
     let mut out = crate::sink::Out;
     if json {
         let digests: serde_json::Map<String, serde_json::Value> = by_kind
@@ -235,25 +292,25 @@ pub(crate) fn emit_preimage(x: &[u8; 32], json: bool) -> crate::error::Result<u8
         // would break it for a reason it cannot see. `digests_by_kind` is the
         // key that answers the real question, named as `ms hashlock` names it.
         let hh = by_kind[0].1.clone();
-        writeln!(
-            out,
-            "{}",
-            serde_json::json!({
-                "kind": "preimage",
-                "preimage_hex": hx,
-                "digest": hh,
-                "digest_kind": "sha256",
-                "digests_by_kind": digests,
-            })
-        )
-        .ok();
+        let mut obj = serde_json::json!({
+            "kind": "preimage",
+            "digest": hh,
+            "digest_kind": "sha256",
+            "digests_by_kind": digests,
+        });
+        if out_file.is_none() {
+            obj["preimage_hex"] = serde_json::Value::from(hx.as_str());
+        }
+        writeln!(out, "{obj}").ok();
     } else {
         writeln!(
             out,
             "kind:      preimage (hashlock, 32 bytes / 64 hex characters)"
         )
         .ok();
-        writeln!(out, "preimage:  {hx}").ok();
+        if out_file.is_none() {
+            writeln!(out, "preimage:  {}", *hx).ok();
+        }
         // A preimage ms1 carries NO kind, so this cannot say which digest the
         // operator's wallet commits to -- it says all four and lets them look
         // theirs up. The bare `digest:` label it replaced implied an answer.
@@ -267,11 +324,14 @@ pub(crate) fn emit_preimage(x: &[u8; 32], json: bool) -> crate::error::Result<u8
         )
         .ok();
     }
-    let mut err = std::io::stderr().lock();
-    crate::advisory::emit_output_class_advisory(
-        crate::advisory::OutputClass::PrivateKeyMaterial,
-        &mut err,
-    );
+    if crate::out::stdout_carries_the_artifact(out_file.map(|o| o.path)) {
+        let mut err = std::io::stderr().lock();
+        crate::advisory::emit_output_class_advisory(
+            crate::advisory::OutputClass::PrivateKeyMaterial,
+            true,
+            &mut err,
+        );
+    }
     Ok(0)
 }
 

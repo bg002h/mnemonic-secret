@@ -372,18 +372,9 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     if args.phrase_stdin {
         // A flag that exists only to be refused: a usage error (64).
         return Err(CliError::Usage(
-            "there is no --phrase-stdin: on `derive`, stdin carries the ms1, not a BIP-39 \
-             phrase.\n      \
-             \n      \
-             DO NOT reach for --passphrase-stdin. That is the BIP-39 PASSPHRASE, a \
-             different secret; piping a seed phrase into it derives the wrong wallet \
-             silently.\n      \
-             \n      \
-             To go from a phrase file to an account xpub, through private channels \
-             only:\n      \
-             \n      \
-             \x20\x20ms encode --in phrase.txt --out card.ms1\n      \
-             \x20\x20ms derive --in card.ms1 --origin-path <NAME>"
+            "there is no --phrase-stdin. For mnemonic words on stdin use\n      \
+             ms derive --phrase - --origin-path <NAME>\n      \
+             DO NOT reach for --passphrase-stdin. That is the separate BIP-39 passphrase. Using the words there derives a different wallet."
                 .into(),
         ));
     }
@@ -480,11 +471,11 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // consistent `(effective_lang, effective_lang_defaulted)` for the labels.
     let (mnemonic, effective_lang, effective_lang_defaulted): (Mnemonic, CliLanguage, bool) =
         if let Some(h) = &hex_arg {
-            let hex_str = Zeroizing::new(read_input(
+            let hex_str = read_input(
                 Source::new(Some(h.as_str()), None)
                     .on("--hex")
                     .verb("derive"),
-            )?);
+            )?;
             let entropy = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             let m = Mnemonic::from_entropy_in(lang, &entropy[..]).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
@@ -497,7 +488,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
             let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(CliError::Bip39)?;
             (m, cli_lang, defaulted)
         } else {
-            let ms1 = Zeroizing::new(read_input(ms1_src)?);
+            let ms1 = read_input(ms1_src)?;
             let (_tag, payload) = ms_codec::decode(&ms1)?;
             // H4: the WIRE language byte is authoritative for Payload::Mnem; a
             // --language-default fix would derive the WRONG fingerprint for a
@@ -522,7 +513,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // the side channel (`pp_admitted`) is consulted before the placeholder.
     // F-687: without the override, `--passphrase -` is stdin (it used to be
     // the literal one-character passphrase) and `@env:VAR` the environment.
-    let passphrase: Zeroizing<String> =
+    let passphrase =
         crate::passphrase_input::resolve_or_empty(pp_value, args.passphrase_stdin, pp_admitted)?;
 
     // Derive (signing context required for fingerprint/derive_priv/from_priv).
@@ -624,7 +615,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // WatchOnly: ms derive emits only public key material (master fingerprint +
     // optional account xpub). Unconditional — covers --json AND text modes AND
     // non-defaulted language. Coexists with the language-defaulted note above.
-    emit_output_class_advisory(OutputClass::WatchOnly, &mut std::io::stderr().lock());
+    emit_output_class_advisory(OutputClass::WatchOnly, false, &mut std::io::stderr().lock());
     Ok(0)
 }
 

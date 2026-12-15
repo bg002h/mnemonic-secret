@@ -15,7 +15,7 @@ const PH: &str =
 /// The D6 refusal text (after `error: `).
 const D: &str = "the --out file and the --in file are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.";
 const CARD3: &str = "word count: 12\nlanguage: english (BIP-39 checksum valid)\npassphrase: not stored in ms1 (record separately if used)\n";
-const WARN: &str = "warning: stdout carries private key material (can spend) — redirect or encrypt (e.g. '> file.txt' or '| age -e ...')\n";
+const WARN: &str = "warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only\n";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Out {
@@ -241,8 +241,12 @@ fn stdio_r23_replaced_symlink_named_as_given() {
 fn stdio_r24_replaced_line_repair() {
     let r = row("R24");
     assert_eq!(r.code, 0, "{r:?}");
-    assert_eq!(r.stdout, format!("{MS1}\n"));
-    assert_eq!(r.stderr, format!("ms: replaced o.txt\n{WARN}"));
+    // DP3: with `--out FILE` stdout carries nothing and the advisory does not fire.
+    assert_eq!(r.stdout, "");
+    assert_eq!(
+        r.stderr,
+        "ms: replaced o.txt\nrepair: wrote the private file. Corrected symbols: 0\n"
+    );
 }
 
 #[test]
@@ -262,6 +266,18 @@ fn stdio_r26_random_never_replaces() {
     assert_eq!(r.code, 8, "{r:?}");
     assert!(!r.stderr.contains("replaced"), "{r:?}");
     assert_eq!(r.stdout, "ex.txt: x\n");
+}
+
+/// BRIAN-1: an existing `--out` FILE is refused unless `--replace` is given.
+#[test]
+fn stdio_r27_existing_out_refused_without_replace() {
+    let r = row("R27");
+    assert_eq!(r.code, 8, "{r:?}");
+    assert_eq!(
+        r.stderr,
+        "error: the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)\n"
+    );
+    assert_eq!(r.stdout, "o.txt: old\n");
 }
 
 // ---- J4 BOM ----

@@ -152,7 +152,15 @@ fn o1_encode_failed_overwrite_keeps_previous_card() {
     enc(p, A, "F");
     let o = limited(
         p,
-        &["encode", "--hex", "-", "--out", "F", "--no-engraving-card"],
+        &[
+            "encode",
+            "--hex",
+            "-",
+            "--out",
+            "F",
+            "--replace",
+            "--no-engraving-card",
+        ],
         B,
     );
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
@@ -180,7 +188,9 @@ fn o2_hashlock_failed_overwrite_keeps_previous_plate() {
     let o = plain(p, &a, H);
     assert_eq!(rc(&o), Some(0), "{}", err(&o));
     let before = read(p, "P");
-    let o = limited(p, &a, H2);
+    let mut again = a.to_vec();
+    again.push("--replace");
+    let o = limited(p, &again, H2);
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("P")));
     assert_eq!(read(p, "P"), before);
@@ -192,7 +202,7 @@ fn o3_repair_failed_overwrite_keeps_previous_card() {
     let p = d.path();
     std::fs::write(p.join("BAD"), bad()).unwrap();
     enc(p, A, "C");
-    let o = limited(p, &["repair", "--in", "BAD", "--out", "C"], "");
+    let o = limited(p, &["repair", "--in", "BAD", "--out", "C", "--replace"], "");
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("C")));
     assert_eq!(read(p, "C"), CARD0);
@@ -253,6 +263,7 @@ fn o6_read_only_directory_refuses_and_keeps_file() {
             "-",
             "--out",
             "ro/F",
+            "--replace",
             "--no-engraving-card",
         ],
         B,
@@ -275,7 +286,15 @@ fn o7_symlink_out_replaces_target_keeps_link() {
     symlink("T", p.join("L")).unwrap();
     let o = plain(
         p,
-        &["encode", "--hex", "-", "--out", "L", "--no-engraving-card"],
+        &[
+            "encode",
+            "--hex",
+            "-",
+            "--out",
+            "L",
+            "--replace",
+            "--no-engraving-card",
+        ],
         A,
     );
     assert_eq!(rc(&o), Some(0), "{}", err(&o));
@@ -401,6 +420,18 @@ const ENC_JSON: [&str; 7] = [
     "--no-engraving-card",
 ];
 
+/// `ENC_JSON` with `--replace` (BRIAN-1): for the runs that overwrite an existing F.
+const ENC_JSON_REPLACE: [&str; 8] = [
+    "encode",
+    "--hex",
+    "-",
+    "--out",
+    "F",
+    "--replace",
+    "--json",
+    "--no-engraving-card",
+];
+
 #[test]
 fn o10_encode_json_stdout_is_out_refused() {
     let d = tempfile::tempdir().unwrap();
@@ -480,7 +511,15 @@ fn o16_text_encode_out_with_stdout_on_it_still_writes() {
     let o = ms_in(
         p,
         Run {
-            args: vec!["encode", "--hex", "-", "--out", "F", "--no-engraving-card"],
+            args: vec![
+                "encode",
+                "--hex",
+                "-",
+                "--out",
+                "F",
+                "--replace",
+                "--no-engraving-card",
+            ],
             stdin: A,
             stdout: Some(on_truncated(&p.join("F"))),
             ..Default::default()
@@ -498,7 +537,7 @@ fn o17_stderr_on_the_out_file_keeps_the_card() {
     let o = ms_in(
         p,
         Run {
-            args: vec!["encode", "--hex", "-", "--out", "F"],
+            args: vec!["encode", "--hex", "-", "--out", "F", "--replace"],
             stdin: A,
             stderr: Some(on_truncated(&p.join("F"))),
             ..Default::default()
@@ -569,7 +608,7 @@ fn o20_fifo_out_written_directly() {
 fn o21_json_out_with_piped_stdout_writes_both() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
-    let o = plain(p, &ENC_JSON, A);
+    let o = plain(p, &ENC_JSON_REPLACE, A);
     assert_eq!(rc(&o), Some(0), "{}", err(&o));
     assert_eq!(read(p, "F"), CARD0);
     assert!(String::from_utf8_lossy(&o.stdout).contains("schema_version"));
@@ -656,7 +695,7 @@ fn o25_json_failed_overwrite_line_on_stderr_no_envelope() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     enc(p, A, "F");
-    let o = limited(p, &ENC_JSON, B);
+    let o = limited(p, &ENC_JSON_REPLACE, B);
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     assert!(o.stdout.is_empty(), "no envelope on stdout");
     assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("F")));

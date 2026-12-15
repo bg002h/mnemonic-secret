@@ -186,55 +186,40 @@ fn the_remedy_encode_prescribes_still_works() {
 /// shipped twice.
 #[test]
 fn the_phrase_stdin_trap_refuses_and_its_remedy_runs() {
-    let dir = tempfile::tempdir().unwrap();
-    let phrase = dir.path().join("phrase.txt");
-    let card = dir.path().join("card.ms1");
-    fs::write(&phrase, PHRASE).unwrap();
-
     let out = ms()
         .args(["derive", "--phrase-stdin", "--origin-path", "bg002h-tr"])
         .output()
         .expect("ms runs");
-    assert!(!out.status.success(), "--phrase-stdin was ACCEPTED");
+    assert_eq!(out.status.code(), Some(64), "--phrase-stdin was ACCEPTED");
     let err = String::from_utf8_lossy(&out.stderr).to_string();
 
-    // The clap suggestion must be gone, and the warning about it present.
+    // The clap suggestion must be gone, and the whole refusal is spec 1.2's block, byte for byte.
     assert!(
         !err.contains("a similar argument exists"),
         "clap still suggests a neighbour for --phrase-stdin:\n{err}"
     );
-    assert!(
-        err.contains("DO NOT reach for --passphrase-stdin"),
-        "the refusal does not warn about the wrong-secret trap:\n{err}"
+    assert_eq!(
+        err,
+        "error: there is no --phrase-stdin. For mnemonic words on stdin use\n      ms derive --phrase - --origin-path <NAME>\n      DO NOT reach for --passphrase-stdin. That is the separate BIP-39 passphrase. Using the words there derives a different wallet.\n"
     );
 
-    // And the two lines it prescribes must actually work, in order.
+    // The one line it prescribes must actually work: NAME filled in, the words on stdin.
     let lines: Vec<String> = err
         .lines()
         .map(str::trim)
         .filter(|l| l.starts_with("ms "))
         .map(str::to_string)
         .collect();
-    assert_eq!(lines.len(), 2, "expected a two-step recipe, got {lines:?}");
-    assert!(lines[0].starts_with("ms encode --in"), "{:?}", lines[0]);
-    assert!(lines[1].starts_with("ms derive --in"), "{:?}", lines[1]);
-
-    ms().args(["encode", "--in"])
-        .arg(&phrase)
-        .arg("--out")
-        .arg(&card)
-        .assert()
-        .success();
+    assert_eq!(lines, ["ms derive --phrase - --origin-path <NAME>"]);
     let derived = ms()
-        .args(["derive", "--in"])
-        .arg(&card)
-        .args(["--origin-path", "bg002h-tr"])
+        .args(["derive", "--phrase", "-", "--origin-path", "bg002h-tr"])
+        .write_stdin(format!("{PHRASE12}\n"))
         .assert()
         .success();
     let stdout = String::from_utf8(derived.get_output().stdout.clone()).unwrap();
     assert!(
-        stdout.contains("account_xpub:") && stdout.contains("xpub"),
-        "the prescribed recipe ran but produced no account xpub:\n{stdout}"
+        stdout.contains("account_xpub:") && stdout.contains("xpub") && stdout.contains("73c5da0a"),
+        "the prescribed remedy ran but produced no account xpub for fingerprint 73c5da0a:\n{stdout}"
     );
 }
 

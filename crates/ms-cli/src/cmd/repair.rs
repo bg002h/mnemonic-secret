@@ -73,27 +73,18 @@ use crate::parse::{read_input, Source};
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("repair_input").required(true).args(["ms1", "in_path"]))]
 pub struct RepairArgs {
-    /// Write the canonical artifact to FILE, **owner-only (0600)**.
-    ///
-    /// `-` writes to stdout, as if --out were not given (with --json it is
-    /// refused, exit 64). An --out that is the same file as the --in file is
-    /// refused (exit 8). Replacing an existing FILE prints `ms: replaced FILE` on
-    /// stderr.
-    ///
-    /// Through the shared crate's `write::write_private`: the bytes go to a
-    /// temporary `FILE.<pid>.<n>.tmp` beside FILE, created 0600 and synced, which
-    /// then replaces FILE, so a failed write leaves an existing FILE unchanged.
-    /// FILE's directory (its target's, for a symlink) must be writable, and a run
-    /// killed mid-write can leave that owner-only temporary behind. It OVERWRITES
-    /// (§6b); a symlink is followed and its target replaced. If ms would also
-    /// print on stdout and stdout is FILE, the run is refused (exit 8).
-    ///
-    /// **Not to be confused with `ms gen-man --out <DIR>`**, which is shipped,
-    /// exampled, driven by this repo's `man-release.yml` and by
-    /// `scripts/install.sh` in mnemonic-toolkit, and means a DIRECTORY. P2 does
-    /// not rename it; F-282 records that one binary now carries two meanings.
-    #[arg(long, value_name = "FILE")]
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json."
+    )]
     pub out: Option<std::path::PathBuf>,
+
+    #[arg(
+        long,
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+    )]
+    pub replace: bool,
 
     /// Proceed even though secret material is on argv.
     ///
@@ -149,19 +140,24 @@ struct RepairDetail {
 pub fn run(mut args: RepairArgs) -> Result<u8> {
     // §6j J6: `--out -` is stdout; refused with `--json`. First, before any other check.
     crate::out::out_dash_means_no_out(&mut args.out, args.json, false)?;
+    crate::out::check_replace_flag(args.replace, args.out.as_deref(), false)?;
     // bh-ms-I1: the report goes to stdout; stdout must not be the `--out` file.
     if let Some(path) = args.out.as_deref() {
         crate::out::refuse_stdout_alias(path)?;
     }
     // §6j J8: `--out` is not the `--in` file.
     crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`.
+    if let Some(path) = args.out.as_deref() {
+        crate::out::refuse_existing_unless_replace(path, "repair", args.replace)?;
+    }
     // `read_input` handles the `-` stdin sentinel (single line / trimmed).
     // cycle-15 Lane M (slug #6): the ms1 intake IS secret material — scrub on drop.
-    let original: Zeroizing<String> = Zeroizing::new(read_input(
+    let original: crate::parse::LockedInput = read_input(
         Source::new(args.ms1.as_deref(), args.in_path.as_deref())
             .on("--ms1")
             .verb("repair"),
-    )?);
+    )?;
 
     // `decode_with_correction` performs BCH correction internally; HRP /
     // length / BCH-uncorrectable rejections surface as `ms_codec::Error`
@@ -175,10 +171,18 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // the format, not a non-card: clean it is echoed (0), corrected it is a
     // candidate like a card (20) and is filed (final review I-2).
     let mut share: Option<(char, char)> = None;
+    // A hashlock plate (a preimage card) takes its own advice: it cannot be self-verified either,
+    // but its digest can be checked against the wallet policy (spec 1.9).
+    let mut plate = false;
     let (corrections, not_a_card): (Vec<CorrectionDetail>, Option<CliError>) =
         match ms_codec::decode_with_correction(&original) {
-            Ok((_tag, _payload, corrections)) => (corrections, None),
-            Err(e @ ms_codec::Error::TooManyErrors { .. }) => return Err(e.into()),
+            Ok((_tag, payload, corrections)) => {
+                plate = matches!(payload.kind(), ms_codec::PayloadKind::Preimage);
+                (corrections, None)
+            }
+            Err(
+                e @ (ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }),
+            ) => return Err(e.into()),
             Err(e) => match (correct_only(&original), &e) {
                 (Some(c), ms_codec::Error::IsShareNotSingleString { threshold, index })
                     if !index.eq_ignore_ascii_case(&'s') =>
@@ -198,7 +202,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // ms1 is single-chunk → exactly one RepairDetail with `chunk_index = 0`.
     let report = RepairDetail {
         chunk_index: 0,
-        original_chunk: original.clone(),
+        original_chunk: Zeroizing::new(original.as_str().to_string()),
         corrected_chunk: corrected_chunk.clone(),
         corrected_positions,
     };
@@ -208,20 +212,25 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     let corrected_chunks: Zeroizing<Vec<String>> = Zeroizing::new(vec![(*corrected_chunk).clone()]);
     let reports = vec![report];
 
-    // **RULED: `--out` receives the ARTIFACT LINE ALONE, and the report stays
-    // on stdout.** `ms repair` is the one verb whose stdout carries a report and
-    // then the artifact; a payload beginning `# Repair report` is not an ms1, and
-    // the correction record is what an operator needs to SEE before trusting a
-    // repaired card, so it belongs on the stream they are reading rather than
-    // buried in a file they will feed to an engraver. It is also the one verb
-    // that writes `--out` while exiting non-zero (20, VERIFY-ME) -- the file is
-    // written all the same, because a correction the operator must confirm is
-    // still the artifact they asked for.
-    // A corrected string that is not a card is shown, never filed: `--out`
-    // feeds an engraver, so it is not written (exit-code spec decision 6).
+    // **RULED: `--out` receives the ARTIFACT LINE ALONE.** With `--out FILE` (DP2, DP3) the secret
+    // is in the file and stdout carries nothing secret: no report and no corrected string in text
+    // mode, and the public fields only under `--json`. The one stderr line says what was written.
+    // It is the one verb that writes `--out` while exiting non-zero (20, VERIFY-ME) -- the file is
+    // written all the same, because a correction the operator must confirm is still the artifact
+    // they asked for. A corrected string that is not a card is shown, never filed: `--out` feeds an
+    // engraver, so it is not written (exit-code spec decision 6).
     if let Some(path) = args.out.as_deref() {
         if not_a_card.is_none() {
-            crate::out::write_artifact(path, &format!("{}\n", *corrected_chunk))?;
+            crate::out::write_artifact_for(
+                path,
+                &format!("{}\n", *corrected_chunk),
+                "repair",
+                args.replace,
+            )?;
+            eprintln!(
+                "repair: wrote the private file. Corrected symbols: {}",
+                reports[0].corrected_positions.len()
+            );
         }
     }
 
@@ -231,8 +240,9 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             &reports,
             not_a_card.as_ref(),
             share,
+            args.out.is_some(),
         )?;
-    } else {
+    } else if args.out.is_none() {
         emit_text(corrected_chunks.as_slice(), &reports)?;
     }
 
@@ -240,10 +250,13 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // of a valid ms1 to stdout is sensitive material on stdout). Uses the
     // canonical OutputClass::PrivateKeyMaterial line (byte-identical to
     // mnemonic-toolkit's emit_output_class_advisory for PrivateKeyMaterial).
-    emit_output_class_advisory(
-        OutputClass::PrivateKeyMaterial,
-        &mut std::io::stderr().lock(),
-    );
+    if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
+        emit_output_class_advisory(
+            OutputClass::PrivateKeyMaterial,
+            true,
+            &mut std::io::stderr().lock(),
+        );
+    }
 
     let any_correction = reports.iter().any(|r| !r.corrected_positions.is_empty());
 
@@ -253,22 +266,33 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // with no cross-chunk hash / internal redundancy, so the correction
     // cannot self-verify. The reason BODY mirrors the toolkit engine's ms1
     // `SetVerify::Unverified` reason text (prefixed `repair: ` here) (D27/D9 parity).
-    if any_correction && share.is_some() {
-        // Same shape as the toolkit engine's K-of-N share reason, naming
-        // ms-cli's own verb. Recombining cannot verify the correction either:
-        // K shares always interpolate to SOME secret.
-        eprintln!(
-            "repair: correction UNVERIFIED — a corrected K-of-N share cannot be \
-             self-verified; recombine it with the other shares (ms combine) and confirm \
-             the recovered seed's address/xpub against a known-good copy before use; \
-             BIP-93 recommends confirming a corrected codex32 string"
-        );
-    } else if any_correction {
-        eprintln!(
-            "repair: correction UNVERIFIED — a corrected seed card cannot be \
-             self-verified; confirm the derived address/xpub against a known-good \
-             copy before use; BIP-93 recommends confirming a corrected codex32 string"
-        );
+    // The UNVERIFIED line names what to do for this kind of result (spec 1.9, byte for byte).
+    if any_correction {
+        if not_a_card.is_some() {
+            eprintln!("repair: correction UNVERIFIED \u{2014} do not use or engrave this result");
+        } else if share.is_some() {
+            // Recombining cannot verify the correction either: K shares always interpolate to
+            // SOME secret, so the check is against a trusted policy.
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be \
+                 self-verified; recombine it with the other shares (ms combine) and confirm \
+                 the recovered seed's address/xpub or the preimage's ms hashlock digest against \
+                 a trusted policy before use; BIP-93 recommends confirming a corrected codex32 \
+                 string"
+            );
+        } else if plate {
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE \
+                 --no-engraving-card` with the hash type from your trusted wallet policy. \
+                 Confirm the digest matches before use"
+            );
+        } else {
+            eprintln!(
+                "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be \
+                 self-verified; confirm the derived address/xpub against a known-good \
+                 copy before use; BIP-93 recommends confirming a corrected codex32 string"
+            );
+        }
     }
     if let Some((threshold, index)) = share {
         eprintln!(
@@ -297,43 +321,14 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     Ok(bits.to_exit_code())
 }
 
-/// BCH correction alone, for a string `decode_with_correction` corrected and
-/// then refused at decode: the same steps as the codec's (symbols, residue,
-/// `decode_regular_errors`, re-verify), without the decode. `None` when the
-/// string does not parse or is uncorrectable; an empty vector when its
-/// checksum is already clean.
+/// BCH correction alone, for a string `decode_with_correction` corrected and then refused at
+/// decode: the codec's own `correct_checksum` (so the same case rule, length rule and corrector
+/// apply to a share and to a single card), without the decode. `None` when the string is refused
+/// or uncorrectable; an empty vector when its checksum is already clean.
 fn correct_only(s: &str) -> Option<Vec<CorrectionDetail>> {
-    const ALPHABET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-    let lower = Zeroizing::new(s.to_ascii_lowercase());
-    let rest = lower.strip_prefix("ms1")?;
-    let mut symbols: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::with_capacity(rest.len()));
-    for c in rest.bytes() {
-        symbols.push(ALPHABET.iter().position(|&b| b == c)? as u8);
-    }
-    let residue = |data: &[u8]| {
-        let mut input = ms_codec::bch::hrp_expand("ms");
-        input.extend_from_slice(data);
-        let r = ms_codec::bch::polymod_run(&input) ^ ms_codec::bch::MS_REGULAR_CONST;
-        zeroize::Zeroize::zeroize(&mut input);
-        r
-    };
-    let r = residue(&symbols);
-    if r == 0 {
-        return Some(Vec::new());
-    }
-    let (positions, magnitudes) = ms_codec::bch_decode::decode_regular_errors(r, symbols.len())?;
-    let mut details = Vec::with_capacity(positions.len());
-    for (&pos, &mag) in positions.iter().zip(&magnitudes) {
-        let was = *symbols.get(pos)?;
-        let now = was ^ mag;
-        details.push(CorrectionDetail {
-            position: pos,
-            was: ALPHABET[(was & 0x1F) as usize] as char,
-            now: ALPHABET[(now & 0x1F) as usize] as char,
-        });
-        symbols[pos] = now;
-    }
-    (residue(&symbols) == 0).then_some(details)
+    let (card, details) = ms_codec::correct_checksum(s).ok()?;
+    drop(Zeroizing::new(card));
+    Some(details)
 }
 
 /// Build the corrected ms1 string + `(position, was, now)` triples from
@@ -431,7 +426,8 @@ struct RepairJson<'a> {
     /// and index. Absent for a single card.
     #[serde(skip_serializing_if = "Option::is_none")]
     share: Option<ShareJson>,
-    corrected_chunks: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    corrected_chunks: Option<&'a [String]>,
     repairs: Vec<RepairJsonDetail<'a>>,
 }
 
@@ -450,16 +446,20 @@ struct NotACardJson {
 #[derive(Serialize)]
 struct RepairJsonDetail<'a> {
     chunk_index: usize,
-    original_chunk: &'a str,
-    corrected_chunk: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_chunk: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    corrected_chunk: Option<&'a str>,
     corrected_positions: Vec<RepairJsonPosition>,
 }
 
 #[derive(Serialize)]
 struct RepairJsonPosition {
     position: usize,
-    was: String,
-    now: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    was: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    now: Option<String>,
 }
 
 fn emit_json(
@@ -467,7 +467,10 @@ fn emit_json(
     reports: &[RepairDetail],
     not_a_card: Option<&CliError>,
     share: Option<(char, char)>,
+    public_only: bool,
 ) -> Result<()> {
+    // Spec 1.1 DP2: under `--out FILE` only positions are printed; the chunks, `was` and `now` are
+    // secret-bearing and are in the file.
     let any_correction = reports.iter().any(|r| !r.corrected_positions.is_empty());
     let envelope = RepairJson {
         schema_version: "1",
@@ -485,7 +488,7 @@ fn emit_json(
             threshold: t.to_digit(10).unwrap_or(0),
             index: i.to_ascii_lowercase().to_string(),
         }),
-        corrected_chunks,
+        corrected_chunks: (!public_only).then_some(corrected_chunks),
         repairs: reports
             .iter()
             // Mirror toolkit: only include entries for chunks that
@@ -493,15 +496,15 @@ fn emit_json(
             .filter(|r| !r.corrected_positions.is_empty())
             .map(|r| RepairJsonDetail {
                 chunk_index: r.chunk_index,
-                original_chunk: r.original_chunk.as_str(),
-                corrected_chunk: r.corrected_chunk.as_str(),
+                original_chunk: (!public_only).then(|| r.original_chunk.as_str()),
+                corrected_chunk: (!public_only).then(|| r.corrected_chunk.as_str()),
                 corrected_positions: r
                     .corrected_positions
                     .iter()
                     .map(|(p, w, n)| RepairJsonPosition {
                         position: *p,
-                        was: w.to_string(),
-                        now: n.to_string(),
+                        was: (!public_only).then(|| w.to_string()),
+                        now: (!public_only).then(|| n.to_string()),
                     })
                     .collect(),
             })

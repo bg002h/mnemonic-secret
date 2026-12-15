@@ -26,27 +26,18 @@ use crate::parse::{read_input, read_phrase_input, Source};
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("input").required(true).args(["phrase", "hex", "in_path"]))]
 pub struct EncodeArgs {
-    /// Write the canonical artifact to FILE, **owner-only (0600)**.
-    ///
-    /// `-` writes to stdout, as if --out were not given (with --json it is
-    /// refused, exit 64). An --out that is the same file as the --in file is
-    /// refused (exit 8). Replacing an existing FILE prints `ms: replaced FILE` on
-    /// stderr.
-    ///
-    /// Through the shared crate's `write::write_private`: the bytes go to a
-    /// temporary `FILE.<pid>.<n>.tmp` beside FILE, created 0600 and synced, which
-    /// then replaces FILE, so a failed write leaves an existing FILE unchanged.
-    /// FILE's directory (its target's, for a symlink) must be writable, and a run
-    /// killed mid-write can leave that owner-only temporary behind. It OVERWRITES
-    /// (§6b); a symlink is followed and its target replaced. If ms would also
-    /// print on stdout and stdout is FILE, the run is refused (exit 8).
-    ///
-    /// **Not to be confused with `ms gen-man --out <DIR>`**, which is shipped,
-    /// exampled, driven by this repo's `man-release.yml` and by
-    /// `scripts/install.sh` in mnemonic-toolkit, and means a DIRECTORY. P2 does
-    /// not rename it; F-282 records that one binary now carries two meanings.
-    #[arg(long, value_name = "FILE")]
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json."
+    )]
     pub out: Option<std::path::PathBuf>,
+
+    #[arg(
+        long,
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+    )]
+    pub replace: bool,
 
     /// Proceed even though secret material is on argv.
     ///
@@ -167,7 +158,7 @@ pub(crate) fn resolve_secret_payload(
 
     let (entropy, language_for_card): (Zeroizing<Vec<u8>>, Option<&'static str>) =
         if let Some(src) = phrase_source {
-            let phrase: Zeroizing<String> = read_phrase_input(src)?;
+            let phrase = read_phrase_input(src)?;
             let lang: Language = language.into();
             // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+
             // Zeroize; tracked at FOLLOWUP `rust-bip39-mnemonic-zeroize-upstream`
@@ -193,9 +184,7 @@ pub(crate) fn resolve_secret_payload(
                 Some(language.as_str()),
             )
         } else if let Some(hex_arg) = hex {
-            let hex_str = Zeroizing::new(read_input(
-                Source::new(Some(hex_arg), None).on("--hex").verb(name),
-            )?);
+            let hex_str = read_input(Source::new(Some(hex_arg), None).on("--hex").verb(name))?;
             let bytes = Zeroizing::new(parse_hex_entropy(&hex_str)?);
             (bytes, None)
         } else {
@@ -263,6 +252,7 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
     use zeroize::Zeroizing;
     // §6j J6: `--out -` is stdout; refused with `--json`. First, before any other check.
     crate::out::out_dash_means_no_out(&mut args.out, args.json, false)?;
+    crate::out::check_replace_flag(args.replace, args.out.as_deref(), false)?;
     // SPEC v0.9.0 §1 item 2 — consume + immediately wrap the clap-owned
     // secret fields (phrase / hex) at `run()` entry. clap-derive does not
     // natively emit `Zeroizing<String>`, so we `mem::take` the Option
@@ -282,6 +272,10 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
     }
     // §6j J8: `--out` is not the `--in` file.
     crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`.
+    if let Some(path) = args.out.as_deref() {
+        crate::out::refuse_existing_unless_replace(path, "encode", args.replace)?;
+    }
 
     // Shared entropy-resolution + AUTO-route (also used by `ms split`).
     let (payload, language_for_card) = resolve_secret_payload(
@@ -311,11 +305,17 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
         render_grouped(&ms1, args.group_size as usize, args.separator)
     );
     if let Some(path) = args.out.as_deref() {
-        crate::out::write_artifact(path, &artifact)?;
+        crate::out::write_artifact_for(path, &artifact, "encode", args.replace)?;
     }
 
     if args.json {
-        emit_json(&ms1, language_for_card, word_count, &entropy[..])?;
+        emit_json(
+            &ms1,
+            language_for_card,
+            word_count,
+            &entropy[..],
+            args.out.is_some(),
+        )?;
     } else {
         emit_text(
             &artifact,
@@ -343,9 +343,12 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
     //
     // The TEXT is untouched: it is byte-identical to mnemonic-toolkit's and a
     // parity test holds it that way. Only the decision to emit moved.
-    if args.json || args.out.is_none() {
+    // DP2/DP3 (spec 1.1): stdout carries a secret when there is no `--out`, or when `--out` names
+    // stdout as a stream; `--out FILE --json` prints public fields only.
+    if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
         emit_output_class_advisory(
             OutputClass::PrivateKeyMaterial,
+            true,
             &mut std::io::stderr().lock(),
         );
     }
@@ -433,13 +436,21 @@ pub(crate) fn parse_hex_entropy(hex_str: &str) -> Result<Vec<u8>> {
     })
 }
 
-fn emit_json(ms1: &str, language: Option<&str>, word_count: usize, entropy: &[u8]) -> Result<()> {
+/// `public_only` (spec 1.1 DP2): under `--out FILE` the secret is in the file, so the object keeps
+/// `schema_version`, `language` and `word_count` and drops `ms1` and `entropy_hex`.
+fn emit_json(
+    ms1: &str,
+    language: Option<&str>,
+    word_count: usize,
+    entropy: &[u8],
+    public_only: bool,
+) -> Result<()> {
     let json = EncodeJson {
         schema_version: "1",
-        ms1,
+        ms1: (!public_only).then_some(ms1),
         language,
         word_count,
-        entropy_hex: hex::encode(entropy),
+        entropy_hex: (!public_only).then(|| hex::encode(entropy)),
     };
     // cycle-15 Lane M (slug #8, defense-in-depth): scrub the serialized
     // entropy-bearing JSON buffer on drop.
