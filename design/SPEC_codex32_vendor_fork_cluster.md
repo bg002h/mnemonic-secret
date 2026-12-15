@@ -342,6 +342,9 @@ Now that `Codex32String: ZeroizeOnDrop` (P2), the bare share-spine bindings in
   `distributed` is unavoidable (the wire form is `String`); the *source*
   `Codex32String` is drop-scrubbed. This is the irreducible residue and must be
   documented as such (NOT papered over).
+  Daybreak 2026-12-13 (MS-04, MS-05): the `Payload::Entr(Vec<u8>)` caller-wrap contract cited above is superseded: `Payload` derives
+  `ZeroizeOnDrop` and hands bytes out only through `into_entropy` / `into_preimage` (SPEC_ms_v0_1 §3.4.1); `Parts`
+  Debug is redacted. `distributed: Vec<String>` stays caller-owned as decided here.
 - **`fields: Vec<(u8, u8)>`** (shares.rs:241) — `(threshold_byte, share_index_byte)`,
   NOT secret (header metadata). No change.
 

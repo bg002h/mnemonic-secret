@@ -205,6 +205,7 @@ ms verify [<ms1>] [--phrase <words>] [--language <lang>] [--json]
 1. Read input. Run inspect-style validation.
 2. **Without `--phrase`:**
    - Valid v0.1 → exit 0; stdout `OK: valid v0.1 entr (<N> words, <M> chars)` (text mode) or success JSON object (`--json`).
+     Daybreak 2026-12-13 (MS-08): a valid Mnem card prints `OK: valid mnem (<language>) (<N> words, <M> chars)` instead (e.g. `OK: valid mnem (japanese) (12 words, 51 chars)`); the JSON `message` carries the same text without `OK: `. An Entr card keeps the line above.
    - Reserved-not-emitted (rule 7) → exit 2; stderr `error: tag "<tag>" reserved-not-emitted in v0.1; deferred to v0.2+`, stdout empty (until 2026-11-26 this exited 3 beside a stdout `OK:` line, which the exit-code spec's R5 removed: a message agrees with its code).
    - Otherwise invalid → exit 2; the error on stderr (`error: <reason>`), or the §5.4 envelope under `--json`.
 3. **With `--phrase`:**
@@ -280,6 +281,7 @@ Top-level `Cli::about` is `"ms — engrave-friendly BIP-39 entropy backups (the 
 - **stdout** carries the data. Pipe-friendly: `ms encode | qrencode -t ANSI` and `ms encode | ms verify -` both work.
 - **stderr** carries human-facing context — engraving card, warnings, errors. Tooling that wants stderr-clean operation can `2>/dev/null` or use `--no-engraving-card` (encode only).
 - Errors always write a one-line `error: <friendly message>` to stderr in text mode; in `--json` mode the entire error structure is on stdout (per §5.4) so consumers parse one stream.
+- Daybreak 2026-12-13 (MS-01): the `PrivateKeyMaterial` advisory is one of four lines, picked by whether fd 1 is a terminal and whether the verb takes `--out FILE` (Daybreak 2026-12-14, MS1-W3), and fires exactly when stdout carries a secret. With `--out FILE`, the secret goes to FILE only: `--json` on encode, split, repair, hashlock, decode and combine prints public fields only (§5.5); `repair` text mode prints no report; `decode` and `combine` gain `--out FILE` (text stdout drops the secret lines; `--json` prints only public fields, §5.5). An existing `--out FILE` on encode, repair, non-random hashlock, decode and combine is refused (exit 8) unless `--replace` is given (BRIAN-1, BRIAN-4). Texts: `SPEC_daybreak_ms1.md` §1.1.
 
 ### §3.2 Stdin uniform behavior
 
@@ -301,6 +303,14 @@ A multi-ms1 file (two ms1 strings separated by blank lines) collapses to one gia
 ### §3.3 No interactive prompts
 
 `ms` never reads from a TTY interactively. All input is either argv, file (via stdin redirection), or stdin pipe. Required arguments missing → clap usage error (exit 64).
+
+### §3.4 Daybreak 2026-12-13: argv, derive hint, README
+
+Daybreak 2026-12-13 (MS-03, BRIAN-2 = (a)): a recognised literal ms1 card or share on argv is accepted with its warning (unchanged); phrases, passphrases and hex are refused unless `--allow-argv-secret`. Docs say so: encode's help paragraph reads `Keep secrets off the command line. Phrases and hex are refused unless --allow-argv-secret is given (argv is visible to `ps` and lands in shell history). Use --in FILE, or `-` for stdin.`
+
+Daybreak 2026-12-13 (MS-02): `ms derive --phrase-stdin` exits 64 naming the one-step remedy `ms derive --phrase - --origin-path <NAME>` and warning off `--passphrase-stdin` (exact text: `SPEC_daybreak_ms1.md` §1.2).
+
+Daybreak 2026-12-13 (MS-11): the root README labels the backup **ms1** with its payload kind and warns that importing the raw payload as a BIP-93 master seed can lead to a different wallet.
 
 ---
 
@@ -438,6 +448,14 @@ JSON value types: `prefix_byte` is a JSON **number** (not a hex string) represen
 
 `exit_code` in JSON duplicates the process exit code for consumer convenience, and like it is a bit sum (§6; the constellation exit-code spec's R14); the canonical signal is the process exit code itself.
 
+### §5.5 `--out FILE` with `--json` (Daybreak)
+
+Daybreak 2026-12-13 (MS-01 DP2, DP5): with `--out FILE` (not `-`), the stdout JSON of encode, split, repair, hashlock, decode and combine carries only public fields, exit as without `--json`, no advisory. encode: `schema_version`, `language` (phrase input), `word_count`. split: `schema_version`, `k`, `n`, `id`, `kind`, `language` (when present). repair: `schema_version`, `kind`, `verdict`, `not_a_card` (22), `share` (shares), `repairs: [{chunk_index, corrected_positions: [{position}]}]`. hashlock: every key but `preimage_hex`, `preimage_ms1` and `phrase_record` (under `--emit-record` the record goes on the card: SPEC_daybreak_ms1 Q2). decode: `schema_version`, `language`, `word_count`, `language_defaulted`; a preimage card `digest`, `digest_kind`, `digests_by_kind`, `kind`. combine: `--to phrase` `schema_version`, `kind`, `language`, `language_defaulted`, `word_count` (a preimage set: decode's preimage fields); `--to entropy` and `--to ms1` `schema_version`, `kind`. There is no `--also-print-secret`.
+
+### §5.6 `combine --json` phrase mode (Daybreak)
+
+Daybreak 2026-12-13 (MS-07): phrase mode adds `language_defaulted` between `language` and `word_count`: `true` for an Entr set (the language is the English default), `false` for a Mnem set; absent under `--to entropy` / `--to ms1`. Guard for scripts: `jq -e 'select(.language_defaulted == false) | .phrase'`.
+
 ---
 
 ## §6. Error handling and exit codes
@@ -454,7 +472,7 @@ The root `ms --help` ends with the constellation legend, and each verb's `-h`/`-
 | 1 | NO | `verify --phrase` mismatch (well-formed phrase, different entropy) | `VerifyPhraseMismatch` |
 | 2 | INVALID | a bad checksum or length; a wrong HRP, tag, prefix, share or kind; a reserved (future) tag; a bad BIP-39 phrase or hex; empty input (decision 3); an `@env:` value that is not UTF-8; a preimage plate given to a seed verb; `inspect` of a string that would not decode or a share that would not combine (decision 8, report printed); `repair` uncorrectable | `BadInput`, `Bip39`, `Codex32`, `UnexpectedStringLength`, `PayloadLengthMismatch`, `FormatViolation`, `FutureFormat` |
 | 4 | UNVERIFIED | only with 16, from `repair` (a single ms1 has no oracle) | — |
-| 8 | REFUSED | a secret on argv other than an ms1 string (an ms1 string is accepted with a warning) (the pre-parser guard, `--allow-argv-secret`); `--out` is the file stdout is on; `--out` is the `--in` file (§6j J8); `--out` exists (`split`, `hashlock --random`); a digest-shaped hashlock phrase (`--phrase-looks-like-digest-ok`) | `Refused`, `StdoutIsOut` |
+| 8 | REFUSED | a secret on argv other than an ms1 string (an ms1 string is accepted with a warning) (the pre-parser guard, `--allow-argv-secret`); `--out` is the file stdout is on; `--out` is the `--in` file (§6j J8); `--out` exists (`split`, `hashlock --random`; and, without `--replace`, `encode`, `repair`, `hashlock`, `decode`, `combine`: Daybreak 2026-12-13 MS-01, BRIAN-1, BRIAN-4); `decode`/`combine` `--out` is the input (the `--in` file or stdin) or stdout (DP5; `--replace` does not lift it); a digest-shaped hashlock phrase (`--phrase-looks-like-digest-ok`) | `Refused`, `StdoutIsOut` |
 | 16 | REPAIRED | `repair` applied a correction (always with 4: 20) | — |
 | 32 | IO | `--in` missing or unreadable; stdin unreadable; an unwritable `--out` or `gen-man --out`; an unset `@env:` variable; no OS randomness; a stdout write error or a closed stdout (ADDED to the other bits, R8; a closed stdout is detected on Linux, Android, macOS and the BSDs, not on Windows or other Unix) | `Io`, `OutputWrite` |
 | 64 | USAGE | clap's errors; the verb's own checks on the command line alone: two readers on one stdin, `--in` with an argument, `--out -` with `--json` (§6j J6), K or N out of range, `derive --account` of 2^31 or more, a source count, a flag gate, an invalid `@env:` name, non-UTF-8 argv; all judged before any input is read or any refusal runs (R2) | `Usage` |
@@ -586,6 +604,14 @@ JSON-mode error display (stdout):
 Errors in JSON mode go to **stdout**, not stderr — consumers parse one stream. Process exit code matches `CliError::exit_code()`.
 
 Two errors are printed on stderr in both modes and never as an envelope. A failed `--out` write prints `ms: cannot write the output: the --out file: <error>`, followed by `. It is unchanged.` (its bytes; io-lib may have set its mode to 0600) or `. Nothing was written.` when a second look at FILE confirms it, and exits 32 (the constellation's failed-write contract, T6; IO). `--out` naming the same file as standard output prints `error: the --out file and standard output are the same file ...` and exits 8 (REFUSED): stdout is FILE, so an envelope would be written into it. No error prints a path or any other argument's text: clap's errors name an argument by its position, with "(not echoed)" (MSE-W1), a file is named by its flag (MSE-W2), and a value parser's reason is kept only when it does not quote the value (MSE-W3; architect tools-clap-echo-1208).
+
+### §6.4 Daybreak 2026-12-13: repair, erasures and codec errors
+
+- Daybreak 2026-12-13 (MS-15): `TooManyErrors` reads `error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both`; the JSON `details` stay `{"bound": 8}`.
+- Daybreak 2026-12-13 (MS-16): `ms repair` fills up to 8 `?` erasures at the string's original length (one case throughout). A filled result is exit 20 (or 22), never 0, with `was` `?` per position and the UNVERIFIED line. `?` with any other error, or 9 or more `?`: exit 2, the MS-15 text; a wrong length: exit 2, `NoCardLength` (Daybreak 2026-12-14, MS1-W4; text `SPEC_daybreak_ms1.md` §1.15). Every other verb refuses `?` with `error: invalid character '?' (not in codex32 alphabet)`.
+- Daybreak 2026-12-13 (MS-14): `ms repair` of a mixed-case string exits 2 with `error: mixed case at character '<c>' (codex32 strings must be all-lower or all-upper)`; BIP-93's optional case-as-erasure is not implemented.
+- Daybreak 2026-12-13 (MS-09): the UNVERIFIED line names the kind's own check: a seed card the derived address/xpub; a hashlock plate ``use `ms hashlock --kind <TYPE> --in FILE` with the hash type from your trusted wallet policy. Confirm the digest matches before use``; a non-card `do not use or engrave this result` (texts: `SPEC_daybreak_ms1.md` §1.9).
+- Daybreak 2026-12-13 (MS-13): a long HRP with a data part too short for a header and checksum is a typed `InvalidLength` error (exit 2) on every verb, not a panic (101).
 
 ---
 

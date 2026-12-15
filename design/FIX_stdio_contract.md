@@ -105,6 +105,14 @@ D7. Replace notice. When `--out FILE` names an existing regular file (the `look_
     write (`not_a_card`), or for split and `hashlock --random` (they never replace: R26 pin). Printed in text and
     `--json` mode alike (stderr). The new quoting function lives in `ms-cli` (`out.rs`); `encode.rs`'s `sh_quote`
     (always quotes, for the `--in` note) is unchanged.
+    Daybreak 2026-12-13 (MS-01, BRIAN-1 = (b), BRIAN-4): on encode, repair, non-random hashlock, decode and combine an
+    existing `--out FILE` is refused (exit 8, after D6: `error: the --out file already exists; ms <verb> will not
+    overwrite it (choose another file, or add --replace to overwrite it)`) unless `--replace` is given; D7's notice
+    then prints as above. Without `--replace` the write is exclusive (`create_new`). decode and combine gain
+    `--out FILE` (A2). D6 extends to decode and combine, and for them only also to stdin: `error: the --out file and
+    standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it
+    reads its input from. Write to a new name.` `--replace` lifts neither D6 refusal nor the stdout-alias refusal
+    (`SPEC_daybreak_ms1.md` §1.1 DP5). Rows R16-R18 and R20-R25 add `--replace`; R24 and R27 below.
 
 ### J4 BOM and joined lines
 
@@ -287,6 +295,11 @@ still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqq
 | R24 | `printf old > o.txt; <ms1> \| ms repair --ms1 - --out o.txt` | exit 0, stdout ms1, stderr the warning | the same, stderr `ms: replaced o.txt` first |
 | R25 | `printf old > o.txt; … \| ms hashlock --hex - --out o.txt 2>&1 >/dev/null \| head -n 2` | `THE PREIMAGE …`, `digest: …` | `ms: replaced o.txt`, `THE PREIMAGE -- the secret -- is in o.txt, not on this card. stdout carries only the public digest.` |
 | R26 | `printf x > ex.txt; ms hashlock --kind sha256 --random --out ex.txt` (J8 test, pin) | exit 8, ex.txt `x` | unchanged |
+| R27 | `printf old > o.txt; ms encode --phrase - --out o.txt < p.txt` (Daybreak, BRIAN-1) | exit 0, o.txt replaced | exit 8, stderr `error: the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)`, o.txt `old` |
+
+Daybreak 2026-12-13 (MS-01, BRIAN-1 and DP3): R16-R18 and R20-R25 run with `--replace` (their expected output is unchanged,
+except R24). R24 becomes `printf old > o.txt; <ms1> | ms repair --ms1 - --replace --out o.txt`: exit 0, stdout empty,
+stderr exactly `ms: replaced o.txt` then `repair: wrote the private file. Corrected symbols: 0`, o.txt the ms1.
 | R30 | BOM + `<ms1>` `\| ms decode` (architect row 19) | exit 2, `string length 53` | = O30 |
 | R31 | BOM + phrase in bp.txt; `ms encode --in bp.txt` (row 24) | exit 2, hex note + `unknown BIP-39 word at position 0` | = O31 |
 | R32 | BOM + `<ms1>` + CRLF in bm.txt; `ms decode --in bm.txt` | exit 2, `string length 53` | = O32 |

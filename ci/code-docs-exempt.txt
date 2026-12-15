@@ -25,3 +25,9 @@
 # --run-recipe, in man-release.yml), so no step the skip can skip runs it. It
 # reads the docs it lints.
 ^ci/bh1119-doc-lint\.test\.sh$
+
+# Not run by CI: the local gates of the daybreak ms1 spec and plan, run by
+# hand before each review round. They read the spec, the plan, its coverage
+# table and FOLLOWUPS to check them.
+^scripts/spec-gate-daybreak-ms1\.sh$
+^scripts/plan-gate-daybreak-ms1\.sh$

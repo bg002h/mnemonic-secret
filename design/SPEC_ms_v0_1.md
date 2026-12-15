@@ -174,6 +174,16 @@ pub enum Payload {
 
 The `#[non_exhaustive]` attribute is permanent from v0.1.0 onward; future variants (e.g., `Mnem`, `Seed`, `Xprv` once their framing is settled) are semver-minor additions. Removing `#[non_exhaustive]` would be semver-major and is not contemplated.
 
+#### 3.4.1 Ownership and wiping (Daybreak)
+
+Daybreak 2026-12-13 (MS-04, MS-05): `Payload` (all variants, ms-codec 0.11.0) derives `zeroize::ZeroizeOnDrop` at enum level, so a
+dropped `Payload` wipes its bytes; the caller-wrap contract for `Payload::Entr(Vec<u8>)` ends. Bytes leave a
+`Payload` only through owner transfers that keep a wiping allocation:
+`into_entropy(self) -> Option<(Zeroizing<Vec<u8>>, Option<u8>)>` (`Some((bytes, None))` Entr, `Some((bytes, Some(language_byte)))`
+Mnem, `None` Preimage; the language travels with the bytes, G-4) and `into_preimage(self) -> Option<Zeroizing<[u8; 32]>>`.
+`Debug` prints `Payload { kind: <Entr|Mnem|Preimage>, bytes: "[REDACTED]" }`; the vendored codex32 `Parts` Debug prints
+its threshold and `data: "[REDACTED]"`. No secret byte reaches a `{:?}`.
+
 ### 3.5 `Payload::Entr` byte-length validation
 
 Encoder MUST reject `Payload::Entr(data)` with `data.len() ∉ {16, 20, 24, 28, 32}` (`Error::PayloadLengthMismatch { tag: Tag::ENTR, expected: <set>, got }`). Decoder applies the same check after extracting the payload bytes following the prefix byte.

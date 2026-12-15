@@ -363,6 +363,14 @@ draws a new share set, so the 2026-08-26 premise fails for it too. Its message
 says `a new share set will not overwrite it`, and it refuses before the secret
 is read. `encode` and `repair` keep the 2026-08-26 semantics.
 
+> Daybreak 2026-12-13 (MS-01, BRIAN-1 = (b)): the 2026-08-26 overwrite semantics end for `encode`, `repair` and the four
+> non-random hashlock sources. An existing `--out FILE` is refused before anything is read, exit 8:
+> `error: the --out file already exists; ms <verb> will not overwrite it (choose another file, or add --replace to overwrite it)`
+> (`<verb>` = `encode`, `repair` or `hashlock`). `--replace` permits the overwrite (temp + rename, a symlink's
+> target replaced, `ms: replaced <path>` as §6j J8 D7). `--random` keeps `create_new`, and `--random --replace`
+> is exit 64: `error: --random never permits --replace: a random preimage cannot be re-made, so ms never overwrites a file with it. Give --out a new name.`
+> Full texts: `SPEC_daybreak_ms1.md` §1.1.
+
 **Success, and the digest, are reported only after the file and its directory are synced. A failed sync removes
 the new file and exits with the write-failure code.** (cc1205 ms#3, R7; both `hashlock --random --out` and
 `split --out`; the write-failure code is 32, `ms: cannot write the output: FILE: <error>. Nothing was written.`)
@@ -478,6 +486,7 @@ Refusals name the rule and **never echo the phrase**. The terminal's own echo is
   *different* artifacts, and copying that shape would hand `me sysw pack` an
   empty stream.
 - **`--out FILE`**: the preimage as an ms1 string, mode `0600`, overwriting (one stderr line `ms: replaced <path>`, §6j J8). `--out -` is no file (§6j J6).
+  Daybreak 2026-12-13 (MS-01, BRIAN-1): an existing FILE is now refused (exit 8) unless `--replace` is given; see §4.1's errata.
   `--out` is the preimage's channel; stdout is the digest's.
 - **stderr card** (suppressed by `--no-engraving-card`), whose **first line names where the preimage is (on the card in text mode without `--out`)** (r2 review M-1). This verb inverts `ms`'s
   usual polarity — stdout public, stderr secret — so `2>>log` or `2>&1 | tee`
@@ -504,12 +513,21 @@ Refusals name the rule and **never echo the phrase**. The terminal's own echo is
   dklen}` or `{hash}`) and `phrase_chars`. Every hex value is lowercase, and a
   row pins it. It carries the secret, so the `PrivateKeyMaterial` advisory
   fires, as `encode --json` does. (R0 r0 correctness I-3, I-4.)
+  Daybreak 2026-12-13 (MS-01 DP2): with `--out FILE` (not `-`) the object omits `preimage_hex` and `preimage_ms1`, carries
+  every other key except `phrase_record`, exits 0, and the advisory does not fire. Under `--emit-record` the record
+  goes on the card instead (`record (phrase): phrase:<hex>`, line 1 `THE PREIMAGE -- the secret -- is in P. THIS CARD
+  CARRIES THE PHRASE RECORD -- also secret. The JSON on stdout carries only public fields.`; SPEC_daybreak_ms1 Q2). The card then reads `THE PREIMAGE -- the secret -- is in P, not on this card. The JSON on stdout carries only public fields.`,
+  `preimage (ms1):  written to P`, `preimage (hex):  not printed; `ms decode --in` on that file prints it`.
 - **`--emit-record`** (F-495; phrase sources only, otherwise exit 64 "needs a phrase"): the `phrase:` record
   goes on the card (`record (phrase):`) in text mode and into `phrase_record` under `--json`, never on the
   text-mode stdout, which stays the public digest alone. **Text mode with `--no-engraving-card` is refused,
   exit 64** (bh-ms-I4, architect T26): there is no card to carry the record, and stdout is the channel this
   verb keeps public. The refusal follows the §4.1 source checks and the needs-a-phrase refusal and precedes
   reading the phrase and writing `--out`. `--json --no-engraving-card` is admitted: the object carries it.
+  Daybreak 2026-12-13 (MS-01, Q2): under `--out FILE` the record goes on the card in `--json` mode too, so
+  `--emit-record --no-engraving-card` with `--out FILE` is refused (exit 64) in both modes, with
+  `--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: with --out FILE the record goes on the card, because FILE holds only the preimage and stdout carries only public output. Drop --no-engraving-card to get it on the card.`
+  `--json --no-engraving-card` without `--out FILE` is still admitted, and the object carries the record.
 
 ---
 
