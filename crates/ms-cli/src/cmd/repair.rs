@@ -178,7 +178,9 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     let (corrections, not_a_card): (Vec<CorrectionDetail>, Option<CliError>) =
         match ms_codec::decode_with_correction(&original) {
             Ok((_tag, _payload, corrections)) => (corrections, None),
-            Err(e @ ms_codec::Error::TooManyErrors { .. }) => return Err(e.into()),
+            Err(
+                e @ (ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }),
+            ) => return Err(e.into()),
             Err(e) => match (correct_only(&original), &e) {
                 (Some(c), ms_codec::Error::IsShareNotSingleString { threshold, index })
                     if !index.eq_ignore_ascii_case(&'s') =>
@@ -297,43 +299,14 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     Ok(bits.to_exit_code())
 }
 
-/// BCH correction alone, for a string `decode_with_correction` corrected and
-/// then refused at decode: the same steps as the codec's (symbols, residue,
-/// `decode_regular_errors`, re-verify), without the decode. `None` when the
-/// string does not parse or is uncorrectable; an empty vector when its
-/// checksum is already clean.
+/// BCH correction alone, for a string `decode_with_correction` corrected and then refused at
+/// decode: the codec's own `correct_checksum` (so the same case rule, length rule and corrector
+/// apply to a share and to a single card), without the decode. `None` when the string is refused
+/// or uncorrectable; an empty vector when its checksum is already clean.
 fn correct_only(s: &str) -> Option<Vec<CorrectionDetail>> {
-    const ALPHABET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-    let lower = Zeroizing::new(s.to_ascii_lowercase());
-    let rest = lower.strip_prefix("ms1")?;
-    let mut symbols: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::with_capacity(rest.len()));
-    for c in rest.bytes() {
-        symbols.push(ALPHABET.iter().position(|&b| b == c)? as u8);
-    }
-    let residue = |data: &[u8]| {
-        let mut input = ms_codec::bch::hrp_expand("ms");
-        input.extend_from_slice(data);
-        let r = ms_codec::bch::polymod_run(&input) ^ ms_codec::bch::MS_REGULAR_CONST;
-        zeroize::Zeroize::zeroize(&mut input);
-        r
-    };
-    let r = residue(&symbols);
-    if r == 0 {
-        return Some(Vec::new());
-    }
-    let (positions, magnitudes) = ms_codec::bch_decode::decode_regular_errors(r, symbols.len())?;
-    let mut details = Vec::with_capacity(positions.len());
-    for (&pos, &mag) in positions.iter().zip(&magnitudes) {
-        let was = *symbols.get(pos)?;
-        let now = was ^ mag;
-        details.push(CorrectionDetail {
-            position: pos,
-            was: ALPHABET[(was & 0x1F) as usize] as char,
-            now: ALPHABET[(now & 0x1F) as usize] as char,
-        });
-        symbols[pos] = now;
-    }
-    (residue(&symbols) == 0).then_some(details)
+    let (card, details) = ms_codec::correct_checksum(s).ok()?;
+    drop(Zeroizing::new(card));
+    Some(details)
 }
 
 /// Build the corrected ms1 string + `(position, was, now)` triples from

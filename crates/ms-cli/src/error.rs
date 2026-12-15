@@ -265,8 +265,14 @@ impl From<ms_codec::Error> for CliError {
             // matches D26 (`ms repair` unrepairable → exit 2).
             ms_codec::Error::TooManyErrors { bound } => CliError::FormatViolation {
                 underlying_kind: "TooManyErrors",
-                message: format!("more than {} errors; uncorrectable", bound),
+                message: ms_codec::Error::TooManyErrors { bound }.to_string(),
                 details: Some(json!({ "bound": bound })),
+            },
+            // MS1-W4: uncorrectable AND the length is no card length for the kind it reads as.
+            ms_codec::Error::NoCardLength { got, allowed } => CliError::FormatViolation {
+                underlying_kind: "NoCardLength",
+                message: ms_codec::Error::NoCardLength { got, allowed }.to_string(),
+                details: Some(json!({ "card_lengths": allowed, "length": got })),
             },
 
             // ── v0.2 K-of-N share variants (SPEC_ms_v0_2_kofn §3) ──
@@ -348,7 +354,7 @@ impl From<ms_codec::Error> for CliError {
                 details: Some(json!({ "tag": std::str::from_utf8(&tag).unwrap_or("<non-utf8>"), "prefix": prefix })),
             },
             ms_codec::Error::RandomnessUnavailable => CliError::Io(
-                "the OS random source is unavailable; no preimage was produced".to_string(),
+                ms_codec::Error::RandomnessUnavailable.to_string(),
             ),
             // ms_codec::Error is #[non_exhaustive]; v0.2+ may add variants.
             // If you hit this in production, ms-codec added a variant ms-cli

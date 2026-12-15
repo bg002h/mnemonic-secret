@@ -318,6 +318,11 @@ impl Codex32String {
             None => ("", &self.0[..]),
         };
         let checksum_len = if self.0.len() > 93 { 15 } else { 13 };
+        // A valid overall length and checksum do not imply a complete header after the
+        // separator (a long HRP can leave a short data part). Validate before indexing.
+        if s.len() < 6 + checksum_len || !s.is_ascii() {
+            return Err(Error::InvalidLength(s.len()));
+        }
         let ret = Parts {
             hrp,
             threshold: match s.as_bytes()[0] {
@@ -333,7 +338,7 @@ impl Codex32String {
                 _ => return Err(Error::InvalidThreshold(s.as_bytes()[0].into())),
             },
             id: &s[1..5],
-            share_index: Fe::from_char(s.as_bytes()[5].into()).unwrap(),
+            share_index: Fe::from_char(s.as_bytes()[5].into())?,
             payload: &s[6..s.len() - checksum_len],
             checksum: &s[s.len() - checksum_len..],
         };

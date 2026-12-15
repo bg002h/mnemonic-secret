@@ -24,6 +24,69 @@ fn is_known_length(len: usize) -> bool {
     VALID_STR_LENGTHS.contains(&len) || VALID_MNEM_STR_LENGTHS.contains(&len)
 }
 
+/// Every length a card or a share of any kind can have: entr ∪ mnem ∪ hash, ascending.
+const ALL_CARD_LENGTHS: &[usize] = &[50, 51, 56, 58, 62, 64, 69, 70, 75, 77];
+
+/// The card lengths for the kind the string `s` (already known to start `ms1`) reads as, from
+/// the string as typed (Daybreak MS1-W4): `0hash` after `ms1` is a hashlock plate; `0entr` with
+/// first payload byte 0x00 (the 10th and 11th characters) is an entr card, 0x02 a mnem card;
+/// anything else (a share, a prefix that does not read) is every length.
+fn card_lengths(s: &str) -> &'static [usize] {
+    let symbol = |i: usize| {
+        s.as_bytes().get(i).and_then(|&c| {
+            CODEX32_ALPHABET
+                .iter()
+                .position(|&a| a == c.to_ascii_lowercase())
+        })
+    };
+    match s.get(3..8).map(str::to_ascii_lowercase).as_deref() {
+        Some("0hash") => VALID_PREIMAGE_STR_LENGTHS,
+        Some("0entr") => match (symbol(9), symbol(10)) {
+            (Some(hi), Some(lo)) => match ((hi as u8) << 3) | ((lo as u8) >> 2) {
+                0x00 => VALID_STR_LENGTHS,
+                0x02 => VALID_MNEM_STR_LENGTHS,
+                _ => ALL_CARD_LENGTHS,
+            },
+            _ => ALL_CARD_LENGTHS,
+        },
+        _ => ALL_CARD_LENGTHS,
+    }
+}
+
+/// The error for a string the code cannot correct: `NoCardLength` when its length is no card
+/// length for the kind it reads as, otherwise `TooManyErrors`. Asked only after correction
+/// failed, so a prefix substitution that makes a right length look wrong still repairs.
+fn uncorrectable(s: &str) -> Error {
+    let allowed = card_lengths(s);
+    if allowed.contains(&s.len()) {
+        Error::TooManyErrors { bound: 8 }
+    } else {
+        Error::NoCardLength {
+            got: s.len(),
+            allowed,
+        }
+    }
+}
+
+/// Refuse a string whose letters are not all one case, naming the first character whose case
+/// differs from the first cased character (BIP-93: all-lower or all-upper). The `Case` carried is
+/// the one the string began in.
+fn refuse_mixed_case(s: &str) -> Result<()> {
+    let mut letters = s.chars().filter(char::is_ascii_alphabetic);
+    if let Some(first) = letters.next() {
+        let upper = first.is_ascii_uppercase();
+        if let Some(c) = letters.find(|c| c.is_ascii_uppercase() != upper) {
+            let began = if upper {
+                crate::codex32::Case::Upper
+            } else {
+                crate::codex32::Case::Lower
+            };
+            return Err(Error::Codex32(crate::codex32::Error::InvalidCase(began, c)));
+        }
+    }
+    Ok(())
+}
+
 /// Return the kind-appropriate allowed-length set for error reporting.
 fn allowed_for_kind(kind: PayloadKind) -> &'static [usize] {
     match kind {
@@ -285,9 +348,12 @@ pub fn decode_with_correction(s: &str) -> Result<(Tag, Payload, Vec<CorrectionDe
 /// confirmation), and a share carries nothing that could tell. The returned
 /// string is secret material: callers hold it in `Zeroizing`.
 ///
-/// Errors: [`Error::WrongHrp`], [`Error::Codex32`] (`InvalidChar`), or
-/// [`Error::TooManyErrors`] when the errors exceed what the code corrects.
+/// Errors: [`Error::WrongHrp`], [`Error::Codex32`] (`InvalidChar`, or `InvalidCase` for a
+/// mixed-case string), [`Error::TooManyErrors`] when the errors exceed what the code corrects, or
+/// [`Error::NoCardLength`] instead when the string's length is no card length for its kind.
 pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
+    // BIP-93 case rule, before anything is corrected: a mixed-case string is refused.
+    refuse_mixed_case(s)?;
     // Parse data-part symbols. Length checks live in `decode` proper
     // (rule 9 is enforced there after we've potentially corrected, since
     // BCH correction does not change the string length).
@@ -304,7 +370,7 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
 
     // Attempt BCH correction.
     let (positions, magnitudes) = crate::bch_decode::decode_regular_errors(residue, symbols.len())
-        .ok_or(Error::TooManyErrors { bound: 8 })?;
+        .ok_or_else(|| uncorrectable(s))?;
 
     // Apply corrections; record (was, now) chars per position.
     let mut corrected = symbols.clone();
@@ -314,7 +380,7 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
             // Defensive: chien_search bounded pos to [0, L); but a
             // pathological 5+-error pattern could in principle skirt
             // that.
-            return Err(Error::TooManyErrors { bound: 8 });
+            return Err(uncorrectable(s));
         }
         let was_byte = corrected[pos];
         let now_byte = was_byte ^ mag;
@@ -334,7 +400,7 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     verify_input.extend_from_slice(&corrected);
     let verify_residue = crate::bch::polymod_run(&verify_input) ^ crate::bch::MS_REGULAR_CONST;
     if verify_residue != 0 {
-        return Err(Error::TooManyErrors { bound: 8 });
+        return Err(uncorrectable(s));
     }
 
     Ok((encode_ms1_string(&corrected), details))

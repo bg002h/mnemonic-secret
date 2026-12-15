@@ -239,7 +239,7 @@ fn note_failing_checksums(shares: &[String]) {
                 "does not pass its checksum; `ms repair --in FILE` (that share alone, in \
                  FILE) can propose a correction, as an unverified candidate"
             }
-            Err(ms_codec::Error::TooManyErrors { .. }) => {
+            Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
             }
             Err(_) => "is not an ms1 share string",

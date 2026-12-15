@@ -34,13 +34,13 @@ fn non_s_index_pool() -> Vec<Fe> {
 }
 
 /// Generate a random 4-char codex32-alphabet `id`, re-rolling while it lands in
-/// `RESERVED_ID_BLOCKLIST` (a v0.1 type-tag-shaped value). Uses `getrandom`
-/// (0.3.x `getrandom::fill`) — no injected-RNG param (the `mk_codec::encode`
-/// precedent).
-fn random_id() -> String {
+/// `RESERVED_ID_BLOCKLIST` (a v0.1 type-tag-shaped value). Draws through `fill`
+/// (the public entry passes `getrandom::fill`; a unit test passes a failing one),
+/// and returns `RandomnessUnavailable` when the draw fails (MS-18).
+fn random_id(fill: &mut impl FnMut(&mut [u8]) -> Result<()>) -> Result<String> {
     loop {
         let mut raw = [0u8; 4];
-        getrandom::fill(&mut raw).expect("getrandom::fill must not fail");
+        fill(&mut raw)?;
         let id: [u8; 4] = [
             CODEX32_ALPHABET[(raw[0] & 0x1f) as usize],
             CODEX32_ALPHABET[(raw[1] & 0x1f) as usize],
@@ -49,7 +49,7 @@ fn random_id() -> String {
         ];
         if !RESERVED_ID_BLOCKLIST.contains(&id) {
             // Every byte is a codex32-alphabet ASCII char → always valid UTF-8.
-            return String::from_utf8(id.to_vec()).expect("codex32 alphabet is ASCII");
+            return Ok(id.into_iter().map(char::from).collect());
         }
     }
 }
@@ -105,6 +105,20 @@ pub fn encode_shares(
     n: usize,
     secret: &Payload,
 ) -> Result<Vec<String>> {
+    encode_shares_with(tag, threshold, n, secret, |dest| {
+        getrandom::fill(dest).map_err(|_| Error::RandomnessUnavailable)
+    })
+}
+
+/// [`encode_shares`] with the random fill injected, so a test can make the OS
+/// random source fail at the identifier draw and at each defining-share draw.
+fn encode_shares_with(
+    tag: Tag,
+    threshold: Threshold,
+    n: usize,
+    secret: &Payload,
+    mut fill: impl FnMut(&mut [u8]) -> Result<()>,
+) -> Result<Vec<String>> {
     secret.validate()?;
     let bytes = payload_wire_bytes(secret);
 
@@ -123,7 +137,7 @@ pub fn encode_shares(
         return Err(Error::InvalidShareCount { k, n });
     }
 
-    let id = random_id();
+    let id = random_id(&mut fill)?;
     let pool = non_s_index_pool();
 
     // cycle-15 Lane M (slug #3) — RESOLVED in Cycle-B: codex32 is now VENDORED
@@ -155,7 +169,7 @@ pub fn encode_shares(
         // character's pad bits included (`from_seed` would zero them).
         let nsym = (bytes.len() * 8).div_ceil(5);
         let mut filler: Zeroizing<Vec<u8>> = Zeroizing::new(vec![0u8; nsym]);
-        getrandom::fill(&mut filler[..]).expect("getrandom::fill must not fail");
+        fill(&mut filler[..])?;
         // Exact capacity: no regrowth, so no unscrubbed freed block.
         let mut body = String::with_capacity(HRP.len() + 7 + nsym);
         body.push_str(HRP);
@@ -259,7 +273,15 @@ pub fn combine_shares(shares: &[String]) -> Result<(Tag, Payload)> {
         .iter()
         .map(|c| {
             let s = wire_string(c);
-            extract_wire_fields(&s).map(|f| (f.threshold_byte, f.share_index_byte))
+            let f = extract_wire_fields(&s)?;
+            // MS-12: the HRP is checked BEFORE interpolation (codex32 interpolates any
+            // matching HRP, so a set re-checksummed under another HRP would combine).
+            if f.hrp != HRP {
+                return Err(Error::WrongHrp {
+                    got: f.hrp.chars().take(4).collect(),
+                });
+            }
+            Ok((f.threshold_byte, f.share_index_byte))
         })
         .collect::<Result<Vec<_>>>()?;
 
