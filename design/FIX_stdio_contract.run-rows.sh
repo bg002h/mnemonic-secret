@@ -10,7 +10,7 @@ while IFS=$'\t' read -r id cmd; do
   [ -z "$id" ] && continue
   case "$id" in \#*) continue ;; esac
   mkdir -p "${ROWTMP:-/scratch/cache/tmp/run-rows}" && d=$(mktemp -d "${ROWTMP:-/scratch/cache/tmp/run-rows}/row.XXXXXX") || exit 2
-  ( cd "$d" && PATH="$bindir:$PATH" env -u DISPLAY -u WAYLAND_DISPLAY bash -c "$cmd" >"$d.out" 2>"$d.err" </dev/null; echo $? >"$d.rc" )
+  ( cd "$d" && PATH="$bindir:$PATH" env -u DISPLAY -u WAYLAND_DISPLAY -u BASH_ENV SHELL=/bin/bash bash -c "$cmd" >"$d.out" 2>"$d.err" </dev/null; echo $? >"$d.rc" )
   {
     echo "### $id"
     echo "\$ $cmd"
