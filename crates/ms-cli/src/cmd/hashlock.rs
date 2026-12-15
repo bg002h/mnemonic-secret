@@ -72,25 +72,29 @@ pub struct HashlockArgs {
     /// Phrase -> preimage method (phrase sources only).
     #[arg(long, value_enum)]
     pub method: Option<Method>,
-    /// Write the preimage ms1 string here, owner-only; a failed write leaves an existing file unchanged, and replacing one prints `ms: replaced FILE` on stderr. Never suppresses stdout, so stdout must not be this file (refused, exit 8), nor the --in file (exit 8). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64).
-    #[arg(long, value_name = "FILE")]
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64)."
+    )]
     pub out: Option<PathBuf>,
-    /// One JSON object on stdout in place of the record line. Carries the secret.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+    )]
+    pub replace: bool,
+    #[arg(
+        long,
+        help = "One JSON object on stdout in place of the record line. It carries the secret, except under --out FILE: then only public fields."
+    )]
     pub json: bool,
     /// Suppress the stderr card.
     #[arg(long)]
     pub no_engraving_card: bool,
-    /// Also print a `phrase:` record for `me sysw pack --pack-preimage`, so a
-    /// PHRASE-form plate can be cut from this phrase without hand-encoding the
-    /// hex. Requires a phrase source: `--hex` and `--random` have no phrase to
-    /// record, and asking for one there is a usage error rather than a silent
-    /// omission. THE RECORD CARRIES THE PHRASE, so it goes on the card and
-    /// never in the stdout record; under --json it is in the object
-    /// (`phrase_record`) instead of on the card. Text mode without the card
-    /// has nowhere to put it: --emit-record --no-engraving-card without --json
-    /// is refused (exit 64).
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Also print a `phrase:` record for `me sysw pack --pack-preimage`, so a PHRASE-form plate can be cut from this phrase without hand-encoding the hex. Requires a phrase source: `--hex` and `--random` have no phrase to record, and asking for one there is a usage error rather than a silent omission. THE RECORD CARRIES THE PHRASE, so it goes on the card and never in the stdout record. Under --json without --out FILE it is in the object (`phrase_record`) instead of on the card; with --out FILE it stays on the card, because the JSON then carries only public fields. Without the card it has nowhere else to go, so --emit-record --no-engraving-card is refused (exit 64) unless --json is given without --out FILE."
+    )]
     pub emit_record: bool,
     /// Group the ms1 on the card every N characters (0 = no grouping).
     /// `u16` and the same default as `ms split`, so the same
@@ -337,8 +341,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     .verb("hashlock"),
             )?;
             let (_tag, payload) = ms_codec::decode(&s)?;
-            match payload {
-                Payload::Preimage(x) => Ok(Derived { x, method: None, phrase_chars: None, source: "preimage supplied (ms1 plate)",
+            match payload.into_preimage() {
+                Some(x) => Ok(Derived { x, method: None, phrase_chars: None, source: "preimage supplied (ms1 plate)",
                     phrase: None }),
                 _ => Err(CliError::BadInput(
                     "that is a seed backup, not a hashlock preimage; a preimage plate reads ms10hash... (32 bytes, 64 hex characters)".to_string(),
@@ -397,6 +401,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` the `--random` refusal
     // names both). First, before any other check.
     crate::out::out_dash_means_no_out(&mut args.out, args.json, args.random)?;
+    // BRIAN-1: `--replace` needs `--out FILE`, and `--random` never takes it.
+    crate::out::check_replace_flag(args.replace, args.out.as_deref(), args.random)?;
     // R2: the source count and the `--emit-record` gates are usage (64), judged
     // from the command line alone, so they run before any refusal.
     let source = pick_source(&args)?;
@@ -414,6 +420,14 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // bh-ms-I4 (architect T26): in text mode the record is printed only on the
     // card, so without the card it has no stream. Refused before the phrase is
     // read and before `--out` is written.
+    // DP2: with `--out FILE` (text or `--json`) the record goes on the card, because FILE holds only
+    // the preimage and stdout carries only public output; without the card it has nowhere to go.
+    if args.emit_record && args.no_engraving_card && args.out.is_some() {
+        return Err(CliError::Usage(
+            "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: with --out FILE the record goes on the card, because FILE holds only the preimage and stdout carries only public output. Drop --no-engraving-card to get it on the card."
+                .into(),
+        ));
+    }
     if args.emit_record && args.no_engraving_card && !args.json {
         return Err(CliError::Usage(
             "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
@@ -427,6 +441,11 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     }
     // §6j J8: `--out` is not the `--in` file.
     crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`. `--random`
+    // keeps its base check (the exclusive create at the write).
+    if let (Some(path), false) = (args.out.as_deref(), args.random) {
+        crate::out::refuse_existing_unless_replace(path, "hashlock", args.replace)?;
+    }
     let is_random = matches!(source, SourceKind::Random);
     let d = derive(&args, source)?;
     let kind = args.kind.unwrap_or(HashKind::Sha256);
@@ -449,9 +468,10 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
                 path,
                 &format!("{ms1}\n"),
                 "a --random preimage",
+                false,
             )?;
         } else {
-            crate::out::write_artifact(path, &format!("{ms1}\n"))?;
+            crate::out::write_artifact_for(path, &format!("{ms1}\n"), "hashlock", args.replace)?;
         }
     }
 
@@ -480,6 +500,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         _ => None,
     };
 
+    // DP2: under `--out FILE --json` the secret is in FILE and the object carries public fields only.
+    let public_only = args.json && args.out.is_some();
     let mut stdout = crate::sink::Out;
     if args.json {
         let mut o = serde_json::Map::new();
@@ -513,8 +535,10 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             }
             o.insert("digests_by_kind".into(), by.into());
         }
-        o.insert("preimage_hex".into(), hex(&d.x[..]).into());
-        o.insert("preimage_ms1".into(), ms1.clone().into());
+        if !public_only {
+            o.insert("preimage_hex".into(), hex(&d.x[..]).into());
+            o.insert("preimage_ms1".into(), ms1.clone().into());
+        }
         o.insert("source".into(), d.source.into());
         match d.method {
             Some(Method::Hardened) => {
@@ -530,7 +554,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         }
         // Only under --emit-record, and this object already announces that it
         // carries the secret; the record carries the phrase verbatim.
-        if let Some(r) = phrase_record.as_deref() {
+        if let (Some(r), false) = (phrase_record.as_deref(), public_only) {
             o.insert("phrase_record".into(), r.as_str().into());
         }
         writeln!(stdout, "{}", serde_json::Value::Object(o)).ok();
@@ -566,9 +590,13 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
                 "THE PREIMAGE -- the secret -- is in the JSON on stdout, not on this card."
                     .to_string()
             }
+            (Some(p), true) if phrase_record.is_some() => format!(
+                "THE PREIMAGE -- the secret -- is in {p}. THIS CARD CARRIES THE PHRASE RECORD \
+                 -- also secret. The JSON on stdout carries only public fields."
+            ),
             (Some(p), true) => format!(
-                "THE PREIMAGE -- the secret -- is in {p} and in the JSON on stdout, \
-                 not on this card."
+                "THE PREIMAGE -- the secret -- is in {p}, not on this card. \
+                 The JSON on stdout carries only public fields."
             ),
         };
         writeln!(stderr, "{line1}").ok();
@@ -616,24 +644,20 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         // once. When the file or the JSON carries it, the card names where it
         // went instead of repeating it.
         let ms1_line = match (args.out.as_deref(), args.json) {
-            (Some(p), true) => format!(
-                "written to {} and in the JSON (preimage_ms1)",
-                crate::argv_guard::bare_path("--out", p)
-            ),
-            (Some(p), false) => format!("written to {}", crate::argv_guard::bare_path("--out", p)),
+            (Some(p), _) => format!("written to {}", crate::argv_guard::bare_path("--out", p)),
             (None, true) => "in the JSON (preimage_ms1)".to_string(),
             (None, false) => grouped,
         };
         writeln!(stderr, "preimage (ms1):  {ms1_line}").ok();
         let hex_line = match (args.out.is_some(), args.json) {
-            (_, true) => "in the JSON (preimage_hex)".to_string(),
-            (true, false) => "not printed; `ms decode --in` on that file prints it".to_string(),
+            (false, true) => "in the JSON (preimage_hex)".to_string(),
+            (true, _) => "not printed; `ms decode --in` on that file prints it".to_string(),
             (false, false) => hex(&d.x[..]),
         };
         writeln!(stderr, "preimage (hex):  {hex_line}").ok();
         writeln!(stderr, "method:          {}", method_line(&d)).ok();
         if let Some(r) = phrase_record.as_deref() {
-            if args.json {
+            if args.json && !public_only {
                 writeln!(stderr, "record (phrase): in the JSON (phrase_record)").ok();
             } else {
                 writeln!(stderr, "record (phrase): {r}").ok();
@@ -873,8 +897,15 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             .ok();
         }
     }
-    if args.json {
-        emit_output_class_advisory(OutputClass::PrivateKeyMaterial, &mut stderr);
+    // The JSON carries the secret only without `--out FILE`; an `--out` that names stdout as a
+    // stream puts the preimage on stdout in either mode (spec 1.1, DP1 and T67).
+    if (args.json && args.out.is_none())
+        || args
+            .out
+            .as_deref()
+            .is_some_and(crate::out::names_stdout_stream)
+    {
+        emit_output_class_advisory(OutputClass::PrivateKeyMaterial, true, &mut stderr);
     }
     Ok(0)
 }

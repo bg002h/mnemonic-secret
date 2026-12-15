@@ -337,7 +337,8 @@ fn root_help_ends_with_the_legend() {
 }
 
 /// Decision 6: a correction whose result is not a card prints the corrected
-/// string with the warning and exits 16 + 4 + 2 = 22; `--out` is not written.
+/// string with the warning and exits 16 + 4 + 2 = 22; `--out` is not written (and, with
+/// `--out FILE`, stdout is empty: Daybreak DP3).
 #[test]
 fn repair_of_a_corrected_non_card_is_22() {
     let good = unknown_tag();
@@ -352,16 +353,22 @@ fn repair_of_a_corrected_non_card_is_22() {
         &damaged,
     );
     assert_eq!(code(&o), 22, "{}", String::from_utf8_lossy(&o.stderr));
-    let stdout = String::from_utf8_lossy(&o.stdout);
+    // DP3 (spec 1.1): under `--out FILE` text-mode stdout carries nothing, a non-card included.
     assert!(
-        stdout.contains(&good),
-        "the corrected string is shown: {stdout}"
+        o.stdout.is_empty(),
+        "stdout is empty under --out FILE: {}",
+        String::from_utf8_lossy(&o.stdout)
     );
     let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("NOT an ms1 card"), "{err}");
+    // Spec 1.9, byte for byte: the not-a-card line replaces the seed-card line.
     assert!(
-        err.contains("UNVERIFIED") && err.contains("NOT an ms1 card"),
+        err.lines().any(
+            |l| l == "repair: correction UNVERIFIED \u{2014} do not use or engrave this result"
+        ),
         "{err}"
     );
+    assert!(!err.contains("cannot be self-verified"), "{err}");
     assert!(!out.exists(), "a non-card is never filed");
     // The `--out` line follows its reason (cause, then consequence).
     let reason = err.find("NOT an ms1 card").unwrap();
@@ -426,10 +433,18 @@ fn repair_of_a_share_plate_is_0_or_20() {
         &damaged,
     );
     assert_eq!(code(&o), 20, "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(String::from_utf8_lossy(&o.stdout).contains(share.as_str()));
+    // DP3: under `--out FILE` stdout is empty (the share goes to the file only).
+    assert!(o.stdout.is_empty());
     let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("NOT an ms1"), "{err}");
+    // Spec 1.9, byte for byte.
     assert!(
-        err.contains("UNVERIFIED") && err.contains("share") && !err.contains("NOT an ms1"),
+        err.lines().any(|l| {
+            l == "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be \
+                self-verified; recombine it with the other shares (ms combine) and confirm the \
+                recovered seed's address/xpub or the preimage's ms hashlock digest against a \
+                trusted policy before use; BIP-93 recommends confirming a corrected codex32 string"
+        }),
         "{err}"
     );
     assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("{share}\n"));

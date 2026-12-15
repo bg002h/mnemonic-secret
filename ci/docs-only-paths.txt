@@ -13,3 +13,6 @@
 - ^design/display-grouping-vectors\.tsv
 # read by crates/ms-cli/tests/stdio_contract.rs (include_str!): the row commands the tests run
 - ^design/FIX_stdio_contract\.rows\.tsv$
+# read by crates/ms-cli/tests/daybreak.rs (private_guidance_avoids_shell_file_examples): the root README
+# (crates/*/README.md are not docs-only paths: the + rule above covers top-level .md files only)
+- ^README\.md$

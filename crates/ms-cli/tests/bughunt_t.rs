@@ -89,7 +89,6 @@ fn two_of_two(hrp: &str, data: &[u8]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "deferred-minor: ms-combine-accepts-non-ms-hrp"]
 fn bughunt_ms_t3_combine_accepts_non_ms_hrp() {
     // prefix 0x00 (entr) + 16 entropy bytes.
     let mut data = vec![0x00u8];
@@ -127,5 +126,12 @@ fn bughunt_ms_t3_combine_accepts_non_ms_hrp() {
         !o.status.success(),
         "`ms combine` accepted a share set with HRP `xx` (exit 0) and printed: {:?}",
         out_s(&o)
+    );
+    // T36 (spec 1.12): exit 2, nothing on stdout, the per-share notes first, then the typed error.
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(out_s(&o), "");
+    assert_eq!(
+        err_s(&o),
+        "note: share 1 of 2 is not an ms1 share string\nnote: share 2 of 2 is not an ms1 share string\nerror: wrong HRP: got \"xx\", expected \"ms\"\n"
     );
 }

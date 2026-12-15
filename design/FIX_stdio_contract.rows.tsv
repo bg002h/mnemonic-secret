@@ -20,17 +20,18 @@ R13	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon 
 R13b	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 1 -n 3 --out p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
 R14	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; ms repair --in m.txt --out m.txt; rc=$?; echo "m.txt: $(cat m.txt)"; exit $rc
 R15	printf '%064d\n' 0 | ms hashlock --hex - --out h.txt >/dev/null 2>&1; ms hashlock --in h.txt --out h.txt >/dev/null; rc=$?; echo "h.txt: $(cat h.txt)"; exit $rc
-R16	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --in - --out p.txt < p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
-R17	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --out r.txt < p.txt 2>&1 >/dev/null | grep -c '^ms: replaced r.txt$'
-R18	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --out r.txt < p.txt
+R16	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --in - --replace --out p.txt < p.txt; rc=$?; echo "p.txt: $(cat p.txt)"; exit $rc
+R17	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --replace --out r.txt < p.txt 2>&1 >/dev/null | grep -c '^ms: replaced r.txt$'
+R18	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > r.txt; ms encode --phrase - --replace --out r.txt < p.txt
 R19	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms encode --phrase - --out new.txt < p.txt 2>&1 >/dev/null | grep -c replaced
-R20	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > 'a b.txt'; ms encode --phrase - --out 'a b.txt' < p.txt 2>&1 >/dev/null | head -n 1
-R21	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > ./-r.txt; ms encode --phrase - --out=-r.txt < p.txt 2>&1 >/dev/null | head -n 1
-R22	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; T="$(printf 'r\tx.txt')"; printf old > "$T"; ms encode --phrase - --out "$T" < p.txt 2>&1 >/dev/null | head -n 1
-R23	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > t.txt; ln -s t.txt l.txt; ms encode --phrase - --out l.txt < p.txt 2>&1 >/dev/null | head -n 1
-R24	printf old > o.txt; printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 - --out o.txt
-R25	printf old > o.txt; printf '%064d\n' 0 | ms hashlock --hex - --out o.txt 2>&1 >/dev/null | head -n 2
+R20	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > 'a b.txt'; ms encode --phrase - --replace --out 'a b.txt' < p.txt 2>&1 >/dev/null | head -n 1
+R21	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > ./-r.txt; ms encode --phrase - --replace --out=-r.txt < p.txt 2>&1 >/dev/null | head -n 1
+R22	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; T="$(printf 'r\tx.txt')"; printf old > "$T"; ms encode --phrase - --replace --out "$T" < p.txt 2>&1 >/dev/null | head -n 1
+R23	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > t.txt; ln -s t.txt l.txt; ms encode --phrase - --replace --out l.txt < p.txt 2>&1 >/dev/null | head -n 1
+R24	printf old > o.txt; printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms repair --ms1 - --replace --out o.txt
+R25	printf old > o.txt; printf '%064d\n' 0 | ms hashlock --hex - --replace --out o.txt 2>&1 >/dev/null | head -n 2
 R26	printf x > ex.txt; ms hashlock --kind sha256 --random --out ex.txt; rc=$?; echo "ex.txt: $(cat ex.txt)"; exit $rc
+R27	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; printf old > o.txt; ms encode --phrase - --out o.txt < p.txt; rc=$?; echo "o.txt: $(cat o.txt)"; exit $rc
 R30	printf '\xef\xbb\xbf%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
 O30	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
 R31	printf '\xef\xbb\xbf%s\n' 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' > bp.txt; ms encode --in bp.txt

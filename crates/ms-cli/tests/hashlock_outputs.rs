@@ -10,7 +10,7 @@ const H_SHA: &str = "hash:b867db875479bcc0287352cdaa4a1755689b8338777d0915e9acd9
 const HEX32: &str = "c3e97525442520da4cffd5f57aae3f6273990017f2e0fa30c056e32172e22016";
 /// `advisory.rs`'s `OutputClass::PrivateKeyMaterial` line, byte for byte. Named
 /// in full so no other stderr text can satisfy the assertion by accident.
-const ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')";
+const ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
 
 fn ms() -> Command {
     Command::cargo_bin("ms").unwrap()
@@ -240,9 +240,10 @@ fn random_json_with_out_succeeds() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    // DP2: the JSON carries only public fields; the preimage is in the file.
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(v["preimage_ms1"]
-        .as_str()
+    assert!(v.get("preimage_ms1").is_none(), "{v}");
+    assert!(std::fs::read_to_string(&p)
         .unwrap()
         .starts_with("ms10hashsq"));
 }
@@ -452,15 +453,11 @@ fn the_moved_notices_keep_the_machine_output_contract() {
         .success();
     let err = String::from_utf8_lossy(&r.get_output().stderr).to_string();
     let lines: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();
-    assert_eq!(
-        lines.len(),
-        1,
-        "stderr must carry exactly the private-key advisory under --json \
-         --no-engraving-card; a moved notice that dropped its second clause \
-         shows up here:\n{err}"
-    );
+    // DP2: the JSON under `--out FILE` carries only public fields, so the
+    // private-key advisory does not fire and the pair is silent.
     assert!(
-        lines[0].contains("private key material"),
-        "the one line is not the advisory:\n{err}"
+        lines.is_empty(),
+        "stderr must be empty under --out FILE --json --no-engraving-card; a \
+         moved notice that dropped its second clause shows up here:\n{err}"
     );
 }

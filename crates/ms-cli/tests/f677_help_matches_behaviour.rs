@@ -127,7 +127,11 @@ fn fixtures(dir: &Path, verb: &str) {
     let ja = bip39::Mnemonic::from_entropy_in(bip39::Language::Japanese, &[0u8; 16]).unwrap();
     w("phrase-ja.txt", &ja.to_string());
     w("entropy.hex", "00000000000000000000000000000000");
-    w("card.ms1", &format!("{CANON}\n"));
+    // `encode --out` refuses an existing file (BRIAN-1), and encode's own example writes card.ms1:
+    // under `encode` it must not be a fixture.
+    if verb != "encode" {
+        w("card.ms1", &format!("{CANON}\n"));
+    }
     let grouped: String = CANON
         .chars()
         .enumerate()
@@ -294,13 +298,15 @@ fn split_stdout_advisory_fires_only_when_stdout_carries_shares() {
     assert!(!b.stdout.is_empty());
     assert!(String::from_utf8_lossy(&b.stderr).contains(WARN));
 
-    // 3. --out FILE --json: the JSON report on stdout carries every share.
+    // 3. --out FILE --json: since Daybreak DP2 the JSON carries only public
+    //    fields (no `shares`), so stdout carries no shares and the warning
+    //    would be false.
     let c = run(&["--out", "c.txt", "--json"]);
     assert!(c.status.success());
-    assert!(String::from_utf8_lossy(&c.stdout).contains("\"shares\""));
+    assert!(!String::from_utf8_lossy(&c.stdout).contains("\"shares\""));
     assert!(
-        String::from_utf8_lossy(&c.stderr).contains(WARN),
-        "--json puts the shares on stdout and the warning was suppressed"
+        !String::from_utf8_lossy(&c.stderr).contains(WARN),
+        "warned that stdout carries shares when the JSON carries only public fields"
     );
 }
 

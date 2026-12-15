@@ -4,7 +4,35 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-cli [Unreleased]
+## ms-codec [0.11.0] — 2026-12-14
+
+Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`). MINOR for the pre-1.0 convention: the Rust API changes.
+
+### Changed (breaking, public API)
+
+- **`Payload` wipes on drop and redacts `Debug`** (MS-04, MS-05). `Payload` derives `ZeroizeOnDrop`; its `Debug` prints `Payload { kind: <Entr|Mnem|Preimage>, bytes: "[REDACTED]" }` and codex32 `Parts` prints its threshold and `data: "[REDACTED]"`. A by-value `match` that moves a field out of a `Payload` no longer compiles (E0509): match on `&payload`, or take ownership with the new `Payload::into_entropy(self) -> Option<(Zeroizing<Vec<u8>>, Option<u8>)>` (`Some((bytes, None))` for Entr, `Some((bytes, Some(language_byte)))` for Mnem, `None` for Preimage) or `Payload::into_preimage(self) -> Option<Zeroizing<[u8; 32]>>`.
+- **`combine_shares` checks the HRP** (MS-12). A share set whose HRP is not `ms` fails with `WrongHrp` before interpolation; it used to be recovered.
+- **No panic on a long HRP with a short data part** (MS-13). `Parts` parsing returns a typed `InvalidLength` error (it panicked, exit 101 in `ms inspect` and `ms combine`), and the share-index read returns its error instead of unwrapping.
+- **`?` erasures** (MS-16, ms-cli `repair`): `correct_checksum` and `decode_with_correction` accept one to eight `?` markers after the separator, at the original length; a filled result is an unverified candidate.
+
+## ms-cli [0.25.0] — 2026-12-14
+
+Daybreak ms-1 (MS-01..MS-18; `design/SPEC_daybreak_ms1.md`).
+
+### Breaking changes for callers
+
+- **`--out FILE --json` prints public fields only** (encode, split, repair, hashlock, and the new decode and combine `--out`): the secret goes to FILE and the JSON on stdout no longer carries it. `--also-print-secret` does not exist.
+- **`repair --out FILE` text prints nothing on stdout**; stderr carries `repair: wrote the private file. Corrected symbols: <n>`.
+- **An existing `--out FILE` is refused (exit 8) unless `--replace`** (encode, repair, non-random hashlock, decode, combine). `split` and `hashlock --random` keep refusing; `hashlock --random --replace` is a usage error (exit 64). A stream, a directory, a socket and a symlink loop behave as before.
+- **New options:** `--replace` on encode, repair, hashlock, decode and combine; `--out` on decode and combine (the gui schema total goes from 70 to 77).
+- **Printed texts changed:** the secret-on-stdout advisory, the exit-status strings, the repair UNVERIFIED lines, the passphrase note on split and combine, the derive hint, the uncorrectable text and the refusal texts.
+- **`combine --json` phrase output carries `language_defaulted`** between `language` and `word_count`.
+- **`verify` of a Mnem card prints `OK: valid mnem (<lang>) (...)`** instead of `OK: valid v0.1 entr (...)`.
+- **`repair` of a string with `?` exits 20** (a candidate) instead of 2; **mixed case exits 2** instead of being corrected.
+- **`combine` of a non-`ms` HRP set exits 2** (`wrong HRP`) instead of recovering.
+- **Panics are errors:** `inspect` of a long HRP exits 2; an `ms split` RNG failure exits 32.
+- **`hashlock --hashlock-phrase-stdin --emit-record --no-engraving-card --json --out FILE` exits 64** with the DP2 refusal; it used to put `phrase_record` in the stdout JSON.
+- Requires ms-codec 0.11.0.
 
 ### Changed
 

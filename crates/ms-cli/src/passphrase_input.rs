@@ -401,7 +401,7 @@ pub(crate) fn drain_note(noun: &str, got: &[u8]) -> String {
 /// Read the passphrase from stdin under the one byte rule. On a terminal:
 /// prompt on stderr, echo off where possible, read ONE line. Otherwise read
 /// to EOF, no prompt. Warns once if the result is empty.
-pub(crate) fn read_stdin_passphrase() -> Result<Zeroizing<String>> {
+pub(crate) fn read_stdin_passphrase() -> Result<crate::parse::LockedInput> {
     use std::io::{Read, Write};
     let mut s: Zeroizing<String> = if stdin_is_terminal() {
         let (_echo, hidden) = EchoOff::new();
@@ -444,11 +444,14 @@ pub(crate) fn read_stdin_passphrase() -> Result<Zeroizing<String>> {
                 .map_err(|_| CliError::BadInput("--passphrase: stdin is not valid UTF-8".into()))?,
         )
     } else {
-        crate::parse::read_stdin()?
+        // `read_stdin` already stripped the one trailing line ending.
+        let input = crate::parse::read_stdin()?;
+        warn_if_empty("stdin", &input);
+        return Ok(input);
     };
     strip_one_newline(&mut s);
     warn_if_empty("stdin", &s);
-    Ok(s)
+    Ok(crate::parse::LockedInput::new(s))
 }
 
 /// POSIX env-var name as the toolkit accepts it: `[A-Z_][A-Z0-9_]*`.
@@ -532,18 +535,22 @@ pub(crate) fn resolve_or_empty(
     value: Option<&str>,
     stdin_flag: bool,
     admitted: Option<&str>,
-) -> Result<Zeroizing<String>> {
+) -> Result<crate::parse::LockedInput> {
+    use crate::parse::LockedInput;
     check_usage(value, stdin_flag, admitted)?;
     let (pp, origin) = match source(value, stdin_flag, admitted) {
-        PassphraseSource::Absent => return Ok(Zeroizing::new(String::new())),
+        PassphraseSource::Absent => return Ok(LockedInput::new(Zeroizing::new(String::new()))),
         PassphraseSource::Stdin => (read_stdin_passphrase()?, "stdin".to_string()),
         PassphraseSource::Env => {
             let v = value.unwrap_or("");
             let var = v.strip_prefix(ENV_PREFIX).unwrap_or(v);
-            (resolve_env(v)?, format!("environment variable {var}"))
+            (
+                LockedInput::new(resolve_env(v)?),
+                format!("environment variable {var}"),
+            )
         }
         PassphraseSource::Argv => (
-            Zeroizing::new(admitted.or(value).unwrap_or("").to_string()),
+            LockedInput::new(Zeroizing::new(admitted.or(value).unwrap_or("").to_string())),
             "argv".to_string(),
         ),
     };

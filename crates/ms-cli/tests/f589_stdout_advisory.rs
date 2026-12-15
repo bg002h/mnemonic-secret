@@ -12,8 +12,9 @@
 //! | no `--out`, text      | 76 bytes (the ms1)                  | yes      |
 //! | `--out FILE --json`   | 225 bytes, with `entropy_hex`+`ms1` | yes      |
 //!
-//! Keying on `--out` alone would have suppressed a TRUE warning on the `--json`
-//! path — closing a small defect by opening a larger one.
+//! (Daybreak DP2 changed the last row: under `--out FILE` the JSON now carries
+//! only public fields, so it is "no" and the warning does not fire. The
+//! condition is still "stdout carries a secret", not `--out`.)
 //!
 //! The advisory TEXT is untouched: it is byte-identical to mnemonic-toolkit's
 //! and a parity test holds it that way. Only the decision to emit moved.
@@ -65,9 +66,9 @@ fn the_stdout_advisory_fires_only_when_stdout_carries_material() {
         String::from_utf8_lossy(&bare.stderr)
     );
 
-    // 3. --out FILE AND --json: stdout STILL carries entropy_hex, so the
-    //    warning is TRUE. This is the case a naive `--out` check would have
-    //    silenced, and it is the one that matters most.
+    // 3. --out FILE AND --json: since Daybreak DP2 the JSON carries only public
+    //    fields (no `entropy_hex`, no `ms1`), so stdout carries no material and
+    //    the warning would be FALSE. It does not fire.
     let j = ms()
         .args(["encode", "--in", &seed.display().to_string()])
         .args(["--out", &dir.path().join("b.ms1").display().to_string()])
@@ -77,12 +78,12 @@ fn the_stdout_advisory_fires_only_when_stdout_carries_material() {
     assert!(j.status.success());
     let sout = String::from_utf8_lossy(&j.stdout);
     assert!(
-        sout.contains("entropy_hex"),
-        "this case exists because --json puts entropy on stdout; it no longer does:\n{sout}"
+        !sout.contains("entropy_hex") && !sout.contains("ms1\""),
+        "the JSON under --out FILE must carry only public fields:\n{sout}"
     );
     assert!(
-        String::from_utf8_lossy(&j.stderr).contains(WARN),
-        "--json puts entropy_hex on stdout and the warning was suppressed:\n{}",
+        !String::from_utf8_lossy(&j.stderr).contains(WARN),
+        "warned that stdout carries key material when it carries only public fields:\n{}",
         String::from_utf8_lossy(&j.stderr)
     );
 }

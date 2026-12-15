@@ -184,7 +184,15 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
     }
 
     if args.json {
-        emit_json(&shares, args.k, args.n, &id, kind, language)?;
+        emit_json(
+            &shares,
+            args.k,
+            args.n,
+            &id,
+            kind,
+            language,
+            args.out.is_some(),
+        )?;
     } else if args.out.is_none() {
         emit_text(&shares, args.group_size as usize, args.separator);
     } else {
@@ -198,9 +206,12 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
     // leaves stdout EMPTY, so "stdout carries private key material" would be
     // false; `--out FILE --json` still prints every share in the JSON report,
     // so keying on `--out` alone would silence a TRUE warning.
-    if args.json || args.out.is_none() {
+    // After the share labels (spec 1.10): the shares carry no BIP-39 passphrase.
+    eprintln!("{PASSPHRASE_NOTE}");
+    if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
         emit_output_class_advisory(
             OutputClass::PrivateKeyMaterial,
+            true,
             &mut std::io::stderr().lock(),
         );
     }
@@ -212,7 +223,12 @@ const SPLIT_OUT_WHAT: &str = "a new share set";
 
 /// Create-new, never truncate: the early check in `run` is not atomic.
 fn write_shares(path: &std::path::Path, body: &str) -> Result<()> {
-    crate::out::write_artifact_create_new(path, body, SPLIT_OUT_WHAT)
+    // An `--out` that names stdout as a stream is written into (spec 1.1, T67); anything else is
+    // a new file, refused if one appeared since the early check (the base text, no `--replace`).
+    if crate::out::names_stdout_stream(path) {
+        return crate::out::write_artifact(path, body);
+    }
+    crate::out::write_artifact_create_new(path, body, SPLIT_OUT_WHAT, false)
 }
 
 /// The 4-char codex32 id field of a share string (between the `1` separator +
@@ -246,10 +262,12 @@ fn emit_json(
     id: &str,
     kind: &str,
     language: Option<&str>,
+    public_only: bool,
 ) -> Result<()> {
+    // Spec 1.1 DP2: under `--out FILE` the shares are in the file; the object drops `shares`.
     let json = SplitJson {
         schema_version: "1",
-        shares: shares.to_vec(),
+        shares: (!public_only).then(|| shares.to_vec()),
         k,
         n,
         id: id.to_string(),
@@ -287,6 +305,9 @@ fn emit_labels(shares: &[String]) {
         let _ = writeln!(err, "share {} of {}:", i + 1, shares.len());
     }
 }
+
+/// Printed by `split` after the share labels and by `combine` first (spec 1.10).
+pub(super) const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
 
 #[cfg(test)]
 mod tests {
