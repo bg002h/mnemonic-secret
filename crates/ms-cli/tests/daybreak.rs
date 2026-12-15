@@ -5,7 +5,7 @@
 
 use assert_cmd::Command;
 use ms_codec::{encode_shares, Payload, Tag, Threshold};
-use std::process::Output;
+use std::process::{Command as StdCommand, Output, Stdio};
 
 /// `<C>`: the card of 16 zero bytes (`abandon` x11 + `about`).
 const ZERO_CARD: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
@@ -246,4 +246,441 @@ fn repair_share_length_text_follows_the_list_it_reads() {
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     assert_eq!(out_s(&o), "");
     assert_eq!(err_s(&o), UNCORRECTABLE);
+}
+
+// ---------------------------------------------------------------------------------------------
+// P3: printed texts (DP1, MS-02, MS-07, MS-08, MS-10, MS-17, 1.19)
+// ---------------------------------------------------------------------------------------------
+
+const MS: &str = env!("CARGO_BIN_EXE_ms");
+/// `<PH>`: abandon x11 + about.
+const PH: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+const EM: &str = "warning: stdout carries private key material (can spend) \u{2014}";
+/// DP1 `<P>`: stdout not a terminal, a verb that takes `--out FILE`.
+fn adv_p() -> String {
+    format!("{EM} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only")
+}
+/// DP1 `<P0>`: stdout not a terminal, inspect.
+fn adv_p0() -> String {
+    format!("{EM} encrypt it (e.g. '| age -e ...')")
+}
+/// DP1 `<T>`: stdout a terminal, a verb that takes `--out FILE`.
+fn adv_t() -> String {
+    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)")
+}
+/// DP1 `<T0>`: stdout a terminal, inspect.
+fn adv_t0() -> String {
+    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done")
+}
+const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
+const ENTR_LANGUAGE_NOTE: &str = "note: these shares carry no wordlist language, so the phrase is shown in the default 'english'; if your wallet was created with a different wordlist, recombine with --to ms1 and decode that card with `ms decode --language <lang>`.";
+
+/// Run `ms <args>` with `stdin` text on a pipe, `stdout` wired as given, and extra environment;
+/// returns the exit code and stderr.
+fn ms_wired(
+    args: &[&str],
+    stdin: &str,
+    stdout: Stdio,
+    envs: &[(&str, &str)],
+) -> (Option<i32>, String) {
+    use std::io::Write;
+    let mut cmd = StdCommand::new(MS);
+    cmd.args(args)
+        .envs(envs.iter().copied())
+        .stdin(Stdio::piped())
+        .stdout(stdout)
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{stdin}\n").as_bytes())
+        .unwrap();
+    let o = child.wait_with_output().unwrap();
+    (
+        o.status.code(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// util-linux `script` on `PATH`?
+fn script_available() -> bool {
+    StdCommand::new("script")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Run the shell command `cmd` with fd 1 and fd 2 on a pseudo-terminal (`script -qec`), return what
+/// the terminal showed with `\r` removed.
+fn on_a_terminal(cmd: &str) -> String {
+    let o = StdCommand::new("script")
+        .args(["-qec", cmd, "/dev/null"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).replace('\r', "")
+}
+
+/// The shares of `phrase` (K=2, N=3) from `ms split --json`.
+fn split_shares(phrase: &str, extra: &[&str]) -> Vec<String> {
+    let mut args = vec!["split", "--phrase", "-", "-k", "2", "-n", "3", "--json"];
+    args.extend_from_slice(extra);
+    let o = ms(&args, phrase);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    v["shares"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap().to_string())
+        .collect()
+}
+
+fn japanese_phrase() -> String {
+    bip39::Mnemonic::from_entropy_in(bip39::Language::Japanese, &[0u8; 16])
+        .unwrap()
+        .to_string()
+}
+
+/// An Entr set (`<PH>`) and a Mnem set (the Japanese phrase), two shares each, one per line.
+fn entr_set() -> String {
+    split_shares(PH, &[])[..2].join("\n")
+}
+fn mnem_set() -> String {
+    split_shares(&japanese_phrase(), &["--language", "japanese"])[..2].join("\n")
+}
+
+/// T01 (spec 1.1 DP1), plan row P3-01. `<P>` on a pipe, a file, `/dev/null`, with every
+/// environment override set, and with stdout on a file while stderr is the terminal. Mutants: the
+/// base text; the terminal text on a pipe; `IsTerminal` asked of stderr; an environment override.
+#[test]
+fn advisory_names_encryption_and_owner_only_file() {
+    let p = adv_p();
+    let o = ms(&["encode", "--phrase", "-"], PH);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(last_line(&err_s(&o)), p);
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = std::fs::File::create(dir.path().join("out.txt")).unwrap();
+    let (rc, err) = ms_wired(&["encode", "--phrase", "-"], PH, Stdio::from(file), &[]);
+    assert_eq!(rc, Some(0), "{err}");
+    assert_eq!(last_line(&err), p, "stdout a regular file");
+    let (rc, err) = ms_wired(&["encode", "--phrase", "-"], PH, Stdio::null(), &[]);
+    assert_eq!(rc, Some(0), "{err}");
+    assert_eq!(last_line(&err), p, "stdout /dev/null");
+
+    let envs = [
+        ("TERM", "dumb"),
+        ("CI", "true"),
+        ("NO_COLOR", "1"),
+        ("FORCE_TTY", "1"),
+        ("MS_STDOUT_IS_TERMINAL", "1"),
+        ("SCRIPT", "1"),
+    ];
+    let (rc, err) = ms_wired(&["encode", "--phrase", "-"], PH, Stdio::piped(), &envs);
+    assert_eq!(rc, Some(0), "{err}");
+    assert_eq!(last_line(&err), p, "environment overrides");
+
+    // stdout on a file while stderr is a terminal: the choice follows fd 1 alone.
+    if script_available() {
+        let phrase_file = dir.path().join("p.txt");
+        std::fs::write(&phrase_file, format!("{PH}\n")).unwrap();
+        let shown = on_a_terminal(&format!(
+            "'{MS}' encode --phrase - < '{}' > '{}'",
+            phrase_file.display(),
+            dir.path().join("out2.txt").display()
+        ));
+        assert_eq!(
+            last_line(shown.trim_end()),
+            p,
+            "stdout a file, stderr a terminal"
+        );
+    } else {
+        eprintln!("skipped the terminal leg: util-linux `script` is not on PATH");
+    }
+}
+
+/// T68 (spec 1.1 DP1), plan row P3-02. Mutant: inspect keeps `or rerun with --out FILE`.
+#[test]
+fn inspect_advisory_has_no_out_clause() {
+    let o = ms(&["inspect", "-"], ZERO_CARD);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(err_s(&o), format!("{}\n", adv_p0()));
+    assert!(!err_s(&o).contains("--out"));
+}
+
+/// T69 (spec 1.1 DP1), plan row P3-03. Mutants: the terminal text never chosen (stdin asked), or
+/// one text for every case.
+#[cfg(target_os = "linux")]
+#[test]
+fn terminal_advisory_names_the_screen() {
+    if !script_available() {
+        eprintln!("skipped: util-linux `script` is not on PATH");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let phrase_file = dir.path().join("p.txt");
+    let card_file = dir.path().join("c.ms1");
+    std::fs::write(&phrase_file, format!("{PH}\n")).unwrap();
+    std::fs::write(&card_file, format!("{ZERO_CARD}\n")).unwrap();
+
+    let shown = on_a_terminal(&format!(
+        "'{MS}' encode --phrase - < '{}'",
+        phrase_file.display()
+    ));
+    let hits = shown
+        .lines()
+        .filter(|l| l.contains("private key material"))
+        .count();
+    assert_eq!(hits, 1, "{shown}");
+    assert_eq!(last_line(shown.trim_end()), adv_t(), "{shown}");
+
+    let shown = on_a_terminal(&format!("'{MS}' inspect - < '{}'", card_file.display()));
+    let hits = shown
+        .lines()
+        .filter(|l| l.contains("private key material"))
+        .count();
+    assert_eq!(hits, 1, "{shown}");
+    assert_eq!(last_line(shown.trim_end()), adv_t0(), "{shown}");
+}
+
+/// T32 (spec 1.7), plan row P3-05. Mutants: the key always true; placed after `word_count`; true
+/// for a Mnem set. Plan leg: the combine help example line.
+#[test]
+fn combine_json_language_defaulted_guards_the_phrase() {
+    let o = ms(&["combine", "--json", "-"], &entr_set());
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert!(
+        out_s(&o)
+            .contains("\"language\":\"english\",\"language_defaulted\":true,\"word_count\":12"),
+        "{}",
+        out_s(&o)
+    );
+    let o = ms(&["combine", "--json", "-"], &mnem_set());
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert!(
+        out_s(&o)
+            .contains("\"language\":\"japanese\",\"language_defaulted\":false,\"word_count\":12"),
+        "{}",
+        out_s(&o)
+    );
+    let help = out_s(&ms(&["combine", "--help"], ""));
+    assert!(
+        help.lines().any(|l| l
+            == "  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'"),
+        "{help}"
+    );
+}
+
+/// T64 GUARD (spec 1.7), plan row P3-06: no `language_defaulted` key outside phrase mode. Passes
+/// on base. Mutant: the key emitted under `--to entropy` or `--to ms1`.
+#[test]
+fn language_defaulted_only_in_phrase_mode() {
+    for set in [entr_set(), mnem_set()] {
+        for to in ["entropy", "ms1"] {
+            let o = ms(&["combine", "--to", to, "--json", "-"], &set);
+            assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+            assert!(
+                !out_s(&o).contains("language_defaulted"),
+                "--to {to}: {}",
+                out_s(&o)
+            );
+        }
+    }
+}
+
+/// T33 (spec 1.8), plan row P3-07. Mutants: the label `mnem` with the language of the default;
+/// an Entr card relabelled.
+#[test]
+fn verify_labels_a_mnem_card_with_its_language() {
+    let o = ms(&["verify", "-"], JA_CARD);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        out_s(&o),
+        "OK: valid mnem (japanese) (12 words, 51 chars)\n"
+    );
+    let o = ms(&["verify", "-"], ZERO_CARD);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(out_s(&o), "OK: valid v0.1 entr (12 words, 50 chars)\n");
+}
+
+/// T62 (spec 1.8), plan row P3-08. Mutants: the message keeps `OK: `, or the old label.
+#[test]
+fn verify_json_message_names_mnem() {
+    let o = ms(&["verify", "-", "--json"], JA_CARD);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        out_s(&o),
+        "{\"schema_version\":\"1\",\"status\":\"valid\",\"message\":\"valid mnem (japanese) (12 words, 51 chars)\"}\n"
+    );
+}
+
+/// T35 (spec 1.10), plan row P3-09. Mutants: the note twice, or in text mode only. Plan leg: the
+/// Entr language note also under combine `--json`.
+#[test]
+fn language_and_separate_passphrase_stay_visible() {
+    let o = ms(&["split", "--phrase", "-", "-k", "2", "-n", "3"], PH);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        err_s(&o).matches(PASSPHRASE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+
+    let set = entr_set();
+    let o = ms(&["combine", "-"], &set);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        err_s(&o).matches(PASSPHRASE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+    assert_eq!(
+        err_s(&o).matches(ENTR_LANGUAGE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+
+    let o = ms(&["combine", "--json", "-"], &set);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        err_s(&o).matches(PASSPHRASE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+    assert_eq!(
+        err_s(&o).matches(ENTR_LANGUAGE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+}
+
+/// T63 (spec 1.10), plan row P3-10. Mutants: the note before the share labels; absent from one
+/// `--to` form.
+#[test]
+fn passphrase_note_places() {
+    let o = ms(&["split", "--phrase", "-", "-k", "2", "-n", "3"], PH);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    let err = err_s(&o);
+    let lines: Vec<&str> = err.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "share 3 of 3:")
+        .expect("share 3 of 3 label");
+    assert_eq!(lines[at + 1], PASSPHRASE_NOTE, "{err}");
+    assert_eq!(err.matches(PASSPHRASE_NOTE).count(), 1);
+
+    let o = ms(
+        &["split", "--phrase", "-", "-k", "2", "-n", "3", "--json"],
+        PH,
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+    assert_eq!(
+        err_s(&o).matches(PASSPHRASE_NOTE).count(),
+        1,
+        "{}",
+        err_s(&o)
+    );
+
+    let set = entr_set();
+    for to in ["phrase", "entropy", "ms1"] {
+        let o = ms(&["combine", "--to", to, "--json", "-"], &set);
+        assert_eq!(o.status.code(), Some(0), "--to {to}: {}", err_s(&o));
+        assert_eq!(
+            err_s(&o).lines().next(),
+            Some(PASSPHRASE_NOTE),
+            "--to {to}: {}",
+            err_s(&o)
+        );
+    }
+}
+
+/// T46 (spec 1.17), plan row P3-11. Mutant: help keeps `2 ≤ K ≤ N ≤ 31`.
+#[test]
+fn split_help_states_the_k_bound() {
+    let help = out_s(&ms(&["split", "--help"], ""));
+    assert!(
+        help.contains("Bounds: 2 \u{2264} K \u{2264} 9 and K \u{2264} N \u{2264} 31."),
+        "{help}"
+    );
+}
+
+/// T48 (spec 1.19), plan row P3-12. Mutants: combine keeps the old string; the repair `about`
+/// sentence missing.
+#[test]
+fn exit_status_help_strings() {
+    const SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
+    const HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+    const INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
+    const VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
+    const REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+    const SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+    const COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
+    for (verb, want) in [
+        ("encode", SEED_READER),
+        ("decode", SEED_READER),
+        ("derive", SEED_READER),
+        ("hashlock", HASHLOCK),
+        ("inspect", INSPECT),
+        ("verify", VERIFY),
+        ("repair", REPAIR),
+        ("split", SPLIT),
+        ("combine", COMBINE),
+    ] {
+        let help = out_s(&ms(&[verb, "--help"], ""));
+        assert!(help.trim_end().ends_with(want), "{verb}: {help}");
+    }
+    let help = out_s(&ms(&["repair", "--help"], ""));
+    assert!(
+        help.contains("Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters. Keep the original length and use one case throughout. With --out FILE, stdout carries no corrected string and no report."),
+        "{help}"
+    );
+}
+
+const CHECKSUM_SHORT: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7xf";
+
+/// T73 (spec 1.19), plan row P3-13. Mutants: the suffix on the long code, or missing on decode.
+#[test]
+fn checksum_error_points_to_repair() {
+    for verb in ["verify", "decode"] {
+        let o = ms(&[verb, "-"], CHECKSUM_SHORT);
+        assert_eq!(o.status.code(), Some(2), "{verb}: {}", err_s(&o));
+        assert_eq!(
+            err_s(&o),
+            "error: BCH checksum invalid (short code); engraving error or transcription typo; ms repair --ms1 - may fix it\n",
+            "{verb}"
+        );
+    }
+    let help = out_s(&ms(&["repair", "--help"], ""));
+    assert!(
+        help.contains("Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters."),
+        "{help}"
+    );
+}
+
+/// T75 GUARD (spec 1.19), plan row P3-14: the long code names no repair. Passes on base. Mutant:
+/// the suffix added to the long code.
+#[test]
+fn long_code_checksum_error_names_no_repair() {
+    let card = format!("ms1{}", "q".repeat(123));
+    assert_eq!(card.len(), 126);
+    let o = ms(&["inspect", "-"], &card);
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert_eq!(
+        err_s(&o),
+        "error: BCH checksum invalid (long code); engraving error or transcription typo\n"
+    );
 }

@@ -120,7 +120,8 @@ fn preimage_shares_and_single() -> (String, String) {
     (shares.join("\n"), ms_codec::encode(Tag::HASH, &x).unwrap())
 }
 const X11_HEX: &str = "1111111111111111111111111111111111111111111111111111111111111111";
-const PRIVATE_KEY_ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')";
+const PRIVATE_KEY_ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
+const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
 const PREIMAGE_AS_ENTROPY_WARNING: &str = "warning: these 64 hex characters are a hashlock PREIMAGE, not seed entropy \u{2014} the first spend of the hash path publishes them in the clear, so never use them as a seed (ms encode, ms split or ms derive --hex); --to ms1 prints the preimage plate string";
 
 #[test]
@@ -185,7 +186,11 @@ fn bughunt_ms_04e_combine_to_entropy_entr_has_no_preimage_warning() {
     let o = ms(&["combine", "--to", "entropy", "-"], &input);
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(out_s(&o), format!("{X11_HEX}\n"));
-    assert_eq!(err_s(&o), format!("{PRIVATE_KEY_ADVISORY}\n"));
+    // No preimage warning; the passphrase note (spec 1.10) comes first for any kind but preimage.
+    assert_eq!(
+        err_s(&o),
+        format!("{PASSPHRASE_NOTE}\n{PRIVATE_KEY_ADVISORY}\n")
+    );
 }
 
 // ---------------------------------------------------------------------------

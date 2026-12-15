@@ -18,7 +18,7 @@ const CANON5: &str = "ms10e ntrsq qqqqq qqqqq qqqqq qqqqq qqqqq qqcj9 sxraq 34v7
 const PANEL: &str = "word count: 12\n\
 language: english (BIP-39 checksum valid)\n\
 passphrase: not stored in ms1 (record separately if used)\n";
-const WARNING: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')\n";
+const WARNING: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only\n";
 
 fn phrase_file(dir: &tempfile::TempDir) -> String {
     let p = dir.path().join("phrase.txt");

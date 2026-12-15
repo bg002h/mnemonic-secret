@@ -128,7 +128,9 @@ fn ch_no_verb() -> String {
     )
 }
 
-const PRIVATE_WARN: &str = "warning: stdout carries private key material (can spend) — redirect or encrypt (e.g. '> file.txt' or '| age -e ...')\n";
+const PRIVATE_WARN0: &str =
+    "warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...')\n";
+const PRIVATE_WARN: &str = "warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only\n";
 const DECODE_NOTE: &str = "note: --language defaulted to 'english'; if your wallet was created with a different wordlist, decode with --language <lang>.\n";
 const DECODE_STDOUT: &str = "entropy: 00000000000000000000000000000000\nphrase: abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\nlanguage: english (12 words, default — verify against your records)\n";
 
@@ -186,7 +188,7 @@ fn argv_ms1_inspect_accepted_warned() {
     assert!(r.out.contains("checksum_valid: true"), "{}", r.out);
     assert_eq!(
         r.err,
-        format!("{}{}{PRIVATE_WARN}", w(2, 50), ch_reader("inspect"))
+        format!("{}{}{PRIVATE_WARN0}", w(2, 50), ch_reader("inspect"))
     );
     assert!(!r.err.contains(S));
 }

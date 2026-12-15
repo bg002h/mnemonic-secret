@@ -10,7 +10,7 @@ const H_SHA: &str = "hash:b867db875479bcc0287352cdaa4a1755689b8338777d0915e9acd9
 const HEX32: &str = "c3e97525442520da4cffd5f57aae3f6273990017f2e0fa30c056e32172e22016";
 /// `advisory.rs`'s `OutputClass::PrivateKeyMaterial` line, byte for byte. Named
 /// in full so no other stderr text can satisfy the assertion by accident.
-const ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')";
+const ADVISORY: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
 
 fn ms() -> Command {
     Command::cargo_bin("ms").unwrap()

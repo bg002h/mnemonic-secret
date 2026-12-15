@@ -6,9 +6,11 @@
 //!
 //! # Advisory lines (byte-exact, em-dash U+2014)
 //!
-//! P (PrivateKeyMaterial):
-//!   warning: stdout carries private key material (can spend) — redirect or
-//!   encrypt (e.g. '> file.txt' or '| age -e ...')
+//! P (PrivateKeyMaterial; four texts, by where fd 1 goes and whether the verb takes `--out`):
+//!   pipe or file, verb with --out: `warning: stdout carries private key material (can spend) —
+//!   encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only`
+//!   pipe or file, inspect: the same up to `'| age -e ...')`
+//!   (the two terminal texts are pinned in daybreak.rs, T69)
 //!
 //! W (WatchOnly):
 //!   note: stdout is watch-only — public keys only, cannot spend
@@ -37,10 +39,12 @@ const ABANDON_MS1: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
 /// Hex entropy for 12-word (all-zeros, 16 bytes).
 const ABANDON_HEX: &str = "00000000000000000000000000000000";
 
-/// The exact P-class advisory line (em-dash U+2014, no trailing newline in the
-/// `contains` check — the newline is present in the actual stderr output but
-/// `contains` matches a substring).
-const PRIVATE_KEY_LINE: &str = "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')";
+/// The P-class advisory line for a verb that takes `--out FILE`, stdout a pipe or a file (spec 1.1
+/// DP1 `<P>`; em-dash U+2014; no newline: `contains` matches a substring).
+const PRIVATE_KEY_LINE: &str = "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only";
+/// `<P0>`: the same for `ms inspect`, which has no `--out`.
+const PRIVATE_KEY_LINE0: &str =
+    "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...')";
 
 /// The exact W-class advisory line.
 const WATCH_ONLY_LINE: &str = "note: stdout is watch-only \u{2014} public keys only, cannot spend";
@@ -52,12 +56,59 @@ const WATCH_ONLY_LINE: &str = "note: stdout is watch-only \u{2014} public keys o
 /// literals (the canonical source of truth).
 #[test]
 fn byte_parity_advisory_lines() {
-    // P line
+    // The four P lines (DP1): `<P>` and `<P0>` are the constants above, `<T>` and `<T0>` are the
+    // terminal texts (run on a terminal in daybreak.rs, T69).
     assert_eq!(
         PRIVATE_KEY_LINE,
-        "warning: stdout carries private key material (can spend) \u{2014} redirect or encrypt (e.g. '> file.txt' or '| age -e ...')",
+        "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only",
         "P advisory must match toolkit literal exactly (em-dash U+2014)"
     );
+    assert_eq!(
+        PRIVATE_KEY_LINE0,
+        "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...')",
+        "P0 advisory must match toolkit literal exactly"
+    );
+    let t = "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)";
+    let t0 = "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done";
+    assert!(t.starts_with(t0) && t.ends_with(" (or rerun with --out FILE)"));
+    assert!(t.contains('\u{2014}') && t0.contains('\u{2014}'));
+    // The binary prints exactly these lines: `<P>` from a verb with --out, `<P0>` from inspect,
+    // each on its own stderr line (stdout is a pipe here); `<T>` and `<T0>` on a terminal.
+    let enc = support::run(&["encode", "--hex", ABANDON_HEX, "--no-engraving-card"]);
+    let enc_err = String::from_utf8(enc.stderr).expect("stderr utf-8");
+    assert!(
+        enc_err.lines().any(|l| l == PRIVATE_KEY_LINE),
+        "{enc_err:?}"
+    );
+    let ins = support::run(&["inspect", ABANDON_MS1]);
+    let ins_err = String::from_utf8(ins.stderr).expect("stderr utf-8");
+    assert!(
+        ins_err.lines().any(|l| l == PRIVATE_KEY_LINE0),
+        "{ins_err:?}"
+    );
+    let script = std::process::Command::new("script")
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .output();
+    if script.map(|o| o.status.success()).unwrap_or(false) {
+        let ms = env!("CARGO_BIN_EXE_ms");
+        let shown = |cmd: String| -> String {
+            let o = std::process::Command::new("script")
+                .args(["-qec", &cmd, "/dev/null"])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).replace('\r', "")
+        };
+        let e = shown(format!(
+            "'{ms}' encode --hex {ABANDON_HEX} --no-engraving-card --allow-argv-secret"
+        ));
+        assert!(e.lines().any(|l| l == t), "{e:?}");
+        let i = shown(format!("'{ms}' inspect {ABANDON_MS1}"));
+        assert!(i.lines().any(|l| l == t0), "{i:?}");
+    } else {
+        eprintln!("skipped the terminal legs: util-linux `script` is not on PATH");
+    }
     // W line
     assert_eq!(
         WATCH_ONLY_LINE, "note: stdout is watch-only \u{2014} public keys only, cannot spend",
@@ -244,9 +295,10 @@ fn ms_inspect_no_output_advisory() {
         );
         let stderr = String::from_utf8(out.stderr).expect("stderr utf-8");
         assert!(
-            stderr.contains(PRIVATE_KEY_LINE),
-            "ms inspect {extra:?} must emit the P advisory; got stderr={stderr:?}"
+            stderr.lines().any(|l| l == PRIVATE_KEY_LINE0),
+            "ms inspect {extra:?} must emit the P0 advisory (no --out clause); got stderr={stderr:?}"
         );
+        assert!(!stderr.contains("--out"), "{stderr:?}");
     }
 }
 

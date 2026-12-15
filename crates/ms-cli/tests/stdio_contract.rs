@@ -15,7 +15,7 @@ const PH: &str =
 /// The D6 refusal text (after `error: `).
 const D: &str = "the --out file and the --in file are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.";
 const CARD3: &str = "word count: 12\nlanguage: english (BIP-39 checksum valid)\npassphrase: not stored in ms1 (record separately if used)\n";
-const WARN: &str = "warning: stdout carries private key material (can spend) — redirect or encrypt (e.g. '> file.txt' or '| age -e ...')\n";
+const WARN: &str = "warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only\n";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Out {
