@@ -486,6 +486,13 @@ mod tests {
             ),
             (E::TooManyErrors { bound: 8 }, x::INVALID),
             (
+                E::NoCardLength {
+                    got: 51,
+                    allowed: &[50, 56, 62, 69, 75],
+                },
+                x::INVALID,
+            ),
+            (
                 E::IsShareNotSingleString {
                     threshold: '2',
                     index: 'a',
@@ -543,6 +550,7 @@ mod tests {
             E::UnexpectedStringLength { .. } => "UnexpectedStringLength",
             E::PayloadLengthMismatch { .. } => "PayloadLengthMismatch",
             E::TooManyErrors { .. } => "TooManyErrors",
+            E::NoCardLength { .. } => "NoCardLength",
             E::InvalidShareCount { .. } => "InvalidShareCount",
             E::InvalidThreshold(_) => "InvalidThreshold",
             E::IsShareNotSingleString { .. } => "IsShareNotSingleString",
@@ -574,6 +582,18 @@ mod tests {
                 &l[..end]
             })
             .collect()
+    }
+
+    /// Spec 1.18, plan row P2-11. Mutants: the base sentence kept (`... no preimage was produced`,
+    /// which `ms split` and `ms encode` never could name); exit 101.
+    #[test]
+    fn randomness_unavailable_names_no_result_and_exits_32() {
+        let e: CliError = ms_codec::Error::RandomnessUnavailable.into();
+        assert_eq!(e.exit_code(), 32);
+        assert_eq!(
+            e.message(),
+            "the OS random source is unavailable. No result was produced"
+        );
     }
 
     #[test]

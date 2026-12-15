@@ -311,7 +311,6 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
 // "more than 8" errors.
 // ---------------------------------------------------------------------------
 #[test]
-#[ignore = "deferred-minor: ms-too-many-errors-says-more-than-8"]
 fn bughunt_ms_08_cli_repair_message_claims_more_than_8() {
     const ALPHABET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
     let mut bad = b"ms10entrsqz4242424242424242424242424q8lurdrzjnyn08".to_vec();
@@ -331,6 +330,14 @@ fn bughunt_ms_08_cli_repair_message_claims_more_than_8() {
         !msg.contains("more than 8"),
         "`ms repair` on a string with 5 substitutions says: {msg:?} (the decoder corrects at most 4)"
     );
+    // T39 (spec 1.15) plan leg: the exact text, one line on stdout, exit 2, and the bound kept.
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        msg,
+        "uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both"
+    );
+    assert_eq!(out_s(&o).lines().count(), 1, "{}", out_s(&o));
+    assert_eq!(v["error"]["details"], serde_json::json!({"bound": 8}));
 }
 
 // ---------------------------------------------------------------------------

@@ -907,3 +907,36 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod random_failure_tests {
+    use super::*;
+
+    /// T47 (spec 1.18), plan row P2-10. Mutants: only the identifier draw is mapped (the
+    /// defining-share draws still panic); any failure is mapped to another variant. k = 3 draws the
+    /// identifier once and two defining shares: three fills, each made to fail in turn.
+    #[test]
+    fn failure_of_identifier_or_any_defining_share_is_an_error() {
+        for failure_at in 0..3 {
+            let mut calls = 0;
+            let result = encode_shares_with(
+                Tag::ENTR,
+                Threshold::new(3).unwrap(),
+                5,
+                &Payload::Entr(vec![0; 16]),
+                |buf| {
+                    if calls == failure_at {
+                        return Err(Error::RandomnessUnavailable);
+                    }
+                    buf.fill(1);
+                    calls += 1;
+                    Ok(())
+                },
+            );
+            assert!(
+                matches!(result, Err(Error::RandomnessUnavailable)),
+                "failure at draw {failure_at}: {result:?}"
+            );
+        }
+    }
+}
