@@ -1401,18 +1401,15 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &format!("{PH}\n"),
     );
     assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    // The text between the prefix and `(os error 40)` is the C library's own:
-    // glibc says "Too many levels of symbolic links", musl "Symbolic link loop".
+    // The text after the prefix is the C library's own, and the errno number is the OS's
+    // (ELOOP is 40 on Linux, 62 on macOS: `sys/errno.h`). Ask the OS what opening the loop
+    // says, and expect that exact text.
+    let loop_err = std::fs::File::open(d.path().join("dl")).unwrap_err();
     assert!(
-        err_s(&o).contains("ms: cannot write the output: the --out file: "),
-        "{}",
-        err_s(&o)
-    );
-    assert!(err_s(&o).contains("(os error 40)"), "{}", err_s(&o));
-    assert!(
-        err_s(&o).contains("Too many levels of symbolic links")
-            || err_s(&o).contains("Symbolic link loop"),
-        "{}",
+        err_s(&o).contains(&format!(
+            "ms: cannot write the output: the --out file: {loop_err}"
+        )),
+        "{} (the OS says: {loop_err})",
         err_s(&o)
     );
     assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
