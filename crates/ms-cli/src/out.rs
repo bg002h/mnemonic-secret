@@ -908,10 +908,14 @@ mod stdout_name_tests {
             Path::new("/dev/stderr"),
             Some((1, 2))
         ));
-        assert!(!names_stdout_stream_as(
-            Path::new("/dev/fd/01"),
-            Some((1, 2))
-        ));
+        // Linux has no `/dev/fd/01`; macOS's fdesc does (CI run 50661861441: it names fd 1), where
+        // the name rightly is an alias. So the row asks the OS whether the name exists.
+        if std::fs::symlink_metadata("/dev/fd/01").is_err() {
+            assert!(!names_stdout_stream_as(
+                Path::new("/dev/fd/01"),
+                Some((1, 2))
+            ));
+        }
         assert!(!names_stdout_stream_as(
             Path::new("/dev/fd/999999"),
             Some((1, 2))
