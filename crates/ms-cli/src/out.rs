@@ -204,24 +204,117 @@ pub(crate) fn classify(path: &Path) -> Exists {
     }
 }
 
-/// Does `--out` name standard output as a stream: a stream by [`classify`] whose device and inode
-/// are those of fd 1? io-lib 0.1.3 `same_file` is `None` for such a name, so this is the test.
+/// The descriptor `p` names as spelled: 0, 1, 2 for `/dev/stdin|stdout|stderr`; N for `/dev/fd/N`
+/// and `/proc/W/fd/N` (W = `self`, `thread-self`, this pid, `self/task/T` or `<this pid>/task/T`).
+/// N and T are digits and the name must exist. Any other path is `None`. Copy of the matching part
+/// of mnemonic-io-lib 0.1.7 `write::alias_fd` (private there).
+#[cfg(unix)]
+fn alias_fd(p: &Path) -> Option<i32> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let s = p.to_str()?;
+    match s {
+        "/dev/stdin" => return Some(0),
+        "/dev/stdout" => return Some(1),
+        "/dev/stderr" => return Some(2),
+        _ => {}
+    }
+    let n = match s.strip_prefix("/dev/fd/") {
+        Some(n) => n,
+        None => {
+            let (who, n) = s.strip_prefix("/proc/")?.rsplit_once("/fd/")?;
+            let who = match who.split_once("/task/") {
+                Some((w, t)) if digits(t) && w != "thread-self" => w,
+                Some(_) => return None,
+                None => who,
+            };
+            let me = std::fs::read_link("/proc/self").ok()?;
+            if who != "self" && who != "thread-self" && Path::new(who) != me {
+                return None;
+            }
+            n
+        }
+    };
+    if !digits(n) {
+        return None;
+    }
+    let fd = n.parse().ok()?;
+    std::fs::symlink_metadata(p).ok()?;
+    Some(fd)
+}
+
+/// The descriptor `p` names: as given, or as its canonical parent joined with its name
+/// (`/dev/./stdout`, or `d/1` with `d` -> `/dev/fd`). Copy of io-lib 0.1.7 `spelled_alias`.
+#[cfg(unix)]
+fn spelled_alias(p: &Path) -> Option<i32> {
+    if let Some(n) = alias_fd(p) {
+        return Some(n);
+    }
+    let dir = match p.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    std::fs::symlink_metadata(p).ok()?;
+    alias_fd(&std::fs::canonicalize(dir).ok()?.join(p.file_name()?))
+}
+
+/// The descriptor `path` reaches: itself, or a hop of its last component's symlink chain (at most
+/// 40 hops). Copy of io-lib 0.1.7 `stdio_alias_of`. The path is never opened.
+#[cfg(unix)]
+fn stdio_alias_of(path: &Path) -> Option<i32> {
+    let mut p = path.to_path_buf();
+    for _ in 0..=40 {
+        if let Some(n) = spelled_alias(&p) {
+            return Some(n);
+        }
+        if !std::fs::symlink_metadata(&p).ok()?.file_type().is_symlink() {
+            return None;
+        }
+        let link = std::fs::read_link(&p).ok()?;
+        p = if link.is_absolute() {
+            link
+        } else {
+            p.parent()?.join(link)
+        };
+    }
+    None
+}
+
+/// Does `--out` name standard output as a stream (spec 1.1, DP1)? A stream by [`classify`] that
+/// names descriptor 1, or another descriptor with fd 1's identity (a dup of stdout), through
+/// `/dev/stdout`, `/dev/fd/N`, `/proc/.../fd/N` or a symlink to one; the path is never opened. A
+/// name that is no such alias is compared by device and inode with fd 1 (a FIFO or device path).
+/// macOS says a different device and inode for `/dev/stdout` than fd 1 has, so the name decides.
 pub(crate) fn names_stdout_stream(path: &Path) -> bool {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
-        if classify(path) != Exists::Stream {
-            return false;
-        }
-        match (std::fs::metadata(path), crate::sink::stdout_identity()) {
-            (Ok(md), Some(id)) => (md.dev(), md.ino()) == id,
-            _ => false,
-        }
+        names_stdout_stream_as(path, crate::sink::stdout_identity())
     }
     #[cfg(not(unix))]
     {
         let _ = path;
         false
+    }
+}
+
+/// [`names_stdout_stream`] with fd 1's identity given (tests pass their own).
+#[cfg(unix)]
+fn names_stdout_stream_as(path: &Path, stdout: Option<(u64, u64)>) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if classify(path) != Exists::Stream {
+        return false;
+    }
+    if let Some(fd) = stdio_alias_of(path) {
+        if fd == 1 {
+            return true;
+        }
+        return match (crate::sink::fd_identity(fd), stdout) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+    }
+    match (std::fs::metadata(path), stdout) {
+        (Ok(md), Some(id)) => (md.dev(), md.ino()) == id,
+        _ => false,
     }
 }
 
@@ -488,6 +581,13 @@ fn replaced_notice(path: &Path) {
 /// the moment the operator is looking at the screen.
 pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let before = look_before(path);
+    // A standard descriptor closed at exec is plugged with `/dev/null`: the artifact would be lost
+    // with exit 0.
+    #[cfg(unix)]
+    if stdio_alias_of(path).is_some_and(crate::sink::was_closed) {
+        let e = std::io::Error::from_raw_os_error(libc::EBADF);
+        return Err(write_failure(path, &e, &before));
+    }
     // A stream (a FIFO, `/dev/null`, a standard-stream alias) is written into, never replaced.
     let replaced = classify(path) == Exists::Present && matches!(before, Before::Regular(_));
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
@@ -653,5 +753,217 @@ mod exclusive_write_tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
         write_artifact_for(&p, "new\n", "encode", true).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "new\n");
+    }
+}
+
+#[cfg(all(test, unix))]
+mod stdout_name_tests {
+    use super::*;
+    use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd};
+
+    fn pipe() -> (OwnedFd, OwnedFd) {
+        let mut fds = [0i32; 2];
+        // SAFETY: pipe fills two fresh descriptors, each owned once below.
+        unsafe {
+            assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+            (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))
+        }
+    }
+    fn dup(fd: &OwnedFd) -> OwnedFd {
+        fd.try_clone().unwrap()
+    }
+    /// A pipe standing for stdout: its write end, and its identity.
+    fn stand_in_pipe() -> (OwnedFd, Option<(u64, u64)>) {
+        let (_r, w) = pipe();
+        let id = crate::sink::fd_identity(w.as_raw_fd());
+        std::mem::forget(_r);
+        (w, id)
+    }
+
+    #[test]
+    fn dev_stdout_names_stdout_whatever_its_stat() {
+        // Identity none and a mismatching identity: the name alone decides.
+        assert!(names_stdout_stream_as(Path::new("/dev/stdout"), None));
+        assert!(names_stdout_stream_as(
+            Path::new("/dev/stdout"),
+            Some((1, 2))
+        ));
+    }
+
+    #[test]
+    fn dev_fd_1_and_proc_spellings_name_stdout_by_name() {
+        for s in [
+            "/dev/fd/1",
+            "/proc/self/fd/1",
+            "/proc/thread-self/fd/1",
+            &format!("/proc/{}/fd/1", std::process::id()),
+            &format!("/proc/self/task/{}/fd/1", std::process::id()),
+        ] {
+            if std::fs::symlink_metadata(s).is_err() {
+                continue; // this OS has no such spelling
+            }
+            assert!(names_stdout_stream_as(Path::new(s), Some((1, 2))), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_symlink_to_dev_stdout_names_stdout_by_name() {
+        let d = tempfile::tempdir().unwrap();
+        let l = d.path().join("L");
+        std::os::unix::fs::symlink("/dev/stdout", &l).unwrap();
+        let l2 = d.path().join("L2");
+        std::os::unix::fs::symlink(&l, &l2).unwrap();
+        assert!(names_stdout_stream_as(&l, Some((1, 2))));
+        assert!(names_stdout_stream_as(&l2, Some((1, 2))));
+    }
+
+    #[test]
+    fn dev_fd_n_as_a_dup_of_stdout_names_stdout_by_name() {
+        let (w, id) = stand_in_pipe();
+        let n = dup(&w);
+        let p = format!("/dev/fd/{}", n.as_raw_fd());
+        if std::fs::symlink_metadata(&p).is_err() {
+            return;
+        }
+        assert!(names_stdout_stream_as(Path::new(&p), id));
+    }
+
+    #[test]
+    fn dev_fd_n_as_another_pipe_does_not_name_stdout_by_name() {
+        let (_w, id) = stand_in_pipe();
+        let (r2, w2) = pipe();
+        for fd in [r2.as_raw_fd(), w2.as_raw_fd()] {
+            let p = format!("/dev/fd/{fd}");
+            if std::fs::symlink_metadata(&p).is_err() {
+                continue;
+            }
+            assert!(!names_stdout_stream_as(Path::new(&p), id), "{p}");
+        }
+    }
+
+    #[test]
+    fn an_unrelated_fifo_does_not_name_stdout_by_name() {
+        let (_w, id) = stand_in_pipe();
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("F");
+        let c = std::ffi::CString::new(f.to_str().unwrap()).unwrap();
+        // SAFETY: mkfifo on a fresh path in a temp dir.
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert!(!names_stdout_stream_as(&f, id));
+        assert!(!names_stdout_stream_as(&f, None));
+    }
+
+    #[test]
+    fn dotted_and_linked_directory_spellings_name_fd_1() {
+        assert!(names_stdout_stream_as(
+            Path::new("/dev/./stdout"),
+            Some((1, 2))
+        ));
+        let d = tempfile::tempdir().unwrap();
+        // d/dd -> /dev, so d/dd/stdout names /dev/stdout through a linked directory.
+        let dd = d.path().join("dd");
+        std::os::unix::fs::symlink("/dev", &dd).unwrap();
+        assert!(names_stdout_stream_as(&dd.join("stdout"), Some((1, 2))));
+        // d/df -> /dev/fd, so d/df/1 is /dev/fd/1 through a linked directory (the last
+        // component is itself a link to a non-path there, so only the canonical-parent step finds it).
+        if std::fs::symlink_metadata("/dev/fd/1").is_ok() {
+            let df = d.path().join("df");
+            std::os::unix::fs::symlink("/dev/fd", &df).unwrap();
+            assert!(names_stdout_stream_as(&df.join("1"), Some((1, 2))));
+        }
+    }
+
+    #[test]
+    fn a_relative_symlink_to_dev_stdout_names_fd_1() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("sub")).unwrap();
+        std::os::unix::fs::symlink("/dev/stdout", d.path().join("M")).unwrap();
+        std::os::unix::fs::symlink("../M", d.path().join("sub/L")).unwrap();
+        assert!(names_stdout_stream_as(
+            &d.path().join("sub/L"),
+            Some((1, 2))
+        ));
+    }
+
+    #[test]
+    fn a_named_fifo_with_fd_1s_identity_names_fd_1() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("F");
+        let c = std::ffi::CString::new(f.to_str().unwrap()).unwrap();
+        // SAFETY: mkfifo on a fresh path in a temp dir.
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        let open = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&f)
+            .unwrap();
+        let id = crate::sink::fd_identity(open.as_raw_fd());
+        assert!(id.is_some());
+        assert!(names_stdout_stream_as(&f, id));
+    }
+
+    #[test]
+    fn dev_stderr_is_not_stdout_and_a_missing_or_foreign_name_is_no_alias() {
+        assert!(!names_stdout_stream_as(
+            Path::new("/dev/stderr"),
+            Some((1, 2))
+        ));
+        // Linux has no `/dev/fd/01`; macOS's fdesc does (CI run 50661861441: it names fd 1), where
+        // the name rightly is an alias. So the row asks the OS whether the name exists.
+        if std::fs::symlink_metadata("/dev/fd/01").is_err() {
+            assert!(!names_stdout_stream_as(
+                Path::new("/dev/fd/01"),
+                Some((1, 2))
+            ));
+        }
+        assert!(!names_stdout_stream_as(
+            Path::new("/dev/fd/999999"),
+            Some((1, 2))
+        ));
+        // The parent process's fd 1 is its own: another pid's spelling is no alias of ours.
+        // A child whose fd 1 is a pipe (its stderr pipe, `1>&2`): a FIFO whatever the test runner's own stdout is.
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "exec sleep 5 1>&2"])
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let p = format!("/proc/{}/fd/1", child.id());
+        if std::fs::symlink_metadata(&p).is_ok() {
+            assert!(!names_stdout_stream_as(Path::new(&p), Some((1, 2))), "{p}");
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+
+    #[test]
+    fn dev_fd_n_as_a_regular_file_is_not_fd_1() {
+        let f = tempfile::tempfile().unwrap();
+        let p = format!("/dev/fd/{}", f.as_raw_fd());
+        if std::fs::symlink_metadata(&p).is_err() {
+            return;
+        }
+        assert!(!names_stdout_stream_as(Path::new(&p), Some((1, 2))));
+        assert!(!names_stdout_stream_as(Path::new(&p), None));
+    }
+
+    #[test]
+    fn dev_fd_n_as_a_dup_of_a_regular_file_stdout_names_fd_1() {
+        let f = tempfile::tempfile().unwrap();
+        let n = f.try_clone().unwrap();
+        let id = crate::sink::fd_identity(f.as_raw_fd());
+        assert!(id.is_some());
+        let p = format!("/dev/fd/{}", n.as_raw_fd());
+        if std::fs::symlink_metadata(&p).is_err() {
+            return;
+        }
+        assert!(names_stdout_stream_as(Path::new(&p), id));
+    }
+
+    #[test]
+    fn a_regular_file_never_names_stdout_by_name() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("R");
+        std::fs::write(&f, "x").unwrap();
+        assert!(!names_stdout_stream_as(&f, Some((1, 2))));
     }
 }

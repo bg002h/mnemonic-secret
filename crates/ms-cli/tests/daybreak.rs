@@ -1401,18 +1401,16 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &format!("{PH}\n"),
     );
     assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    // The text between the prefix and `(os error 40)` is the C library's own:
-    // glibc says "Too many levels of symbolic links", musl "Symbolic link loop".
+    // The text after the prefix is the C library's own, and the errno number is the OS's
+    // (ELOOP is 40 on Linux, 62 on macOS: `sys/errno.h`). Ask the OS what opening the loop
+    // says, and expect that exact text.
+    let loop_err = std::fs::File::open(d.path().join("dl")).unwrap_err();
+    assert_eq!(loop_err.raw_os_error(), Some(libc::ELOOP), "{loop_err}");
     assert!(
-        err_s(&o).contains("ms: cannot write the output: the --out file: "),
-        "{}",
-        err_s(&o)
-    );
-    assert!(err_s(&o).contains("(os error 40)"), "{}", err_s(&o));
-    assert!(
-        err_s(&o).contains("Too many levels of symbolic links")
-            || err_s(&o).contains("Symbolic link loop"),
-        "{}",
+        err_s(&o).contains(&format!(
+            "ms: cannot write the output: the --out file: {loop_err}"
+        )),
+        "{} (the OS says: {loop_err})",
         err_s(&o)
     );
     assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
@@ -1484,8 +1482,9 @@ fn out_fifo_is_a_stream_written_without_replace() {
 }
 
 /// T61 (spec 1.1 *What exists*), plan row P5-17, GUARD. `/dev/null` is a stream, not an existing
-/// file; ms-cli pins io-lib 0.1.3, so the write still fails with EPERM until constellation U5.
-/// Mutant: `/dev/null` refused as existing.
+/// file; ms-cli takes io-lib 0.1.7, which writes into it (0.1.6: no mode change on a character
+/// device), so the write succeeds with exit 0 (architect-constellation-replace-1213 U5 row:
+/// `--out /dev/null` exits 0). Mutant: `/dev/null` refused as existing.
 #[test]
 fn out_dev_null_is_not_an_existing_file() {
     let d = tempfile::tempdir().unwrap();
@@ -1495,16 +1494,13 @@ fn out_dev_null_is_not_an_existing_file() {
         &format!("{PH}\n"),
     );
     assert!(!err_s(&o).contains("already exists"), "{}", err_s(&o));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(
-        err_s(&o).contains("Operation not permitted (os error 1)"),
-        "{}",
-        err_s(&o)
-    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
 }
 
 /// T67 (spec 1.1 DP1, *What exists*), plan row P5-18 (encode, repair, split and hashlock legs; the
-/// combine and decode legs are the P6 extension at its end). stdout is a pipe. Mutants: `/dev/stdout` treated as a file (no advisory);
+/// combine and decode legs are the P6 extension at its end). stdout is a pipe. The macOS-specific
+/// path (the name decides although its stat differs from fd 1's) is pinned by the unit rows in
+/// `out.rs` (`dev_stdout_names_stdout_whatever_its_stat`), not here. Mutants: `/dev/stdout` treated as a file (no advisory);
 /// the advisory twice; the stream rule applied to encode and combine only.
 #[test]
 fn out_naming_stdout_fires_the_advisory() {
