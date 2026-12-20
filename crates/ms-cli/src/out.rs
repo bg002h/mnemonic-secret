@@ -766,7 +766,7 @@ mod stdout_name_tests {
         fd.try_clone().unwrap()
     }
     /// A pipe standing for stdout: its write end, and its identity.
-    fn fake_stdout() -> (OwnedFd, Option<(u64, u64)>) {
+    fn stand_in_pipe() -> (OwnedFd, Option<(u64, u64)>) {
         let (_r, w) = pipe();
         let id = crate::sink::fd_identity(w.as_raw_fd());
         std::mem::forget(_r);
@@ -777,7 +777,10 @@ mod stdout_name_tests {
     fn dev_stdout_names_stdout_whatever_its_stat() {
         // Identity none and a mismatching identity: the name alone decides.
         assert!(names_stdout_stream_as(Path::new("/dev/stdout"), None));
-        assert!(names_stdout_stream_as(Path::new("/dev/stdout"), Some((1, 2))));
+        assert!(names_stdout_stream_as(
+            Path::new("/dev/stdout"),
+            Some((1, 2))
+        ));
     }
 
     #[test]
@@ -809,7 +812,7 @@ mod stdout_name_tests {
 
     #[test]
     fn dev_fd_n_as_a_dup_of_stdout_names_stdout() {
-        let (w, id) = fake_stdout();
+        let (w, id) = stand_in_pipe();
         let n = dup(&w);
         let p = format!("/dev/fd/{}", n.as_raw_fd());
         if std::fs::symlink_metadata(&p).is_err() {
@@ -820,7 +823,7 @@ mod stdout_name_tests {
 
     #[test]
     fn dev_fd_n_as_another_pipe_does_not_name_stdout() {
-        let (_w, id) = fake_stdout();
+        let (_w, id) = stand_in_pipe();
         let (r2, w2) = pipe();
         for fd in [r2.as_raw_fd(), w2.as_raw_fd()] {
             let p = format!("/dev/fd/{fd}");
@@ -833,7 +836,7 @@ mod stdout_name_tests {
 
     #[test]
     fn an_unrelated_fifo_does_not_name_stdout() {
-        let (_w, id) = fake_stdout();
+        let (_w, id) = stand_in_pipe();
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("F");
         let c = std::ffi::CString::new(f.to_str().unwrap()).unwrap();
