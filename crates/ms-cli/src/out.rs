@@ -784,7 +784,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn dev_fd_1_and_proc_spellings_name_stdout() {
+    fn dev_fd_1_and_proc_spellings_name_stdout_by_name() {
         for s in [
             "/dev/fd/1",
             "/proc/self/fd/1",
@@ -800,7 +800,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn a_symlink_to_dev_stdout_names_stdout() {
+    fn a_symlink_to_dev_stdout_names_stdout_by_name() {
         let d = tempfile::tempdir().unwrap();
         let l = d.path().join("L");
         std::os::unix::fs::symlink("/dev/stdout", &l).unwrap();
@@ -811,7 +811,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn dev_fd_n_as_a_dup_of_stdout_names_stdout() {
+    fn dev_fd_n_as_a_dup_of_stdout_names_stdout_by_name() {
         let (w, id) = stand_in_pipe();
         let n = dup(&w);
         let p = format!("/dev/fd/{}", n.as_raw_fd());
@@ -822,7 +822,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn dev_fd_n_as_another_pipe_does_not_name_stdout() {
+    fn dev_fd_n_as_another_pipe_does_not_name_stdout_by_name() {
         let (_w, id) = stand_in_pipe();
         let (r2, w2) = pipe();
         for fd in [r2.as_raw_fd(), w2.as_raw_fd()] {
@@ -835,7 +835,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn an_unrelated_fifo_does_not_name_stdout() {
+    fn an_unrelated_fifo_does_not_name_stdout_by_name() {
         let (_w, id) = stand_in_pipe();
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("F");
@@ -847,7 +847,7 @@ mod stdout_name_tests {
     }
 
     #[test]
-    fn a_regular_file_never_names_stdout() {
+    fn a_regular_file_never_names_stdout_by_name() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("R");
         std::fs::write(&f, "x").unwrap();
