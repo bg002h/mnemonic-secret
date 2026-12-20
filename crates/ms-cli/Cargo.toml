@@ -18,15 +18,17 @@ path = "src/main.rs"
 
 [dependencies]
 ms-codec = { path = "../ms-codec", version = "=0.11.0" }
-# THE SHARED IO MECHANISM (P2), from crates.io. mnemonic-io-lib 0.1.3 was
-# published from mnemonic-engrave 12adba30 (tag mnemonic-io-lib-v0.1.3), so a
-# clean checkout (freebsd-compile-gate, both musl-check targets) resolves it with
-# no sibling repository and no git source (Brian 2026-11-24). 0.1.3 writes through
-# a temp file and a rename, so a failed write leaves the old file as it was, and
-# adds `same_file`. It must carry the four items P2 adopts: `fd::mode_of`,
+# THE SHARED IO MECHANISM (P2), from crates.io. mnemonic-io-lib 0.1.7 was
+# published from mnemonic-engrave (tag mnemonic-io-lib-v0.1.7), so a clean
+# checkout (freebsd-compile-gate, both musl-check targets) resolves it with no
+# sibling repository and no git source (Brian 2026-11-24). Since 0.1.3 it
+# writes through a temp file and a rename, so a failed write leaves the old file
+# as it was; it has `same_file`; and (0.1.6) `write_private` leaves the mode of
+# a FIFO or character device alone instead of an fchmod that macOS refuses on a
+# pipe. It must carry the four items P2 adopts: `fd::mode_of`,
 # `remedy::history_purge_block`, `remedy::history_purge_recipes`,
 # `write::write_private`; `tests/crate_items_resolve.rs` goes RED if not.
-mnemonic-io-lib = "0.1.3"
+mnemonic-io-lib = "0.1.7"
 bip39 = { version = "2", features = ["all-languages", "zeroize"] }
 bitcoin = "0.32"
 clap = { version = "4", features = ["derive"] }
