@@ -35,8 +35,8 @@ pub(crate) fn stdout_is_terminal() -> bool {
     std::io::stdout().is_terminal()
 }
 
-/// The (device, inode) of descriptor `fd` when it is a FIFO or a character device, else `None`
-/// (also `None` for a closed descriptor).
+/// The (device, inode) of descriptor `fd`, of any file type; `None` for a closed descriptor. A
+/// regular file counts: `ms encode --out /dev/fd/3 >f 3>&1` writes into stdout's own file.
 #[cfg(unix)]
 pub(crate) fn fd_identity(fd: i32) -> Option<(u64, u64)> {
     // SAFETY: `fstat` writes into the zeroed struct; a bad `fd` is an error return, not UB.
@@ -47,15 +47,10 @@ pub(crate) fn fd_identity(fd: i32) -> Option<(u64, u64)> {
         }
         st
     };
-    let kind = st.st_mode & libc::S_IFMT;
-    if kind == libc::S_IFIFO || kind == libc::S_IFCHR {
-        Some((st.st_dev as u64, st.st_ino as u64))
-    } else {
-        None
-    }
+    Some((st.st_dev as u64, st.st_ino as u64))
 }
 
-/// The (device, inode) of fd 1 when it is a FIFO or a character device, else `None`. Asked here
+/// The (device, inode) of fd 1, `None` when it is closed. Asked here
 /// because only this file may name stdout (`tests/output_errors.rs`). `--out` names standard output
 /// as a stream when its target has this identity (spec 1.1, DP1).
 #[cfg(unix)]
@@ -83,6 +78,19 @@ impl Write for Out {
 
 #[cfg(unix)]
 static STDOUT_WAS_CLOSED: AtomicBool = AtomicBool::new(false);
+
+/// Which of fds 0, 1 and 2 were closed at exec (and are plugged with `/dev/null`).
+#[cfg(unix)]
+static WAS_CLOSED: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
+
+/// Was standard descriptor `fd` closed at exec? A write into its plug would be lost with exit 0.
+#[cfg(unix)]
+pub(crate) fn was_closed(fd: i32) -> bool {
+    usize::try_from(fd)
+        .ok()
+        .and_then(|i| WAS_CLOSED.get(i))
+        .is_some_and(|c| c.load(Ordering::Relaxed))
+}
 
 /// A closed fd 0, 1 or 2 at exec (`ms ... >&-`). std's runtime opens
 /// `/dev/null` read-write on each closed standard fd before `main`, so by
@@ -114,6 +122,7 @@ mod closed_fds {
                 {
                     continue;
                 }
+                super::WAS_CLOSED[fd as usize].store(true, Ordering::Relaxed);
                 if fd == 1 {
                     super::STDOUT_WAS_CLOSED.store(true, Ordering::Relaxed);
                 }

@@ -4,6 +4,14 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
+## ms-cli [Unreleased]
+
+### Changed
+
+- **`--out /dev/null` exits 0** (it was exit 32, "Operation not permitted"): ms-cli takes `mnemonic-io-lib` 0.1.7, which writes into a character device instead of changing its mode. `split --out /dev/null` is still refused (exit 8).
+- **`--out` naming a FIFO with group or other mode bits is refused** (exit 32, "Permission denied": make it with `mkfifo -m 600`), by `mnemonic-io-lib` 0.1.7. `--out /dev/stdout` on such a FIFO is not refused.
+- **`--out /dev/stdout` (or `/dev/fd/N`, a dup of stdout) with stdout on a regular file or `/dev/null` now prints the secret-on-stdout advisory**: ms names stdout by its spelling, not by the path's stat (macOS reports another device and inode for `/dev/stdout`). A standard stream closed at exec and named by `--out` exits 32.
+
 ## ms-codec [0.11.0] — 2026-12-14
 
 Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`). MINOR for the pre-1.0 convention: the Rust API changes.

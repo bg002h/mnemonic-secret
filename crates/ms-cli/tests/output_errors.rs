@@ -486,3 +486,46 @@ fn closed_stdout_with_out_file_succeeds_and_nothing_goes_astray() {
         "a stdout record went astray: {body:?}"
     );
 }
+
+/// A standard stream closed at exec and named by `--out` is a write failure, not a lost artifact.
+#[test]
+fn out_naming_a_closed_standard_stream_exits_32() {
+    const LINE: &str =
+        "ms: cannot write the output: the --out file: Bad file descriptor (os error 9)";
+    for out in ["/dev/stdout", "/dev/fd/1"] {
+        for a in [
+            s(&["encode", A, "--phrase", PHRASE, "--out", out]),
+            s(&[
+                "split", A, "--phrase", PHRASE, "-k", "2", "-n", "3", "--out", out,
+            ]),
+        ] {
+            let o = on_closed_stdout(&a);
+            let err = String::from_utf8_lossy(&o.stderr);
+            assert_eq!(o.status.code(), Some(32), "{a:?}: {err}");
+            assert!(err.lines().any(|l| l == LINE), "{a:?}: {err}");
+        }
+    }
+}
+
+/// Contrast with the closed stream above: a stdout that is open on the real `/dev/null` is not a
+/// plugged one, so `--out /dev/stdout >/dev/null` writes (exit 0) and tells the holder.
+#[test]
+fn out_naming_a_real_dev_null_stdout_exits_0_with_the_advisory() {
+    let null = OpenOptions::new().write(true).open("/dev/null").unwrap();
+    let o = ms()
+        .args(s(&[
+            "encode",
+            A,
+            "--phrase",
+            PHRASE,
+            "--out",
+            "/dev/stdout",
+        ]))
+        .stdout(Stdio::from(null))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(0), "{err}");
+    assert!(err.contains("stdout carries"), "{err}");
+}

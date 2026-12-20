@@ -1405,6 +1405,7 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
     // (ELOOP is 40 on Linux, 62 on macOS: `sys/errno.h`). Ask the OS what opening the loop
     // says, and expect that exact text.
     let loop_err = std::fs::File::open(d.path().join("dl")).unwrap_err();
+    assert_eq!(loop_err.raw_os_error(), Some(libc::ELOOP), "{loop_err}");
     assert!(
         err_s(&o).contains(&format!(
             "ms: cannot write the output: the --out file: {loop_err}"
@@ -1497,7 +1498,9 @@ fn out_dev_null_is_not_an_existing_file() {
 }
 
 /// T67 (spec 1.1 DP1, *What exists*), plan row P5-18 (encode, repair, split and hashlock legs; the
-/// combine and decode legs are the P6 extension at its end). stdout is a pipe. Mutants: `/dev/stdout` treated as a file (no advisory);
+/// combine and decode legs are the P6 extension at its end). stdout is a pipe. The macOS-specific
+/// path (the name decides although its stat differs from fd 1's) is pinned by the unit rows in
+/// `out.rs` (`dev_stdout_names_stdout_whatever_its_stat`), not here. Mutants: `/dev/stdout` treated as a file (no advisory);
 /// the advisory twice; the stream rule applied to encode and combine only.
 #[test]
 fn out_naming_stdout_fires_the_advisory() {
