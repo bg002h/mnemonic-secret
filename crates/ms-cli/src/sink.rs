@@ -35,15 +35,14 @@ pub(crate) fn stdout_is_terminal() -> bool {
     std::io::stdout().is_terminal()
 }
 
-/// The (device, inode) of fd 1 when it is a FIFO or a character device, else `None`. Asked here
-/// because only this file may name stdout (`tests/output_errors.rs`). `--out` names standard output
-/// as a stream when its target has this identity (spec 1.1, DP1).
+/// The (device, inode) of descriptor `fd` when it is a FIFO or a character device, else `None`
+/// (also `None` for a closed descriptor).
 #[cfg(unix)]
-pub(crate) fn stdout_identity() -> Option<(u64, u64)> {
-    // SAFETY: `fstat` writes into the zeroed struct for fd 1, which stays open for the process.
+pub(crate) fn fd_identity(fd: i32) -> Option<(u64, u64)> {
+    // SAFETY: `fstat` writes into the zeroed struct; a bad `fd` is an error return, not UB.
     let st = unsafe {
         let mut st: libc::stat = std::mem::zeroed();
-        if libc::fstat(1, &mut st) != 0 {
+        if libc::fstat(fd, &mut st) != 0 {
             return None;
         }
         st
@@ -54,6 +53,14 @@ pub(crate) fn stdout_identity() -> Option<(u64, u64)> {
     } else {
         None
     }
+}
+
+/// The (device, inode) of fd 1 when it is a FIFO or a character device, else `None`. Asked here
+/// because only this file may name stdout (`tests/output_errors.rs`). `--out` names standard output
+/// as a stream when its target has this identity (spec 1.1, DP1).
+#[cfg(unix)]
+pub(crate) fn stdout_identity() -> Option<(u64, u64)> {
+    fd_identity(1)
 }
 
 /// The stdout handle for `write!`/`writeln!`: never returns an error, records it.
