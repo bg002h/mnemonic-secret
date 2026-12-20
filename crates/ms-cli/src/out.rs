@@ -921,11 +921,18 @@ mod stdout_name_tests {
             Some((1, 2))
         ));
         // The parent process's fd 1 is its own: another pid's spelling is no alias of ours.
-        let ppid = std::os::unix::process::parent_id();
-        let p = format!("/proc/{ppid}/fd/1");
+        // A child whose fd 1 is a pipe (its stderr pipe, `1>&2`): a FIFO whatever the test runner's own stdout is.
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "exec sleep 5 1>&2"])
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let p = format!("/proc/{}/fd/1", child.id());
         if std::fs::symlink_metadata(&p).is_ok() {
             assert!(!names_stdout_stream_as(Path::new(&p), Some((1, 2))), "{p}");
         }
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 
     #[test]

@@ -507,6 +507,33 @@ fn out_naming_a_closed_standard_stream_exits_32() {
     }
 }
 
+/// The same for a closed stdin (`--out /dev/stdin <&-`) and a closed stderr (`--out /dev/stderr 2>&-`):
+/// exit 32, and the artifact is nowhere (stdout is a pipe that stays empty).
+#[test]
+fn out_naming_a_closed_stdin_or_stderr_exits_32() {
+    for (out, redir) in [
+        ("/dev/stdin", "<&-"),
+        ("/dev/fd/0", "<&-"),
+        ("/dev/stderr", "2>&-"),
+        ("/dev/fd/2", "2>&-"),
+    ] {
+        let o = Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                r#"exec "$0" encode {A} --phrase "$1" --out {out} {redir}"#
+            ))
+            .arg(env!("CARGO_BIN_EXE_ms"))
+            .arg(PHRASE)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(32), "{out} {redir}: {err}");
+        assert!(o.stdout.is_empty(), "{out} {redir}: stdout not empty");
+    }
+}
+
 /// Contrast with the closed stream above: a stdout that is open on the real `/dev/null` is not a
 /// plugged one, so `--out /dev/stdout >/dev/null` writes (exit 0) and tells the holder.
 #[test]
