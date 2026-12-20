@@ -1481,8 +1481,9 @@ fn out_fifo_is_a_stream_written_without_replace() {
 }
 
 /// T61 (spec 1.1 *What exists*), plan row P5-17, GUARD. `/dev/null` is a stream, not an existing
-/// file; ms-cli pins io-lib 0.1.3, so the write still fails with EPERM until constellation U5.
-/// Mutant: `/dev/null` refused as existing.
+/// file; ms-cli takes io-lib 0.1.7, which writes into it (0.1.6: no mode change on a character
+/// device), so the write succeeds with exit 0 (architect-constellation-replace-1213 U5 row:
+/// `--out /dev/null` exits 0). Mutant: `/dev/null` refused as existing.
 #[test]
 fn out_dev_null_is_not_an_existing_file() {
     let d = tempfile::tempdir().unwrap();
@@ -1492,12 +1493,7 @@ fn out_dev_null_is_not_an_existing_file() {
         &format!("{PH}\n"),
     );
     assert!(!err_s(&o).contains("already exists"), "{}", err_s(&o));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(
-        err_s(&o).contains("Operation not permitted (os error 1)"),
-        "{}",
-        err_s(&o)
-    );
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
 }
 
 /// T67 (spec 1.1 DP1, *What exists*), plan row P5-18 (encode, repair, split and hashlock legs; the
