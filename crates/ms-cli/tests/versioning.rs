@@ -32,6 +32,34 @@ fn ms(args: &[&str], stdin: String) -> std::process::Output {
         .unwrap()
 }
 
+/// R3, R22: `ms inspect` names an unread version or kind with the codec's
+/// sentence. The strings are the shared vector rows with that refusal.
+#[test]
+fn ms_inspect_names_an_unread_version_or_kind() {
+    let vectors = include_str!("../../../testdata/version-rule.tsv");
+    let mut seen = 0;
+    for line in vectors.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split('\t').collect();
+        let sentence = f.get(4).copied().unwrap_or("");
+        if f[1] != "ms1" || f[2] == "repair" || !sentence.ends_with(')') {
+            continue;
+        }
+        if !sentence.contains(" is not one this release reads (") {
+            continue;
+        }
+        let out = ms(&["inspect", "-"], f[3].to_string());
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{}", f[0]);
+        assert!(
+            text.contains(&format!("    reason: non-zero-prefix ({sentence})\n")),
+            "{}: {text}",
+            f[0]
+        );
+        seen += 1;
+    }
+    assert!(seen >= 2, "{seen}");
+}
+
 #[test]
 fn versioning_ms_share_says_version_after_combine() {
     let [a, c] = shares(&data(VERSION_1));
