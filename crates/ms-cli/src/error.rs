@@ -55,7 +55,7 @@ pub enum CliError {
     /// Format violation — wrong HRP/threshold/share/tag/prefix.
     /// Carries the originating ms-codec variant name + structured fields.
     FormatViolation {
-        /// e.g., "WrongHrp", "ReservedPrefixViolation"
+        /// e.g., "WrongHrp", "UnknownVersion"
         underlying_kind: &'static str,
         /// Human-readable one-line message.
         message: String,
@@ -246,9 +246,14 @@ impl From<ms_codec::Error> for CliError {
             ms_codec::Error::ReservedTagNotEmittedInV01 { got } => {
                 CliError::FutureFormat { tag: got }
             }
-            ms_codec::Error::ReservedPrefixViolation { got } => CliError::FormatViolation {
-                underlying_kind: "ReservedPrefixViolation",
-                message: format!("reserved-prefix byte was 0x{:02x}, expected 0x00", got),
+            e @ ms_codec::Error::UnknownVersion { got } => CliError::FormatViolation {
+                underlying_kind: "UnknownVersion",
+                message: e.to_string(),
+                details: Some(json!({ "got": got })),
+            },
+            e @ ms_codec::Error::UnknownKind { got } => CliError::FormatViolation {
+                underlying_kind: "UnknownKind",
+                message: e.to_string(),
                 details: Some(json!({ "got": got })),
             },
             ms_codec::Error::UnexpectedStringLength { got, allowed: _ } => {
@@ -474,7 +479,8 @@ mod tests {
             (E::TagInvalidAlphabet { got: [b'A'; 4] }, x::INVALID),
             (E::UnknownTag { got: *b"zzzz" }, x::INVALID),
             (E::ReservedTagNotEmittedInV01 { got: *b"seed" }, x::INVALID),
-            (E::ReservedPrefixViolation { got: 1 }, x::INVALID),
+            (E::UnknownVersion { got: 1 }, x::INVALID),
+            (E::UnknownKind { got: 1 }, x::INVALID),
             (
                 E::UnexpectedStringLength {
                     got: 51,
@@ -552,7 +558,8 @@ mod tests {
             E::PreimageLengthMismatch { .. } => "PreimageLengthMismatch",
             E::TagKindMismatch { .. } => "TagKindMismatch",
             E::RandomnessUnavailable => "RandomnessUnavailable",
-            E::ReservedPrefixViolation { .. } => "ReservedPrefixViolation",
+            E::UnknownVersion { .. } => "UnknownVersion",
+            E::UnknownKind { .. } => "UnknownKind",
             E::UnexpectedStringLength { .. } => "UnexpectedStringLength",
             E::PayloadLengthMismatch { .. } => "PayloadLengthMismatch",
             E::TooManyErrors { .. } => "TooManyErrors",
@@ -623,7 +630,7 @@ mod tests {
 
     #[test]
     fn details_carries_structure_for_format_violations() {
-        let e: CliError = ms_codec::Error::ReservedPrefixViolation { got: 0x01 }.into();
+        let e: CliError = ms_codec::Error::UnknownVersion { got: 1 }.into();
         let details = e.details().expect("FormatViolation has details");
         assert_eq!(details["got"], 1);
     }

@@ -112,15 +112,16 @@ impl Payload {
                 Ok(())
             }
             Payload::Mnem { language, entropy } => {
-                if *language >= 10 {
-                    return Err(Error::MnemUnknownLanguage(*language));
-                }
+                // The length of the kind before the fields of the kind (R69).
                 if !VALID_ENTR_LENGTHS.contains(&entropy.len()) {
                     return Err(Error::PayloadLengthMismatch {
                         tag: *Tag::ENTR.as_bytes(),
                         expected: VALID_ENTR_LENGTHS,
                         got: entropy.len(),
                     });
+                }
+                if *language >= 10 {
+                    return Err(Error::MnemUnknownLanguage(*language));
                 }
                 Ok(())
             }

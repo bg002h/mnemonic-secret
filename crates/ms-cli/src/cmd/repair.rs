@@ -267,7 +267,18 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
     // cannot self-verify. The reason BODY mirrors the toolkit engine's ms1
     // `SetVerify::Unverified` reason text (prefixed `repair: ` here) (D27/D9 parity).
     // The UNVERIFIED line names what to do for this kind of result (spec 1.9, byte for byte).
-    if any_correction {
+    // R26, R27: a corrected card of an unread version or kind gets one line in place of the
+    // UNVERIFIED and NOT-a-card lines.
+    let unread = matches!(
+        &not_a_card,
+        Some(CliError::FormatViolation {
+            underlying_kind: "UnknownVersion" | "UnknownKind",
+            ..
+        })
+    );
+    if let Some(e) = not_a_card.as_ref().filter(|_| unread) {
+        eprintln!("repair: corrected, but {}", e.message());
+    } else if any_correction {
         if not_a_card.is_some() {
             eprintln!("repair: correction UNVERIFIED \u{2014} do not use or engrave this result");
         } else if share.is_some() {
@@ -305,14 +316,21 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
         bits |= Bits::REPAIRED | Bits::UNVERIFIED;
     }
     if let Some(e) = not_a_card {
-        eprintln!(
-            "repair: the corrected string is NOT an ms1 card this version decodes: {}",
-            e.message()
-        );
+        if !unread {
+            eprintln!(
+                "repair: the corrected string is NOT an ms1 card this version decodes: {}",
+                e.message()
+            );
+        }
         // Cause first, then its consequence for `--out`.
         if let Some(path) = args.out.as_deref() {
+            let why = if unread {
+                "this release does not read the corrected card"
+            } else {
+                "the corrected string is not a card"
+            };
             eprintln!(
-                "repair: {} was not written: the corrected string is not a card",
+                "repair: {} was not written: {why}",
                 crate::argv_guard::flag_path("--out", path)
             );
         }
