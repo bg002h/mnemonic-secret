@@ -10,8 +10,7 @@
 
 use crate::codex32::Codex32String;
 use crate::consts::{
-    RESERVED_NOT_EMITTED_V01, TAG_ENTR, TAG_HASH, VALID_MNEM_STR_LENGTHS,
-    VALID_PREIMAGE_STR_LENGTHS, VALID_STR_LENGTHS,
+    TAG_ENTR, TAG_HASH, VALID_MNEM_STR_LENGTHS, VALID_PREIMAGE_STR_LENGTHS, VALID_STR_LENGTHS,
 };
 use crate::envelope;
 use crate::error::{Error, Result};
@@ -108,15 +107,23 @@ fn allowed_for_kind(kind: PayloadKind) -> &'static [usize] {
 /// - Rule 10: payload byte length mismatch for the tag (here, via Payload::validate()).
 pub fn decode(s: &str) -> Result<(Tag, Payload)> {
     // §4 rule 9 (pre-dispatch): total string length must be in the union set.
-    if !is_known_length(s.len()) {
-        return Err(Error::UnexpectedStringLength {
-            got: s.len(),
-            allowed: VALID_STR_LENGTHS, // report the entr set as the primary allowed set
-        });
-    }
+    let wrong_length = || Error::UnexpectedStringLength {
+        got: s.len(),
+        allowed: VALID_STR_LENGTHS, // report the entr set as the primary allowed set
+    };
 
-    // §4 rule 1: delegate parse + checksum to rust-codex32.
-    let c = Codex32String::from_string(s.to_string())?;
+    // §4 rule 1: delegate parse + checksum to rust-codex32. A string whose checksum
+    // does not hold is told its length first, as before.
+    let c = match Codex32String::from_string(s.to_string()) {
+        Ok(c) => c,
+        Err(e) if is_known_length(s.len()) => return Err(e.into()),
+        Err(_) => return Err(wrong_length()),
+    };
+
+    if !is_known_length(s.len()) {
+        envelope::check_version_and_kind(&c)?;
+        return Err(wrong_length());
+    }
 
     // §4 rules 2, 3, 4, 8 + tag-alphabet rule 5: envelope (returns typed Payload).
     let (tag, payload) = envelope::discriminate(&c)?;
@@ -127,13 +134,6 @@ pub fn decode(s: &str) -> Result<(Tag, Payload)> {
         return Err(Error::UnexpectedStringLength {
             got: s.len(),
             allowed: kind_allowed,
-        });
-    }
-
-    // §4 rule 7: reserved-not-emitted tags.
-    if RESERVED_NOT_EMITTED_V01.contains(tag.as_bytes()) {
-        return Err(Error::ReservedTagNotEmittedInV01 {
-            got: *tag.as_bytes(),
         });
     }
 

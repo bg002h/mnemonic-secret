@@ -19,5 +19,7 @@ fn verify_non_zero_prefix_exits_2() {
         .assert()
         .failure()
         .code(2)
-        .stderr(predicate::str::contains("reserved-prefix byte was 0x01"));
+        .stderr(predicate::str::contains(
+            "ms1 kind 1 is not one this release reads (it reads 0, 2, 3)",
+        ));
 }

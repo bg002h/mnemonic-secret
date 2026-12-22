@@ -72,9 +72,16 @@ pub enum Error {
     },
     /// The OS CSPRNG could not fill the buffer (`getrandom` failed closed).
     RandomnessUnavailable,
-    /// Reserved-prefix byte was not 0x00 (SPEC §4 rule 8).
-    ReservedPrefixViolation {
-        /// The non-zero prefix byte that was observed.
+    /// The content names a version this release does not read (the top 5 bits of the
+    /// first content byte).
+    UnknownVersion {
+        /// The version that was observed.
+        got: u8,
+    },
+    /// The content names a kind this release does not read (the low 3 bits of the
+    /// first content byte).
+    UnknownKind {
+        /// The kind that was observed.
         got: u8,
     },
     /// Total string length was outside the v0.1 emittable set (SPEC §4 rule 9).
@@ -237,9 +244,14 @@ impl fmt::Display for Error {
                 String::from_utf8_lossy(tag)
             ),
             Error::RandomnessUnavailable => write!(f, "the OS random source is unavailable. No result was produced"),
-            Error::ReservedPrefixViolation { got } => {
-                write!(f, "reserved-prefix byte was 0x{:02x}, expected 0x00", got)
-            }
+            Error::UnknownVersion { got } => write!(
+                f,
+                "ms1 version {got} is not one this release reads (it reads 0)"
+            ),
+            Error::UnknownKind { got } => write!(
+                f,
+                "ms1 kind {got} is not one this release reads (it reads 0, 2, 3)"
+            ),
             Error::UnexpectedStringLength { got, allowed } => {
                 write!(f, "string length {} outside v0.1 set {:?}", got, allowed)
             }

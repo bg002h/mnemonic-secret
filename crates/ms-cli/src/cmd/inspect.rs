@@ -326,8 +326,21 @@ fn emit_text(report: &InspectReport, would_decode: bool, reasons: &[&'static str
         println!("OK: would decode {}", version);
     } else {
         println!("FAIL: would NOT decode v0.1");
+        let tag = *report.tag.as_bytes();
+        let ours = tag == TAG_ENTR || tag == TAG_HASH;
         for r in reasons {
-            println!("    reason: {} ({})", r, reason_text(r));
+            // R3, R22: an unread version or kind is named with the codec's sentence.
+            if *r == "non-zero-prefix" && ours {
+                let got = report.prefix_byte;
+                let e = if got >> 3 != 0 {
+                    ms_codec::Error::UnknownVersion { got: got >> 3 }
+                } else {
+                    ms_codec::Error::UnknownKind { got: got & 7 }
+                };
+                println!("    reason: {r} ({e})");
+            } else {
+                println!("    reason: {} ({})", r, reason_text(r));
+            }
         }
     }
     println!();
