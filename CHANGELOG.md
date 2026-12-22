@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- **A card of an unread version or kind**: every command refuses it with the codec's sentence, exit 2. `ms repair` prints the report and the corrected string, then one line `repair: corrected, but <sentence>`, exit 22.
+- **A card of an unread version or kind**: every command refuses it with the codec's sentence, exit 2. `ms repair` prints the report and the corrected string, then one line `repair: corrected, but <sentence>`, exit 22. `ms inspect` gives the sentence as the reason.
 - **`--out /dev/null` exits 0** (it was exit 32, "Operation not permitted"): ms-cli takes `mnemonic-io-lib` 0.1.7, which writes into a character device instead of changing its mode. `split --out /dev/null` is still refused (exit 8) unless stdout is itself `/dev/null`, when it exits 0 as at base.
 - **`--out` naming a FIFO with group or other mode bits is refused** (exit 32, `a FIFO other users could have opened (mode 644): use a new FIFO made with mkfifo -m 600`), by `mnemonic-io-lib` 0.1.7. The refusal appears once a reader has the FIFO open; with no reader, ms blocks in open first. `--out /dev/stdout` on such a FIFO is not refused.
 - **`--out /dev/fd/N` (a dup of stdout) with stdout on a regular file now prints the secret-on-stdout advisory, and `--out /dev/stdout` with stdout on `/dev/null` prints it**: ms names stdout by its spelling, not by the path's stat (macOS reports another device and inode for `/dev/stdout`). Only encode and split reach a regular-file stdout; decode, repair, combine and hashlock still refuse it (exit 8), and plain `/dev/stdout` on a regular file already printed the advisory. A standard stream closed at exec and named by `--out` exits 32.
