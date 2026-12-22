@@ -33,13 +33,10 @@ fn rows() -> Vec<Row> {
 
 #[test]
 fn versioning_vector_file_is_the_pinned_one() {
-    let digest: String = Sha256::digest(VECTORS.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    // The pinned digest of the shared file (R58).
     assert_eq!(
-        digest,
-        "acae84cf7d24cb7f734db8ee235c38f9aac615fb361daae49ec44af3f9ab2b23"
+        Sha256::digest(VECTORS.as_bytes()).as_slice(),
+        unhex("acae84cf7d24cb7f734db8ee235c38f9aac615fb361daae49ec44af3f9ab2b23")
     );
     for (format, count) in [
         ("md1", 109),
