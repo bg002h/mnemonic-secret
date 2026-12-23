@@ -217,3 +217,33 @@ unspendable wallet.
 to `=0.10.0` in the same commit (the pin is exact, so the bump is not optional).
 No wire byte, `Payload`/`Tag`/`InspectKind` variant, or derivation changes; the
 `hash:` QR line and the two renames above are the whole break.
+
+## v0.11 → v0.12 (the first content byte is `version:5, kind:3`)
+
+v0.12 is **source-breaking** for code that names the old error variant. Cards
+and shares made by earlier releases are version 0: this release reads them, and
+writes cards byte for byte as before.
+
+**1. `Error::ReservedPrefixViolation` is replaced by two variants.**
+
+```
+-Error::ReservedPrefixViolation { got }   // got: the whole first content byte
++Error::UnknownVersion { got }            // got: the version, the byte's top 5 bits
++Error::UnknownKind { got }               // got: the kind, the byte's low 3 bits
+```
+
+`got` is **no longer the whole byte**. The version is checked first, so
+`UnknownKind` means the version is 0. A first byte of `0x08` was
+`ReservedPrefixViolation { got: 8 }` and is `UnknownVersion { got: 1 }`; a first
+byte of `0x01` was `ReservedPrefixViolation { got: 1 }` and is
+`UnknownKind { got: 1 }`. The kinds read are 0, 2 and 3. The messages are
+`ms1 version <N> is not one this release reads (it reads 0)` and
+`ms1 kind <K> is not one this release reads (it reads 0, 2, 3)`.
+
+**2. The `ms --json` error kinds change with them.** The kind
+`ReservedPrefixViolation` is gone; a consumer matches `UnknownVersion` and
+`UnknownKind`. In the error object `details.got` is the version or kind number.
+`ms repair --json` names the same two kinds in `not_a_card`.
+
+**API + byte-identity.** `ms-cli`'s `ms-codec` requirement moves from `=0.11.0`
+to `=0.12.0` (the pin is exact, so the bump is not optional).
