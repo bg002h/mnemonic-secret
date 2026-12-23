@@ -6,12 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-codec [Unreleased]
 
+## ms-codec [0.12.0] — 2026-12-23
+
 ### Changed (breaking, public API)
 
 - **The first content byte is `version:5, kind:3`** (one version rule for the whole card family). Every `ms1` card and share set made by an earlier release is version 0: keep it. This release reads it as before, and writes cards byte for byte as before. A card with the id `entr` or `hash` whose version or kind this release does not read is refused by name by `decode`, at any codex32 length (48 to 93, or 125 to 127 characters): `ms1 version <N> is not one this release reads (it reads 0)`, `ms1 kind <K> is not one this release reads (it reads 0, 2, 3)`.
 - `Error::ReservedPrefixViolation` is replaced by `Error::UnknownVersion { got }` (`got` is the version number) and `Error::UnknownKind { got }` (`got` is the kind number); neither carries the whole byte. A string of a card length with another id is refused for its id (`UnknownTag`, `ReservedTagNotEmittedInV01`) before its content is read.
 
 ## ms-cli [Unreleased]
+
+## ms-cli [0.26.0] — 2026-12-23
 
 ### Changed
 
