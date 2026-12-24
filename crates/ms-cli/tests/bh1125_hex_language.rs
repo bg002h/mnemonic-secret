@@ -116,6 +116,7 @@ fn encode_phrase_with_non_english_language_still_works() {
 fn split_hex_shares() -> Vec<String> {
     let o = ms(&["split", "--hex", "-", "-k", "2", "-n", "2", "--json"], E);
     assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("never mix shares"));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     v["shares"]
         .as_array()
