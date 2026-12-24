@@ -422,10 +422,7 @@ fn inspect_advisory_has_no_out_clause() {
 #[cfg(target_os = "linux")]
 #[test]
 fn terminal_advisory_names_the_screen() {
-    if !script_available() {
-        eprintln!("skipped: util-linux `script` is not on PATH");
-        return;
-    }
+    assert!(script_available(), "terminal test requires util-linux script on PATH");
     let dir = tempfile::tempdir().unwrap();
     let phrase_file = dir.path().join("p.txt");
     let card_file = dir.path().join("c.ms1");
