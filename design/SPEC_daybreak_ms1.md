@@ -61,13 +61,12 @@ encrypt (e.g. '> file.txt' or '| age -e ...')` and the tk-1 R1 text (its `set -o
 toolkit's `secret_advisory.rs` carries the same four lines (section 9). They are final through WORDING_REVIEW
 row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
-stdout carries a secret. That includes an `--out` that names standard output as a stream: `--out` resolves
-(`metadata`) to a FIFO or character device with the device and inode of fd 1 (`/dev/stdout`, `/dev/fd/1`, a link
-to either). io-lib 0.1.3 `same_file` returns `None` for such a name, so it is not the test and `refuse_stdout_alias`
-does not refuse it. On every verb and mode that writes it (encode, repair, hashlock, split and combine, text or
-`--json`; decode), `<ADV>` fires once, after the write (T67; BRIAN-1 *What exists*). A regular file that stdout was
-redirected to is not such a stream: `--replace` writes a new file and without it the write is refused (exit 8), and
-`<ADV>` does not fire (T25). Each "`<ADV>` does not fire" in DP2, DP3 and DP5 reads "unless `--out` is such a stream".
+stdout carries a secret. This includes `--out /dev/stdout` and a descriptor alias of stdout.
+The named stream is identified independently of the kind of file descriptor 1 reaches.
+With stdout redirected to a regular file, `encode` and `split` write through the alias
+and print `<ADV>` once. The other verbs refuse that destination (exit 8). A regular
+file named directly does not become a stdout alias just because its inode matches.
+Each omission of `<ADV>` in DP2, DP3 and DP5 assumes the named output is not stdout.
 
 **DP2, `--out FILE` with `--json` on encode, split, repair and hashlock.** No refusal and no
 `--also-print-secret` flag (the patch's flag and its exit-8 refusal are not taken). With `--out FILE`
@@ -209,8 +208,8 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   stream is written into. With io-lib 0.1.7, writing to `/dev/null` succeeds (exit 0).
   A write failure exits 32 with the base R5 text, e.g.
   `ms: cannot write the output: the --out file: Is a directory (os error 21)`, and never names `--replace`.
-  `split` and `hashlock --random` keep their base check: any entry at the name is refused (J8 *Never
-  replaced*).
+  `split` and `hashlock --random` refuse existing file entries. The explicit stdout
+  alias for `split` is a stream even when redirected to a regular file.
 - With `--replace`: the write proceeds through `write_artifact` (temp + rename, a symlink's target is
   replaced) and prints `ms: replaced <path>` (J8 D7, unchanged).
 - Without `--replace` the write is exclusive (`create_new`, 0600, the `write_artifact_create_new` path split uses):
