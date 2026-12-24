@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+## ms-cli [0.26.1] — 2026-12-24
+
 ### Fixed
 
 - **An unknown BIP-39 word is now counted from 1.** The refusal named the first word "position 0", so a holder checked the word before the wrong one. It now reads `unknown BIP-39 word: word number <N> is not in the selected wordlist (counted from 1; did you pick the right --language?)`. The exit code stays 2, and the word itself is still not printed.
