@@ -15,6 +15,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+### Changed
+
+- **`ms derive` refuses a passphrase that begins or ends with a space, a tab or a byte-order mark** (exit 8, the sentence `mnemonic convert` prints), on every way in. **Scripts:** if such characters are part of the passphrase, add `--passphrase-exact`; the keys are then as before.
+
+### Fixed
+
+- **`ms hashlock --out /dev/stdout` (or `/dev/stderr`, `/dev/fd/N`, a link to one) no longer says on its card that the preimage is somewhere else.** It says which stream received it, and no longer names a file to read it back from. What is written, and where, is unchanged.
+
+### Added
+
+- **`ms hashlock --random-phrase` generates a phrase**: 11 BIP-39 English words (121 bits) from the system's random source, shown once, on the card, which also says how to check a copy (the words have no checksum). Like `--random` it needs `--out FILE` for the preimage, in text mode too (exit 64 without it), and it never overwrites a file.
+- **`ms hashlock` warns about a typed phrase**: a phrase people make up can be guessed by anyone who prepares for it (no salt goes into the derivation), and names the command that generates one, with your `--kind`. `--json` carries the same sentence in `warnings`. The derivation and every digest are as before.
+
 ## ms-cli [0.26.1] — 2026-12-24
 
 ### Fixed

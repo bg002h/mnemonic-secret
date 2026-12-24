@@ -1319,7 +1319,8 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
             "kind_specified",
             "method",
             "phrase_chars",
-            "source"
+            "source",
+            "warnings"
         ]
     );
     let err = err_s(&o);
@@ -1643,7 +1644,7 @@ fn out_and_replace_help_texts_are_exact() {
     }
     let h = help_of(&["hashlock", "--help"]);
     assert!(
-        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64)."),
+        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."),
         "{h}"
     );
     assert!(h.contains(REPLACE_HELP), "{h}");

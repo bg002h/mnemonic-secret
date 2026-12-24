@@ -299,20 +299,39 @@ pub(crate) fn names_stdout_stream(path: &Path) -> bool {
 /// [`names_stdout_stream`] with fd 1's identity given (tests pass their own).
 #[cfg(unix)]
 fn names_stdout_stream_as(path: &Path, stdout: Option<(u64, u64)>) -> bool {
+    names_fd_stream_as(path, 1, stdout)
+}
+
+/// Does `--out` name standard error as a stream? The same rule as [`names_stdout_stream`], for
+/// fd 2: a card printed on stderr has to say that the artifact went there too.
+pub(crate) fn names_stderr_stream(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        names_fd_stream_as(path, 2, crate::sink::fd_identity(2))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+#[cfg(unix)]
+fn names_fd_stream_as(path: &Path, std_fd: i32, identity: Option<(u64, u64)>) -> bool {
     use std::os::unix::fs::MetadataExt;
     if classify(path) != Exists::Stream {
         return false;
     }
     if let Some(fd) = stdio_alias_of(path) {
-        if fd == 1 {
+        if fd == std_fd {
             return true;
         }
-        return match (crate::sink::fd_identity(fd), stdout) {
+        return match (crate::sink::fd_identity(fd), identity) {
             (Some(a), Some(b)) => a == b,
             _ => false,
         };
     }
-    match (std::fs::metadata(path), stdout) {
+    match (std::fs::metadata(path), identity) {
         (Ok(md), Some(id)) => (md.dev(), md.ino()) == id,
         _ => false,
     }

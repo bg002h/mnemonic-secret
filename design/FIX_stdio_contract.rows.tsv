@@ -44,7 +44,7 @@ R34	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon 
 O34	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; head -n 2 s.txt | ms combine -
 R35	PH='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'; printf '%s\n' "$PH" > p.txt; ms split --in p.txt -k 2 -n 3 --out s.txt 2>/dev/null; { printf '\xef\xbb\xbf'; head -n 2 s.txt; } > bs.txt; ms combine --in bs.txt
 R36	printf '\xef\xbb\xbf\xef\xbb\xbf%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f | ms decode
-R37	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; printf '\xef\xbb\xbfTREZOR\n' | ms derive --in m.txt --passphrase-stdin --network testnet
+R37	printf '%s\n' ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f > m.txt; printf '\xef\xbb\xbfTREZOR\n' | ms derive --in m.txt --passphrase-stdin --passphrase-exact --network testnet
 R38	printf '\xef\xbb\xbfcorrect horse battery staple\n' | ms hashlock --kind sha256 --hashlock-phrase-stdin
 R40	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "$MS1" "$MS1" | ms decode 2>&1 >/dev/null | grep -c 'stdin held 2 lines'
 R41	MS1=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f; printf '%s\n%s\n' "$MS1" "$MS1" | ms decode

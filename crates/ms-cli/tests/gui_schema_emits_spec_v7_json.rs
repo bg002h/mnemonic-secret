@@ -251,7 +251,7 @@ fn flags_of<'a>(v: &'a serde_json::Value, verb: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn the_schema_names_every_flag_p2_added_and_the_total_is_77() {
+fn the_schema_names_every_flag_p2_added_and_the_total_is_79() {
     let v = schema_json();
     for verb in MATERIAL_VERBS {
         let flags = flags_of(&v, verb);
@@ -302,9 +302,10 @@ fn the_schema_names_every_flag_p2_added_and_the_total_is_77() {
         .map(|s| s["flags"].as_array().map(|a| a.len()).unwrap_or(0))
         .sum();
     assert_eq!(
-        total, 77,
+        total, 79,
         "(Daybreak: 70 plus --out x2 (decode, combine) and --replace x5 (encode, repair, hashlock, \
          decode, combine).) \
+         Then `ms hashlock --random-phrase` and `ms derive --passphrase-exact` (12-24). \
          36 before P2, plus --in x8, --allow-argv-secret x8 and --out x3 (55), \
          plus `ms hashlock`'s FIFTEEN (--hashlock-phrase, \
          --hashlock-phrase-stdin, --hex, --in, --random, --method, --out, \

@@ -55,6 +55,19 @@ fn run_case(case: &Value, card: &std::path::Path) -> Run {
     for k in case["unset"].as_array().into_iter().flatten() {
         cmd.env_remove(k.as_str().unwrap());
     }
+    // These cases pin that the channel keeps an edge space. `derive` refuses
+    // one without `--passphrase-exact` (spec 6j J4); the vector file is shared
+    // with mnemonic-toolkit, so the flag is added here.
+    if [
+        "dash keeps leading and trailing spaces",
+        "env keeps leading and trailing spaces",
+        "a space-padded dash admitted by the override is the literal",
+        "an equals-joined dash with trailing space is the literal",
+    ]
+    .contains(&case["name"].as_str().unwrap())
+    {
+        cmd.arg("--passphrase-exact");
+    }
     cmd.write_stdin(case["stdin"].as_str().unwrap().as_bytes().to_vec());
     let out = cmd.output().unwrap();
     Run {
@@ -566,6 +579,35 @@ fn a_terminal_gets_a_prompt_and_no_echo() {
     }
 }
 
+/// An edge space typed at the prompt is refused too (spec 6j J4).
+#[cfg(target_os = "linux")]
+#[test]
+fn an_edge_space_typed_at_the_prompt_is_refused() {
+    let bin = assert_cmd::cargo::cargo_bin("ms");
+    let card = card_file();
+    let path = card.path().to_str().unwrap();
+    for (typed, line) in [
+        (
+            &b"TREZOR \n"[..],
+            "error: the passphrase from the prompt begins or ends with spaces, tabs or a \
+             byte-order mark, so it was not used.",
+        ),
+        (
+            &b" \n"[..],
+            "error: the passphrase from the prompt held only spaces, tabs or a byte-order \
+             mark. To use them as the passphrase, give --passphrase-exact; for no \
+             passphrase, answer with an empty line.",
+        ),
+    ] {
+        let argv = ["derive", "--in", path, "--passphrase-stdin"];
+        let r = run_on_a_terminal(&bin, &argv, &[], "Enter passphrase: ", typed);
+        assert_eq!(r.code, Some(8), "{}", r.stderr);
+        assert!(r.stderr.contains(line), "{}", r.stderr);
+        assert!(r.stdout.is_empty(), "{}", r.stdout);
+        assert!(r.echo_after);
+    }
+}
+
 /// Ctrl-C at the prompt: dies of SIGINT with echo back on. Ctrl-D at an empty
 /// prompt: the empty warning starts on its own line (review N1).
 #[cfg(target_os = "linux")]
@@ -628,7 +670,12 @@ fn a_dash_space_argument_is_a_usage_error_under_the_override() {
         .arg("derive")
         .arg("--in")
         .arg(card.path())
-        .args(["--allow-argv-secret", "--passphrase", " -"])
+        .args([
+            "--allow-argv-secret",
+            "--passphrase",
+            " -",
+            "--passphrase-exact",
+        ])
         .output()
         .unwrap();
     assert_eq!(

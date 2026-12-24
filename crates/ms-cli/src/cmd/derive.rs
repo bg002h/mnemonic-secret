@@ -77,6 +77,12 @@ pub struct DeriveArgs {
     #[arg(long, conflicts_with = "passphrase")]
     pub passphrase_stdin: bool,
 
+    /// Use the BIP-39 passphrase exactly as given, also when it begins or ends
+    /// with a space, a tab or a byte-order mark. Without this flag such a
+    /// passphrase is refused (exit 8).
+    #[arg(long)]
+    pub passphrase_exact: bool,
+
     /// F-597: a trap, not a feature. `--phrase-stdin` does not exist and
     /// never will -- there is no stdin channel for a raw BIP-39 phrase on
     /// `derive`, because stdin here carries the ms1.
@@ -515,6 +521,15 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
     // the literal one-character passphrase) and `@env:VAR` the environment.
     let passphrase =
         crate::passphrase_input::resolve_or_empty(pp_value, args.passphrase_stdin, pp_admitted)?;
+    // J4: this verb makes keys, so an edge space is refused before any are made.
+    if !args.passphrase_exact {
+        crate::passphrase_input::refuse_edge_space(
+            passphrase.as_str(),
+            pp_value,
+            args.passphrase_stdin,
+            pp_admitted,
+        )?;
+    }
 
     // Derive (signing context required for fingerprint/derive_priv/from_priv).
     let seed: Zeroizing<[u8; 64]> = Zeroizing::new(mnemonic.to_seed(passphrase.as_str()));

@@ -112,7 +112,7 @@ fn ordinary_passphrases_do_not_warn() {
         "TREZOR",
         "TREZOR\n",
         "TREZOR\r\n",
-        " spaced pass phrase ",
+        "spaced pass phrase",
         "naïve",
     ] {
         let (rc, _, err) = derive_stdin(pp);
