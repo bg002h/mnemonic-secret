@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-codec [Unreleased]
 
+- `decode::ALL_CARD_LENGTHS` is public. `UnexpectedStringLength` from `decode` carries it as `allowed`, and displays "outside allowed lengths" (was "outside v0.1 set").
+
 ## ms-codec [0.12.0] — 2026-12-23
 
 ### Changed (breaking, public API)
@@ -16,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## ms-cli [Unreleased]
 
 - When `encode`, `repair` or `hashlock` replaces a regular file by renaming a temporary file over it, other hard links still refer to the old contents.
+- A wrong-length error lists every card length, in the message ("not in allowed lengths [...]") and in the JSON `details.allowed`.
+- On a terminal the stdout advisory now ends "(to save it instead, use --out with a new file name)"; `split` to stdout also warns not to mix shares from different runs.
+- The stdin hint, the `--language` with `--hex` remedy, the `--emit-record` and `--method sha256` advice, the refusal of an existing stream and several help texts are reworded.
 
 ## ms-cli [0.27.0] — 2026-12-24
 

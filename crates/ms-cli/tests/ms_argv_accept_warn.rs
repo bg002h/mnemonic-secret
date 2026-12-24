@@ -861,7 +861,11 @@ fn argv_ms1_hashlock_out_value_named_stdout_alias() {
 #[test]
 fn argv_ms1_hashlock_out_value_named_write_failure() {
     if unsafe { libc::geteuid() } == 0 {
-        eprintln!("skipped: root can write in a mode 0500 directory");
+        // Written past the test capture, so a root run shows it.
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"skipped: root can write in a mode 0500 directory\n",
+        );
         return;
     }
     use std::os::unix::fs::PermissionsExt;

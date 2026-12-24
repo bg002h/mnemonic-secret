@@ -529,7 +529,7 @@ fn on_tty(args: &[&str]) -> String {
 #[cfg(unix)]
 fn hint(what: &str, alt: bool) -> String {
     let or = if alt {
-        " (To read a file instead, replace the stdin argument with --in FILE.)"
+        " (To read a file instead, run it with --in FILE and without `-`, `--ms1 -` or `--phrase -`.)"
     } else {
         ""
     };

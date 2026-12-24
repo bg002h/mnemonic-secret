@@ -46,7 +46,7 @@ whether the verb takes `--out FILE`:
 | a terminal | `<T>` | `<T0>` |
 | anything else (a pipe, a file, `/dev/null`) | `<P>` | `<P0>` |
 
-- `<T>` `warning: stdout carries private key material (can spend) — it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)`
+- `<T>` `warning: stdout carries private key material (can spend) — it is on this screen and in the terminal's scrollback: clear both when done (to save it instead, use --out with a new file name)`
 - `<T0>` `warning: stdout carries private key material (can spend) — it is on this screen and in the terminal's scrollback: clear both when done`
 - `<P>` `warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...') or rerun with --out FILE, which writes it owner-only`
 - `<P0>` `warning: stdout carries private key material (can spend) — encrypt it (e.g. '| age -e ...')`
@@ -61,12 +61,15 @@ encrypt (e.g. '> file.txt' or '| age -e ...')` and the tk-1 R1 text (its `set -o
 toolkit's `secret_advisory.rs` carries the same four lines (section 9). They are final through WORDING_REVIEW
 row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
-stdout carries a secret. This includes `--out /dev/stdout` and a descriptor alias of stdout.
-The named stream is identified independently of the kind of file descriptor 1 reaches.
-With stdout redirected to a regular file, `encode` and `split` write through the alias
-and print `<ADV>` once. The other verbs refuse that destination (exit 8). A regular
-file named directly does not become a stdout alias just because its inode matches.
-Each omission of `<ADV>` in DP2, DP3 and DP5 assumes the named output is not stdout.
+stdout carries a secret. That includes an `--out` that names standard output as a stream: a standard-stream
+alias (`/dev/stdout`, `/dev/fd/N`, `/proc/self/fd/N`, or a link to one) of fd 1 or of a dup of it, whatever
+fd 1 reaches (a regular file included), or any other name of a FIFO or character device with the device and
+inode of fd 1. io-lib `same_file` is not the test. On every verb and mode that writes it (encode, repair,
+hashlock, split and combine, text or `--json`; decode), `<ADV>` fires once, after the write (T67; BRIAN-1
+*What exists*). With stdout redirected to a regular file, only `encode` and `split` write through the alias;
+the other verbs refuse that destination (exit 8). A regular file named by its own path is never such a
+stream, and `<ADV>` does not fire for it (T25). Each "`<ADV>` does not fire" in DP2, DP3 and DP5 reads
+"unless `--out` is such a stream".
 
 **DP2, `--out FILE` with `--json` on encode, split, repair and hashlock.** No refusal and no
 `--also-print-secret` flag (the patch's flag and its exit-8 refusal are not taken). With `--out FILE`
@@ -200,7 +203,6 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   regular file, a hard link, a block device, a symbolic link to one of them,
   and a dangling symbolic link."
   In ms 0.25.0 `out.rs` decides it, until constellation U5 moves ms to io-lib `existing`: the name is a
-  The ELOOP sample below is from glibc. On musl the message may read `Symbolic link loop`. Check the error number (40 on Linux) and exit 32 independently of the libc wording.
   stream when it, or a link on its symbolic-link chain, is a standard-stream alias above, or when it resolves
   (`metadata`) to a FIFO or a character device; it is a write failure when it resolves to a directory or a
   socket, or its chain loops (ELOOP); it is absent when `symlink_metadata` finds nothing; anything else
@@ -209,8 +211,9 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   stream is written into. With io-lib 0.1.7, writing to `/dev/null` succeeds (exit 0).
   A write failure exits 32 with the base R5 text, e.g.
   `ms: cannot write the output: the --out file: Is a directory (os error 21)`, and never names `--replace`.
-  `split` and `hashlock --random` refuse existing file entries. The explicit stdout
-  alias for `split` is a stream even when redirected to a regular file.
+  `split` and `hashlock --random` keep their base check: any entry at the name is refused (J8 *Never
+  replaced*). The one exception is `split` with a standard-stream alias of stdout, which is a stream even
+  when stdout is a regular file.
 - With `--replace`: the write proceeds through `write_artifact` (temp + rename, a symlink's target is
   replaced) and prints `ms: replaced <path>` (J8 D7, unchanged).
 - Without `--replace` the write is exclusive (`create_new`, 0600, the `write_artifact_create_new` path split uses):
@@ -824,3 +827,6 @@ run patch 2 printf '%s\n' MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F | m
 out stderr error: invalid character '?' (not in codex32 alphabet)
 run patch 0 printf '%s\n' ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk > hl.ms1 && ms hashlock --kind sha256 --in hl.ms1 --no-engraving-card > o.txt 2>&1; rc=$?; ! grep -q 0000000000000000000000000000000000000000000000000000000000000000 o.txt && exit $rc
 ```
+
+The `os error 40` sample above is glibc's text. On musl the words are `Symbolic link loop`; the error number
+(40 on Linux) and exit 32 are the same.

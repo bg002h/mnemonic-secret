@@ -76,7 +76,7 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file or the stdout destination."
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file, or the file stdout is redirected to."
     )]
     pub out: Option<std::path::PathBuf>,
 

@@ -102,7 +102,7 @@ pub struct HashlockArgs {
         help = "Also print a `phrase:` record for `me sysw pack --pack-preimage`, so a PHRASE-form plate can be cut from this phrase without hand-encoding the hex. Requires a phrase source: `--hex` and `--random` have no phrase to record, and asking for one there is a usage error rather than a silent omission. THE RECORD CARRIES THE PHRASE, so it goes on the card and never in the stdout record. Under --json without --out FILE it is in the object (`phrase_record`) instead of on the card; with --out FILE it stays on the card, because the JSON then carries only public fields. Without the card it has nowhere else to go, so --emit-record --no-engraving-card is refused (exit 64) unless --json is given without --out FILE."
     )]
     pub emit_record: bool,
-    /// In text mode without --out, group the ms1 on the card every N characters (0 = no grouping).
+    /// In text mode without --out FILE (`--out -` counts as none), group the ms1 on the card every N characters (0 = no grouping).
     /// `u16` and the same default as `ms split`, so the same
     /// value is accepted by every verb that renders a grouped ms1 (review N-1).
     #[arg(long, default_value_t = 5)]

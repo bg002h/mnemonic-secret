@@ -248,7 +248,11 @@ fn o5_missing_directory_text_and_exit() {
 #[test]
 fn o6_read_only_directory_refuses_and_keeps_file() {
     if unsafe { libc::geteuid() } == 0 {
-        eprintln!("skipped: root can write in a read-only directory");
+        // Written past the test capture, so a root run shows it.
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"skipped: root can write in a read-only directory\n",
+        );
         return;
     }
     let d = tempfile::tempdir().unwrap();
