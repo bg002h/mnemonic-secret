@@ -176,6 +176,12 @@ pub(crate) fn classify(path: &Path) -> Exists {
             _ => break,
         }
     }
+    // Every other spelling of a standard stream (`/proc/thread-self/fd/1`, `d/1` with `d` ->
+    // `/dev/fd`) is that stream too, whatever type of file it is open on.
+    #[cfg(unix)]
+    if stdio_alias_of(path).is_some() {
+        return Exists::Stream;
+    }
     match std::fs::metadata(path) {
         Ok(md) => {
             let ft = md.file_type();
@@ -583,6 +589,16 @@ pub(crate) fn shell_word(p: &Path) -> Option<String> {
     })
 }
 
+/// Is `path` `/dev/tty` itself (by device number, so a link to it counts)?
+#[cfg(unix)]
+fn is_controlling_terminal(path: &Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    match (std::fs::metadata(path), std::fs::metadata("/dev/tty")) {
+        (Ok(a), Ok(b)) => a.file_type().is_char_device() && a.rdev() == b.rdev(),
+        _ => false,
+    }
+}
+
 /// §6j J8 (D7): the line printed after a successful write over an existing file.
 fn replaced_notice(path: &Path) {
     use std::io::Write;
@@ -615,6 +631,15 @@ pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
         .map_err(|e| write_failure(path, &e, &before))?;
     if replaced {
         replaced_notice(path);
+    }
+    #[cfg(unix)]
+    if is_controlling_terminal(path) {
+        use std::io::Write;
+        // A closed stderr loses only the warning.
+        let _ = writeln!(
+            std::io::stderr(),
+            "warning: --out /dev/tty wrote the secret to your terminal; it stays on the screen and in the scrollback."
+        );
     }
     Ok(())
 }

@@ -78,7 +78,13 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
             .on("--phrase")
             .reads_stdin()
     });
-    if ms1_src.reads_stdin() && phrase_reads_stdin {
+    // `--in /dev/stdin` (any path that is fd 0) is the same stream as `--phrase -`.
+    let ms1_reads_stdin = ms1_src.reads_stdin()
+        || args
+            .in_path
+            .as_deref()
+            .is_some_and(crate::passphrase_input::path_is_stdin);
+    if ms1_reads_stdin && phrase_reads_stdin {
         // Two readers on one stdin: the command line alone is wrong (64).
         return Err(CliError::Usage(
             "cannot read both ms1 and --phrase from stdin".into(),
