@@ -589,19 +589,23 @@ fn o20_fifo_out_written_directly() {
     let ff = p.join("FF");
     let c = std::ffi::CString::new(ff.to_str().unwrap()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-    let ff2 = ff.clone();
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        File::open(ff2).unwrap().read_to_string(&mut s).unwrap();
-        s
-    });
+    // One card fits in the FIFO buffer. Open the reader before launching
+    // ms so even a successful command that never opens FF cannot hang us.
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut reader = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&ff)
+        .unwrap();
     let o = plain(
         p,
         &["encode", "--hex", "-", "--out", "FF", "--no-engraving-card"],
         A,
     );
     assert_eq!(rc(&o), Some(0), "{}", err(&o));
-    assert_eq!(reader.join().unwrap(), CARD0);
+    let mut card = String::new();
+    reader.read_to_string(&mut card).unwrap();
+    assert_eq!(card, CARD0);
 }
 
 #[test]

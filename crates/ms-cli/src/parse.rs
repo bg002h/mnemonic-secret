@@ -424,6 +424,9 @@ mod tests {
 
     #[test]
     fn in_dash_source_reads_stdin() {
+        let both = Source::new(Some("placeholder"), Some(Path::new("-")));
+        assert_eq!(both.arg, Some("placeholder"));
+        assert_eq!(both.in_path, Some(Path::new("-")));
         assert!(Source::new(None, Some(Path::new("-"))).reads_stdin());
         assert!(!Source::new(None, Some(Path::new("./-"))).reads_stdin());
     }

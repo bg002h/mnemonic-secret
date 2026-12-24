@@ -115,6 +115,10 @@ fn sha256_warns_at_every_length() {
                 .stderr,
         )
         .to_string();
+        assert!(se
+            .lines()
+            .any(|line| line.contains("brainwallet construction")
+                && line.contains("--random-phrase --out FILE")));
         assert!(se.contains("brainwallet"), "{n} chars:\n{se}");
     }
 }

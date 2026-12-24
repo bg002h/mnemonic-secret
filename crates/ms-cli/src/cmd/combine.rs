@@ -457,3 +457,29 @@ fn emit_ms1(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+    #[test]
+    fn combine_input_named_file_leaves_stdin_free() {
+        #[derive(clap::Parser)]
+        struct Options {
+            #[command(flatten)]
+            args: CombineArgs,
+        }
+        use clap::Parser;
+        for (path, expected) in [("shares.txt", false), ("./-", false), ("-", true)] {
+            let opts = Options::try_parse_from(["combine", "--in", path]).unwrap();
+            assert_eq!(reads_stdin(&opts.args), expected);
+        }
+    }
+
+    #[test]
+    fn combine_input_conflicting_dash_keeps_both_channels() {
+        assert!(matches!(
+            read_shares(&["placeholder".into()], Some(std::path::Path::new("-"))),
+            Err(CliError::Usage(msg)) if msg.contains("cannot read shares from both")
+        ));
+    }
+}
