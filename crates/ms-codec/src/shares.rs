@@ -85,10 +85,9 @@ impl Threshold {
 
 /// Split a secret (`entr` or `mnem`) into `n` codex32 K-of-N shares.
 ///
-/// - `threshold == ZERO`: `n` MUST be 1; returns exactly what `encode(tag, secret)`
-///   returns, its refusal included (a reserved tag, or a tag that names another
-///   kind, is refused, never minted) — the v0.1 single-string construction
-///   (`from_seed(HRP, 0, tag, Fe::S, [prefix]||payload)`, deterministic). The
+/// - The payload is validated first, even for `Threshold::ZERO`. At zero,
+///   `n` must then be 1. Only then does this return the result of
+///   `encode(tag, secret)`, including any tag refusal.
 ///   `id` stays the type `tag` (NOT random) — load-bearing for byte-identity.
 /// - `threshold == k ∈ 2..=9`: validate `k <= n <= 31` (else `InvalidShareCount`).
 ///   A random 4-char `id` (not in `RESERVED_ID_BLOCKLIST`) keys the share-set.
@@ -99,6 +98,13 @@ impl Threshold {
 ///
 /// Works identically for `entr` and `mnem` (byte-agnostic); language survives a
 /// `mnem` split (it rides the secret-at-S wire bytes).
+///
+/// An invalid payload takes precedence over an invalid share count:
+/// ```
+/// use ms_codec::{encode_shares, Error, Payload, Tag, Threshold};
+/// let result = encode_shares(Tag::ENTR, Threshold::ZERO, 2, &Payload::Entr(vec![]));
+/// assert!(matches!(result, Err(Error::PayloadLengthMismatch { .. })));
+/// ```
 pub fn encode_shares(
     tag: Tag,
     threshold: Threshold,
