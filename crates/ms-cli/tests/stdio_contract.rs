@@ -329,7 +329,7 @@ fn stdio_r36_second_bom_kept() {
     assert_eq!(r.code, 2, "{r:?}");
     assert_eq!(
         r.stderr,
-        "error: string length 53 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
+        "note: the input still starts with a byte-order mark (U+FEFF) after one was removed; remove it.\nerror: string length 53 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
         "{r:?}"
     );
 }

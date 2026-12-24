@@ -297,6 +297,15 @@ pub fn read_input(src: Source) -> Result<LockedInput> {
     };
     let raw = src.read_raw(thing)?;
     let s = Zeroizing::new(strip_whitespace(&raw));
+    // §6j J4 removes one byte-order mark. A second is kept and fails as a bad length, which names
+    // no cause, so say what it is first.
+    if s.starts_with('\u{feff}') {
+        use std::io::Write as _;
+        let _ = writeln!(
+            io::stderr(),
+            "note: the input still starts with a byte-order mark (U+FEFF) after one was removed; remove it."
+        );
+    }
     if s.is_empty() {
         return Err(src.empty());
     }

@@ -113,6 +113,17 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         bool,
     ) = match ms_codec::decode(&ms1) {
         Ok((_tag, payload)) => {
+            if phrase_arg.is_some()
+                && matches!(&payload, ms_codec::Payload::Entr(_))
+                && cli_lang != CliLanguage::English
+            {
+                use std::io::Write as _;
+                let name = cli_lang.as_str();
+                let _ = writeln!(
+                    stderr,
+                    "note: this card records no language: only the entropy was compared, reading the phrase with the {name} word list. The same entropy under another word list is a different wallet, and `ms decode` uses english unless given --language {name}."
+                );
+            }
             is_mnem = matches!(&payload, ms_codec::Payload::Mnem { .. });
             crate::cmd::payload_lang::payload_entropy_and_language(
                 payload,

@@ -839,9 +839,15 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     if let Some(r) = phrase_record.as_deref() {
         let _ = r;
         if !(args.json && args.no_engraving_card) {
+            // Under `--json` without `--out FILE` the record is not on this card.
+            let what = if args.json && args.out.is_none() {
+                "THE phrase_record FIELD OF THE JSON"
+            } else {
+                "THIS RECORD"
+            };
             writeln!(
                 stderr,
-                "THIS RECORD CARRIES THE PHRASE. Feed it to `me sysw pack --pack-preimage` \
+                "{what} CARRIES THE PHRASE. Feed it to `me sysw pack --pack-preimage` \
                  to cut a HASHLOCK PHRASE plate; treat the file you put it in like the phrase itself."
             )
             .ok();

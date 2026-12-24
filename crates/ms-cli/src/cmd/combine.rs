@@ -302,6 +302,10 @@ fn note_failing_checksums(shares: &[String]) {
             Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
             }
+            Err(ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChar(_))) => {
+                "holds a character that is not in the codex32 alphabet (b, i, o or 1 among \
+                 them), which `ms repair` does not correct; check that character against the share"
+            }
             Err(_) => "is not an ms1 share string",
         };
         eprintln!("note: share {} of {n} {what}", i + 1);
