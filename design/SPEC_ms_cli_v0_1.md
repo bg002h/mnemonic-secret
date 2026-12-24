@@ -54,7 +54,7 @@ Defaults:
 
 | flag | default | notes |
 |---|---|---|
-| `--language` | `english` | ignored under `--hex`; warning on stderr engraving card |
+| `--language` | `english` | with `--hex`, only `english` is accepted; warning on stderr engraving card |
 | `--no-engraving-card` | not set | suppresses stderr engraving card (for tooling) |
 | `--json` | not set | enables structured stdout |
 
