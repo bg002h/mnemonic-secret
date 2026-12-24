@@ -236,7 +236,7 @@ ms vectors [--pretty]
 
 **Behavior:**
 
-1. Print the embedded v0.1 corpus JSON to stdout. Compact by default; `--pretty` indents via `serde_json::to_string_pretty`.
+1. Print the embedded v0.1 corpus JSON to stdout. Preserve the embedded formatting by default; `--pretty` indents via `serde_json::to_string_pretty`.
 2. Exit 0 always. No subcommand-specific failure modes.
 
 The corpus is `include_str!`-baked at build time from `crates/ms-cli/vectors/v0.1.json`, which is logically identical to `crates/ms-codec/tests/vectors/v0.1.json` (parsed-JSON equality — the parity test in §10.2 asserts `serde_json::Value`-equal, not byte-equal, to avoid spurious failures from whitespace or line-ending differences).
@@ -265,7 +265,7 @@ enum Command {
     Verify(VerifyArgs),
 
     /// Print the SHA-pinned v0.1 test-vector corpus as JSON.
-    #[command(after_long_help = "EXAMPLES:\n  ms vectors                # compact JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq")]
+    #[command(after_long_help = "EXAMPLES:\n  ms vectors                # embedded JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq")]
     Vectors(VectorsArgs),
 }
 ```

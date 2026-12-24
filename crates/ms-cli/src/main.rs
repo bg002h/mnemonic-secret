@@ -133,7 +133,7 @@ enum Command {
     /// Print the SHA-pinned v0.1 test-vector corpus as JSON.
     #[command(
         after_help = EXIT_PRINTER,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms vectors                # compact JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq", EXIT_PRINTER)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms vectors                # embedded JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq", EXIT_PRINTER)
     )]
     Vectors(cmd::vectors::VectorsArgs),
 
