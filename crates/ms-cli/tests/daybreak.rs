@@ -704,7 +704,7 @@ fn long_code_checksum_error_names_no_repair() {
 /// The 1.9 seed-card line, byte for byte.
 const SEED_CARD_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// The 1.9 hashlock-plate line, byte for byte.
-const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
+const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
 /// The 1.9 share line, byte for byte.
 const SHARE_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// `<PL>`: the hashlock plate of the all-zero preimage.

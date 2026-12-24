@@ -293,7 +293,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             );
         } else if plate {
             eprintln!(
-                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE \
+                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE \
                  --no-engraving-card` with the hash type from your trusted wallet policy. \
                  Confirm the digest matches before use"
             );
