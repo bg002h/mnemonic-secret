@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+## ms-cli [0.27.0] — 2026-12-24
+
 ### Changed
 
 - **`ms derive` refuses a passphrase that begins or ends with a space, a tab or a byte-order mark** (exit 8, the sentence `mnemonic convert` prints), on every way in. **Scripts:** if such characters are part of the passphrase, add `--passphrase-exact`; the keys are then as before.
