@@ -69,6 +69,11 @@ pub struct HashlockArgs {
     /// 32 bytes from the OS random source. Requires --out FILE.
     #[arg(long)]
     pub random: bool,
+    /// Generate a new phrase: 11 BIP-39 English words (121 bits) from the OS random source,
+    /// shown once, on the card (under --json without --out FILE: in the object). With --out FILE,
+    /// FILE holds the preimage and must not exist.
+    #[arg(long)]
+    pub random_phrase: bool,
     /// Phrase -> preimage method (phrase sources only).
     #[arg(long, value_enum)]
     pub method: Option<Method>,
@@ -134,6 +139,7 @@ enum SourceKind {
     Hex,
     Ms1,
     Random,
+    RandomPhrase,
 }
 
 impl SourceKind {
@@ -144,11 +150,35 @@ impl SourceKind {
             SourceKind::Hex => "--hex",
             SourceKind::Ms1 => "an ms1 string (argument, `-`, or --in FILE)",
             SourceKind::Random => "--random",
+            SourceKind::RandomPhrase => "--random-phrase",
         }
     }
 }
 
-const FIVE_SOURCES: &str = "exactly one source: --hashlock-phrase TEXT, --hashlock-phrase-stdin, --hex HEX, an ms1 string (argument, `-`, or --in FILE), or --random";
+const SOURCES: &str = "exactly one source: --hashlock-phrase TEXT, --hashlock-phrase-stdin, --hex HEX, an ms1 string (argument, `-`, or --in FILE), --random, or --random-phrase";
+
+/// For a phrase that was typed in: nothing tells `ms` that a generator made it, so the sentence
+/// speaks of phrases people make up. A warning only; the derivation is the same.
+const PHRASE_WARNING: &str = "a phrase people make up can be guessed by anyone who prepares for it. To have one generated, run `ms hashlock --random-phrase`.";
+
+/// 11 is the most BIP-39 English words that always fit the phrase rule's 100 characters
+/// (11 x 8 + 10 = 98): 121 bits.
+const GENERATED_WORDS: usize = 11;
+
+/// A new phrase from the OS random source: the first 121 bits of 128, as BIP-39 English words
+/// separated by single spaces (the BIP-39 checksum is in the 12th word, which is not used).
+fn new_phrase() -> Result<Zeroizing<String>> {
+    let random = preimage_random()?;
+    let mnemonic = bip39::Mnemonic::from_entropy(&random[..16]).map_err(CliError::Bip39)?;
+    let mut phrase = Zeroizing::new(String::with_capacity(GENERATED_WORDS * 9));
+    for (i, word) in mnemonic.words().take(GENERATED_WORDS).enumerate() {
+        if i > 0 {
+            phrase.push(' ');
+        }
+        phrase.push_str(word);
+    }
+    Ok(phrase)
+}
 
 /// Parse the `--kind` token. Fully-qualified `core::result::Result` because this
 /// crate defines a ONE-parameter `Result` alias; a bare `Result<_, _>` is E0107.
@@ -188,11 +218,14 @@ fn pick_source(args: &HashlockArgs) -> Result<SourceKind> {
     if args.random {
         chosen.push(SourceKind::Random);
     }
+    if args.random_phrase {
+        chosen.push(SourceKind::RandomPhrase);
+    }
     match chosen.len() {
         1 => Ok(chosen.pop().unwrap()),
-        0 => Err(CliError::Usage(format!("no source given; {FIVE_SOURCES}"))),
+        0 => Err(CliError::Usage(format!("no source given; {SOURCES}"))),
         _ => Err(CliError::Usage(format!(
-            "{} and {} were both given; {FIVE_SOURCES}",
+            "{} and {} were both given; {SOURCES}",
             chosen[0].name(),
             chosen[1].name()
         ))),
@@ -211,6 +244,8 @@ struct Derived {
     /// always did — at the end of `derive` — rather than carrying it through
     /// `run` for a caller that will not use it.
     phrase: Option<Zeroizing<Vec<u8>>>,
+    /// The phrase `--random-phrase` made: it has to be shown.
+    new_phrase: Option<Zeroizing<String>>,
 }
 
 fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
@@ -295,6 +330,25 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     "phrase (argv, admitted)"
                 },
                 phrase: args.emit_record.then(|| bytes.clone()),
+                new_phrase: None,
+            })
+        }
+        SourceKind::RandomPhrase => {
+            let phrase = new_phrase()?;
+            let method = args.method.unwrap_or(Method::Hardened);
+            let x = match method {
+                Method::Hardened => preimage_hardened(phrase.as_bytes()),
+                Method::Sha256 => preimage_sha256(phrase.as_bytes()),
+            };
+            Ok(Derived {
+                x,
+                method: Some(method),
+                phrase_chars: Some(phrase.len()),
+                source: "random phrase (OS CSPRNG)",
+                phrase: args
+                    .emit_record
+                    .then(|| Zeroizing::new(phrase.as_bytes().to_vec())),
+                new_phrase: Some(phrase),
             })
         }
         SourceKind::Hex => {
@@ -331,6 +385,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 phrase_chars: None,
                 source: "preimage supplied (--hex)",
                 phrase: None,
+                new_phrase: None,
             })
         }
         SourceKind::Ms1 => {
@@ -343,7 +398,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             let (_tag, payload) = ms_codec::decode(&s)?;
             match payload.into_preimage() {
                 Some(x) => Ok(Derived { x, method: None, phrase_chars: None, source: "preimage supplied (ms1 plate)",
-                    phrase: None }),
+                    phrase: None, new_phrase: None }),
                 _ => Err(CliError::BadInput(
                     "that is a seed backup, not a hashlock preimage; a preimage plate reads ms10hash... (32 bytes, 64 hex characters)".to_string(),
                 )),
@@ -363,6 +418,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 phrase_chars: None,
                 source: "random (OS CSPRNG)",
                 phrase: None,
+                new_phrase: None,
             })
         }
     }
@@ -401,7 +457,14 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` the `--random` refusal
     // names both). First, before any other check.
     crate::out::out_dash_means_no_out(&mut args.out, args.json, args.random)?;
-    // BRIAN-1: `--replace` needs `--out FILE`, and `--random` never takes it.
+    // BRIAN-1: `--replace` needs `--out FILE`, and `--random` never takes it; nor does
+    // `--random-phrase`, whose preimage cannot be re-made without the phrase it has yet to show.
+    if args.random_phrase && args.replace {
+        return Err(CliError::Usage(
+            "--random-phrase never permits --replace: a new phrase gives a new preimage, so ms never overwrites a file with it. Give --out a new name."
+                .to_string(),
+        ));
+    }
     crate::out::check_replace_flag(args.replace, args.out.as_deref(), args.random)?;
     // R2: the source count and the `--emit-record` gates are usage (64), judged
     // from the command line alone, so they run before any refusal.
@@ -409,7 +472,18 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // Refused here rather than ignored: a flag that asks for a record and
     // silently produces none sends the operator looking for output that was
     // never going to come (F-495).
-    if args.emit_record && !matches!(source, SourceKind::Phrase { .. }) {
+    // A new phrase is shown on the card, or in the JSON when that carries the secrets. With
+    // neither, nobody would ever see it.
+    if matches!(source, SourceKind::RandomPhrase)
+        && args.no_engraving_card
+        && (args.out.is_some() || !args.json)
+    {
+        return Err(CliError::Usage(
+            "--random-phrase has nowhere to show the new phrase under --no-engraving-card: it goes on the card, or, with --json and no --out FILE, into the JSON object (phrase). Drop --no-engraving-card."
+                .into(),
+        ));
+    }
+    if args.emit_record && !matches!(source, SourceKind::Phrase { .. } | SourceKind::RandomPhrase) {
         return Err(CliError::Usage(
             "--emit-record needs a phrase: the `phrase:` record carries the phrase and the \
              method that derives its preimage, and --hex, --random and an ms1 input have no \
@@ -443,10 +517,15 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
     // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`. `--random`
     // keeps its base check (the exclusive create at the write).
-    if let (Some(path), false) = (args.out.as_deref(), args.random) {
+    if let (Some(path), false) = (args.out.as_deref(), args.random || args.random_phrase) {
         crate::out::refuse_existing_unless_replace(path, "hashlock", args.replace)?;
     }
     let is_random = matches!(source, SourceKind::Random);
+    let never_overwrite = match source {
+        SourceKind::Random => Some("a --random preimage"),
+        SourceKind::RandomPhrase => Some("a --random-phrase preimage"),
+        _ => None,
+    };
     let d = derive(&args, source)?;
     let kind = args.kind.unwrap_or(HashKind::Sha256);
     let hb = kind.digest(&d.x);
@@ -463,13 +542,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     let ms1 = ms_codec::encode(Tag::HASH, &Payload::Preimage(d.x.clone()))?;
 
     if let Some(path) = args.out.as_deref() {
-        if is_random {
-            crate::out::write_artifact_create_new(
-                path,
-                &format!("{ms1}\n"),
-                "a --random preimage",
-                false,
-            )?;
+        if let Some(what) = never_overwrite {
+            crate::out::write_artifact_create_new(path, &format!("{ms1}\n"), what, false)?;
         } else {
             crate::out::write_artifact_for(path, &format!("{ms1}\n"), "hashlock", args.replace)?;
         }
@@ -502,6 +576,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
 
     // DP2: under `--out FILE --json` the secret is in FILE and the object carries public fields only.
     let public_only = args.json && args.out.is_some();
+    // A phrase the operator brought, as against one this run made.
+    let typed_phrase = d.method.is_some() && d.new_phrase.is_none();
     let mut stdout = crate::sink::Out;
     if args.json {
         let mut o = serde_json::Map::new();
@@ -557,6 +633,12 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         if let (Some(r), false) = (phrase_record.as_deref(), public_only) {
             o.insert("phrase_record".into(), r.as_str().into());
         }
+        if let (Some(p), false) = (d.new_phrase.as_deref(), public_only) {
+            o.insert("phrase".into(), p.as_str().into());
+        }
+        if typed_phrase {
+            o.insert("warnings".into(), serde_json::json!([PHRASE_WARNING]));
+        }
         writeln!(stdout, "{}", serde_json::Value::Object(o)).ok();
     } else {
         writeln!(stdout, "{record}").ok();
@@ -574,13 +656,20 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             .out
             .as_deref()
             .map(|p| crate::argv_guard::bare_path("--out", p));
+        // What of the phrase the card holds while the preimage is elsewhere.
+        let also = if d.new_phrase.is_some() {
+            Some("THE PHRASE")
+        } else {
+            phrase_record.as_ref().map(|_| "THE PHRASE RECORD")
+        };
         let line1 = match (out.as_deref(), args.json) {
             (None, false) => "THIS CARD CARRIES THE PREIMAGE -- the secret. \
                               stdout carries only the public digest."
                 .to_string(),
-            (Some(p), false) if phrase_record.is_some() => format!(
-                "THE PREIMAGE -- the secret -- is in {p}. THIS CARD CARRIES THE PHRASE RECORD \
-                 -- also secret. stdout carries only the public digest."
+            (Some(p), false) if also.is_some() => format!(
+                "THE PREIMAGE -- the secret -- is in {p}. THIS CARD CARRIES {} \
+                 -- also secret. stdout carries only the public digest.",
+                also.unwrap_or_default()
             ),
             (Some(p), false) => format!(
                 "THE PREIMAGE -- the secret -- is in {p}, not on this card. \
@@ -590,9 +679,10 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
                 "THE PREIMAGE -- the secret -- is in the JSON on stdout, not on this card."
                     .to_string()
             }
-            (Some(p), true) if phrase_record.is_some() => format!(
-                "THE PREIMAGE -- the secret -- is in {p}. THIS CARD CARRIES THE PHRASE RECORD \
-                 -- also secret. The JSON on stdout carries only public fields."
+            (Some(p), true) if also.is_some() => format!(
+                "THE PREIMAGE -- the secret -- is in {p}. THIS CARD CARRIES {} \
+                 -- also secret. The JSON on stdout carries only public fields.",
+                also.unwrap_or_default()
             ),
             (Some(p), true) => format!(
                 "THE PREIMAGE -- the secret -- is in {p}, not on this card. \
@@ -600,6 +690,15 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             ),
         };
         writeln!(stderr, "{line1}").ok();
+        // Shown once: here, or in the JSON when that carries the secrets.
+        if let Some(p) = d.new_phrase.as_deref() {
+            if args.json && !public_only {
+                writeln!(stderr, "new phrase:      in the JSON (phrase)").ok();
+            } else {
+                writeln!(stderr, "new phrase:      {}", p.as_str()).ok();
+                writeln!(stderr, "                 121 bits from the system's random source, shown only here: write it down now.").ok();
+            }
+        }
         writeln!(stderr, "digest:          {}", hex(h)).ok();
         // SPEC §11: the ONLY line keeping the digest function and `md compose`'s
         // option name in agreement. It shipped once saying `sha256=` under every
@@ -705,7 +804,11 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     if !(args.json && args.no_engraving_card) {
         writeln!(stderr, "One phrase per policy. Spending any path of a wsh wallet publishes this digest. Never use this phrase as a passphrase or a password anywhere else -- a spend publishes the preimage, and anyone can then test guesses at the phrase itself.").ok();
     }
-    match d.method {
+    if typed_phrase && !(args.json && args.no_engraving_card) {
+        writeln!(stderr, "WARNING: {PHRASE_WARNING}").ok();
+    }
+    // The two method warnings are about a chosen phrase, not one made just now.
+    match d.method.filter(|_| typed_phrase) {
         Some(Method::Sha256) if !(args.json && args.no_engraving_card) => {
             writeln!(stderr, "WARNING: This is the brainwallet construction: anyone holding the digest tests 10^10 phrases per second. A phrase a person chose is not safe here; use six diceware words or --random --out FILE.").ok();
         }

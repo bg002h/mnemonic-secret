@@ -1319,7 +1319,8 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
             "kind_specified",
             "method",
             "phrase_chars",
-            "source"
+            "source",
+            "warnings"
         ]
     );
     let err = err_s(&o);
