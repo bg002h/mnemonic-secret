@@ -35,7 +35,7 @@
 //!
 //! **THE 8 ARE WHY EVERY ROW ASSERTS THE GUARD'S OWN REFUSAL TEXT.** They are
 //! UPPERCASE `--phrase` on `encode`, `verify`, `split` and `derive`, in both
-//! join forms; each exits **1** with `error: unknown BIP-39 word at position 0`
+//! join forms; each exits **1** with `error: unknown BIP-39 word: word number 1`
 //! and no material in stderr. Non-zero AND silent already — so *"exit non-zero
 //! and no leak"* can never fail there, and clap's wordlist error would satisfy
 //! it forever. Asserting a string only the guard emits is what makes those 8
