@@ -857,8 +857,13 @@ fn argv_ms1_hashlock_out_value_named_stdout_alias() {
     assert_eq!(std::fs::read_to_string(d.path().join(S)).unwrap(), "");
 }
 
+/// This case needs an unprivileged user. Root bypasses directory permissions.
 #[test]
 fn argv_ms1_hashlock_out_value_named_write_failure() {
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipped: root can write in a mode 0500 directory");
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
     let ro = d.path().join("ro");
