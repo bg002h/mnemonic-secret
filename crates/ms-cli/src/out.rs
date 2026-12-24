@@ -99,6 +99,8 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
 fn exists_refusal(path: &std::path::Path, what: &str, offers_replace: bool) -> CliError {
     let tail = if offers_replace {
         "choose another file, or add --replace to overwrite it"
+    } else if is_stream_alias(path) || path == Path::new("/dev/tty") {
+        "choose a new regular file"
     } else {
         "choose another file, or move the old one first"
     };
@@ -736,6 +738,19 @@ mod exclusive_write_tests {
             "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
         );
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+
+    #[test]
+    fn existing_stream_has_no_move_advice() {
+        for path in ["/dev/stderr", "/dev/tty"] {
+            let CliError::Refused(msg) =
+                exists_refusal(std::path::Path::new(path), "a --random preimage", false)
+            else {
+                panic!()
+            };
+            assert!(msg.contains("choose a new regular file"));
+            assert!(!msg.contains("move the old one"));
+        }
     }
 
     /// `split` and `hashlock --random` pass `offers_replace = false` and keep the base text.
