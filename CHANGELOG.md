@@ -25,8 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **`ms hashlock --random-phrase` generates a phrase**: 11 BIP-39 English words (121 bits) from the system's random source, shown once, on the card (under `--json` without `--out`, in the object as `phrase`). Like `--random` it never overwrites a file.
-- **`ms hashlock` warns about a typed phrase**: a phrase people make up can be guessed by anyone who prepares for it (no salt goes into the derivation). `--json` carries the same sentence in `warnings`. The derivation and every digest are as before.
+- **`ms hashlock --random-phrase` generates a phrase**: 11 BIP-39 English words (121 bits) from the system's random source, shown once, on the card, which also says how to check a copy (the words have no checksum). Like `--random` it needs `--out FILE` for the preimage, in text mode too (exit 64 without it), and it never overwrites a file.
+- **`ms hashlock` warns about a typed phrase**: a phrase people make up can be guessed by anyone who prepares for it (no salt goes into the derivation), and names the command that generates one, with your `--kind`. `--json` carries the same sentence in `warnings`. The derivation and every digest are as before.
 
 ## ms-cli [0.26.1] — 2026-12-24
 

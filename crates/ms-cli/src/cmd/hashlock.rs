@@ -15,7 +15,9 @@
 //! `--random` REQUIRES `--out FILE` (`--json` is stdout, which `| jq` filters
 //! away -- the constructed loss of R0 r0 adversarial C-1) and its `--out`
 //! never overwrites (a random preimage is a function of nothing, so a
-//! clobbered file cannot be re-made: adversarial C-2).
+//! clobbered file cannot be re-made: adversarial C-2). `--random-phrase`
+//! follows both rules, in text mode too (the card, on stderr, holds the
+//! phrase and is as easily thrown away).
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -70,8 +72,7 @@ pub struct HashlockArgs {
     #[arg(long)]
     pub random: bool,
     /// Generate a new phrase: 11 BIP-39 English words (121 bits) from the OS random source,
-    /// shown once, on the card (under --json without --out FILE: in the object). With --out FILE,
-    /// FILE holds the preimage and must not exist.
+    /// shown once, on the card. Requires --out FILE: FILE holds the preimage and must not exist.
     #[arg(long)]
     pub random_phrase: bool,
     /// Phrase -> preimage method (phrase sources only).
@@ -80,7 +81,7 @@ pub struct HashlockArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json or --random, exit 64)."
+        help = "Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."
     )]
     pub out: Option<PathBuf>,
     #[arg(
@@ -159,7 +160,7 @@ const SOURCES: &str = "exactly one source: --hashlock-phrase TEXT, --hashlock-ph
 
 /// For a phrase that was typed in: nothing tells `ms` that a generator made it, so the sentence
 /// speaks of phrases people make up. A warning only; the derivation is the same.
-const PHRASE_WARNING: &str = "a phrase people make up can be guessed by anyone who prepares for it. To have one generated, run `ms hashlock --random-phrase`.";
+const PHRASE_WARNING: &str = "a phrase people make up can be guessed by anyone who prepares for it. To have one generated, run `ms hashlock --random-phrase --out FILE`.";
 
 /// 11 is the most BIP-39 English words that always fit the phrase rule's 100 characters
 /// (11 x 8 + 10 = 98): 121 bits.
@@ -459,9 +460,9 @@ fn method_line(d: &Derived) -> String {
 }
 
 pub fn run(mut args: HashlockArgs) -> Result<u8> {
-    // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` the `--random` refusal
-    // names both). First, before any other check.
-    crate::out::out_dash_means_no_out(&mut args.out, args.json, args.random)?;
+    // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` and `--random-phrase`
+    // the source's own refusal names both). First, before any other check.
+    crate::out::out_dash_means_no_out(&mut args.out, args.json, args.random || args.random_phrase)?;
     // BRIAN-1: `--replace` needs `--out FILE`, and `--random` never takes it; nor does
     // `--random-phrase`, whose preimage cannot be re-made without the phrase it has yet to show.
     if args.random_phrase && args.replace {
@@ -477,14 +478,17 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // Refused here rather than ignored: a flag that asks for a record and
     // silently produces none sends the operator looking for output that was
     // never going to come (F-495).
-    // A new phrase is shown on the card, or in the JSON when that carries the secrets. With
-    // neither, nobody would ever see it.
-    if matches!(source, SourceKind::RandomPhrase)
-        && args.no_engraving_card
-        && (args.out.is_some() || !args.json)
-    {
+    // As `--random`, in text mode too: the card is on stderr, so without FILE a redirect such as
+    // `2>/dev/null` would throw away the only copy of the phrase and of the preimage.
+    if matches!(source, SourceKind::RandomPhrase) && args.out.is_none() {
         return Err(CliError::Usage(
-            "--random-phrase has nowhere to show the new phrase under --no-engraving-card: it goes on the card, or, with --json and no --out FILE, into the JSON object (phrase). Drop --no-engraving-card."
+            "--random-phrase needs --out FILE: a preimage that reaches no file is data loss (--json and --out - are stdout and do not count)".into(),
+        ));
+    }
+    // The phrase itself is shown on the card and nowhere else.
+    if matches!(source, SourceKind::RandomPhrase) && args.no_engraving_card {
+        return Err(CliError::Usage(
+            "--random-phrase shows the new phrase only on the card. Drop --no-engraving-card."
                 .into(),
         ));
     }
@@ -583,6 +587,14 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     let public_only = args.json && args.out.is_some();
     // A phrase the operator brought, as against one this run made.
     let typed_phrase = d.method.is_some() && d.new_phrase.is_none();
+    // Stdout is what a pipe takes (F-553), so the command named keeps the holder's `--kind`.
+    let phrase_warning = match args.kind {
+        Some(k) => PHRASE_WARNING.replace(
+            "`ms hashlock --random-phrase",
+            &format!("`ms hashlock --kind {} --random-phrase", k.token()),
+        ),
+        None => PHRASE_WARNING.to_string(),
+    };
     let mut stdout = crate::sink::Out;
     if args.json {
         let mut o = serde_json::Map::new();
@@ -638,11 +650,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         if let (Some(r), false) = (phrase_record.as_deref(), public_only) {
             o.insert("phrase_record".into(), r.as_str().into());
         }
-        if let (Some(p), false) = (d.new_phrase.as_deref(), public_only) {
-            o.insert("phrase".into(), p.as_str().into());
-        }
         if typed_phrase {
-            o.insert("warnings".into(), serde_json::json!([PHRASE_WARNING]));
+            o.insert("warnings".into(), serde_json::json!([phrase_warning]));
         }
         writeln!(stdout, "{}", serde_json::Value::Object(o)).ok();
     } else {
@@ -722,14 +731,17 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             ),
         };
         writeln!(stderr, "{line1}").ok();
-        // Shown once: here, or in the JSON when that carries the secrets.
+        // Shown once, here.
         if let Some(p) = d.new_phrase.as_deref() {
-            if args.json && !public_only {
-                writeln!(stderr, "new phrase:      in the JSON (phrase)").ok();
+            writeln!(stderr, "new phrase:      {}", p.as_str()).ok();
+            writeln!(stderr, "                 121 bits from the system's random source, shown only here: write it down now.").ok();
+            // The BIP-39 checksum word is not among them, so nothing catches a miscopy.
+            let m = if d.method == Some(Method::Sha256) {
+                " --method sha256"
             } else {
-                writeln!(stderr, "new phrase:      {}", p.as_str()).ok();
-                writeln!(stderr, "                 121 bits from the system's random source, shown only here: write it down now.").ok();
-            }
+                ""
+            };
+            writeln!(stderr, "                 These words have no checksum: a wrong word gives a different digest and no error. To check your copy, run `ms hashlock --kind {}{m} --hashlock-phrase-stdin`, type the words, and compare the digest.", kind.token()).ok();
         }
         writeln!(stderr, "digest:          {}", hex(h)).ok();
         // SPEC §11: the ONLY line keeping the digest function and `md compose`'s
@@ -839,7 +851,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         writeln!(stderr, "One phrase per policy. Spending any path of a wsh wallet publishes this digest. Never use this phrase as a passphrase or a password anywhere else -- a spend publishes the preimage, and anyone can then test guesses at the phrase itself.").ok();
     }
     if typed_phrase && !(args.json && args.no_engraving_card) {
-        writeln!(stderr, "WARNING: {PHRASE_WARNING}").ok();
+        writeln!(stderr, "WARNING: {phrase_warning}").ok();
     }
     // The two method warnings are about a chosen phrase, not one made just now.
     match d.method.filter(|_| typed_phrase) {
