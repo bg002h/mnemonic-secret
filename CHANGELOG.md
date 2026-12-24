@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+### Fixed
+
+- **`ms hashlock --out /dev/stdout` (or `/dev/stderr`, `/dev/fd/N`, a link to one) no longer says on its card that the preimage is somewhere else.** It says which stream received it, and no longer names a file to read it back from. What is written, and where, is unchanged.
+
 ### Added
 
 - **`ms hashlock --random-phrase` generates a phrase**: 11 BIP-39 English words (121 bits) from the system's random source, shown once, on the card (under `--json` without `--out`, in the object as `phrase`). Like `--random` it never overwrites a file.

@@ -424,6 +424,11 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
     }
 }
 
+/// `--out` names a stream (a pipe, a terminal, a character device or a standard-stream alias).
+fn is_stream(path: &std::path::Path) -> bool {
+    crate::out::classify(path) == crate::out::Exists::Stream
+}
+
 fn refuse_method(args: &HashlockArgs) -> Result<()> {
     if args.method.is_some() {
         return Err(CliError::Usage(
@@ -662,8 +667,35 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         } else {
             phrase_record.as_ref().map(|_| "THE PHRASE RECORD")
         };
+        // An `--out` that is one of the two streams: the card must not say that the preimage is
+        // somewhere else, or that stdout carries only public output, when that is not so.
+        let out_is_stdout = args
+            .out
+            .as_deref()
+            .is_some_and(crate::out::names_stdout_stream);
+        let out_is_stderr = args
+            .out
+            .as_deref()
+            .is_some_and(crate::out::names_stderr_stream);
+        let and_also = also
+            .map(|a| format!(" THIS CARD CARRIES {a} -- also secret."))
+            .unwrap_or_default();
         let line1 = match (out.as_deref(), args.json) {
-            (None, false) => "THIS CARD CARRIES THE PREIMAGE -- the secret. \
+            (Some(p), json) if out_is_stdout => format!(
+                "THE PREIMAGE -- the secret -- is on standard output, not on this card: --out {p} \
+                 is standard output, so stdout carries the preimage as well as the public {}.{and_also}",
+                if json { "fields" } else { "record" }
+            ),
+            (Some(p), json) if out_is_stderr => format!(
+                "THE PREIMAGE -- the secret -- is on standard error, beside this card: --out {p} \
+                 is standard error. {}{and_also}",
+                if json {
+                    "The JSON on stdout carries only public fields."
+                } else {
+                    "stdout carries only the public digest."
+                }
+            ),
+            (None, false) =>"THIS CARD CARRIES THE PREIMAGE -- the secret. \
                               stdout carries only the public digest."
                 .to_string(),
             (Some(p), false) if also.is_some() => format!(
@@ -750,6 +782,8 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         writeln!(stderr, "preimage (ms1):  {ms1_line}").ok();
         let hex_line = match (args.out.is_some(), args.json) {
             (false, true) => "in the JSON (preimage_hex)".to_string(),
+            // A stream cannot be read back, so no command is named for it.
+            (true, _) if args.out.as_deref().is_some_and(is_stream) => "not printed".to_string(),
             (true, _) => "not printed; `ms decode --in` on that file prints it".to_string(),
             (false, false) => hex(&d.x[..]),
         };
