@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+- When `encode`, `repair` or `hashlock` replaces a regular file by renaming a temporary file over it, other hard links still refer to the old contents.
+
 ## ms-cli [0.27.0] — 2026-12-24
 
 ### Changed
