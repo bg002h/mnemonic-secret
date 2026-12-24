@@ -268,7 +268,7 @@ fn adv_p0() -> String {
 }
 /// DP1 `<T>`: stdout a terminal, a verb that takes `--out FILE`.
 fn adv_t() -> String {
-    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)")
+    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done (to save it instead, use --out with a new file name)")
 }
 /// DP1 `<T0>`: stdout a terminal, inspect.
 fn adv_t0() -> String {

@@ -62,7 +62,7 @@ pub enum OutputClass {
 fn advisory_line(class: OutputClass, offers_out_file: bool, on_terminal: bool) -> &'static str {
     match (class, on_terminal, offers_out_file) {
         (OutputClass::PrivateKeyMaterial, true, true) =>
-            "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)",
+            "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (to save it instead, use --out with a new file name)",
         (OutputClass::PrivateKeyMaterial, true, false) =>
             "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done",
         (OutputClass::PrivateKeyMaterial, false, true) =>
