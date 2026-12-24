@@ -151,6 +151,8 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
             &format!("split -k {} -n {}", args.k, args.n),
             args.out.as_deref(),
         ),
+        args.json,
+        args.group_size,
     )?;
 
     // K-of-N split. `Threshold::new` rejects k ∉ 2..=9 (→ InvalidThreshold →

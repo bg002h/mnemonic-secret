@@ -422,7 +422,10 @@ fn inspect_advisory_has_no_out_clause() {
 #[cfg(target_os = "linux")]
 #[test]
 fn terminal_advisory_names_the_screen() {
-    assert!(script_available(), "terminal test requires util-linux script on PATH");
+    assert!(
+        script_available(),
+        "terminal test requires util-linux script on PATH"
+    );
     let dir = tempfile::tempdir().unwrap();
     let phrase_file = dir.path().join("p.txt");
     let card_file = dir.path().join("c.ms1");

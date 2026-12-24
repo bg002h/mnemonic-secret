@@ -220,3 +220,25 @@ fn refusal_command_runs_as_printed() {
         assert!(back.contains("language: japanese (12 words)\n"), "{back}");
     }
 }
+
+#[test]
+fn hex_language_remedy_preserves_output_options() {
+    for mut args in [vec!["encode"], vec!["split", "-k", "2", "-n", "3"]] {
+        args.extend([
+            "--hex",
+            "-",
+            "--language",
+            "french",
+            "--json",
+            "--group-size",
+            "4",
+        ]);
+        let o = ms(&args, E);
+        assert_eq!(o.status.code(), Some(64));
+        let text = String::from_utf8(o.stdout).unwrap();
+        assert!(
+            text.contains("--json") && text.contains("--group-size 4"),
+            "{text}"
+        );
+    }
+}
