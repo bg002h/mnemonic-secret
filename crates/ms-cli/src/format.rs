@@ -201,7 +201,11 @@ pub struct InspectReportJson {
     pub tag: String,
     pub share_index: char,
     pub prefix_byte: u8,
-    pub payload_bytes_hex: String,
+    /// Absent when this `ms` does not read the payload; `payload_length` is given then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload_bytes_hex: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload_length: Option<usize>,
     pub checksum_valid: bool,
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
