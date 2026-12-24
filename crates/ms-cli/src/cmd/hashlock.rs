@@ -856,7 +856,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // The two method warnings are about a chosen phrase, not one made just now.
     match d.method.filter(|_| typed_phrase) {
         Some(Method::Sha256) if !(args.json && args.no_engraving_card) => {
-            writeln!(stderr, "WARNING: This is the brainwallet construction: anyone holding the digest tests 10^10 phrases per second. A phrase a person chose is not safe here; use six diceware words or --random --out FILE.").ok();
+            writeln!(stderr, "WARNING: This is the brainwallet construction: anyone holding the digest tests 10^10 phrases per second. A phrase a person chose is not safe here; use six diceware words, --random-phrase --out FILE or --random --out FILE.").ok();
         }
         Some(Method::Hardened) if !(args.json && args.no_engraving_card) => {
             if d.phrase_chars.unwrap_or(0) < 20 {
