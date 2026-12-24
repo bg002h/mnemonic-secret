@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+### Changed
+
+- **`ms derive` refuses a passphrase that begins or ends with a space, a tab or a byte-order mark** (exit 8, the sentence `mnemonic convert` prints), on every way in. **Scripts:** if such characters are part of the passphrase, add `--passphrase-exact`; the keys are then as before.
+
 ### Fixed
 
 - **`ms hashlock --out /dev/stdout` (or `/dev/stderr`, `/dev/fd/N`, a link to one) no longer says on its card that the preimage is somewhere else.** It says which stream received it, and no longer names a file to read it back from. What is written, and where, is unchanged.

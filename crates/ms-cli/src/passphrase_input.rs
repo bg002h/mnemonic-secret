@@ -560,6 +560,60 @@ pub(crate) fn resolve_or_empty(
     Ok(pp)
 }
 
+/// A passphrase with a space, tab or byte-order mark at an end (J4 of the
+/// constellation spec): easy to type by accident, and it changes the wallet.
+/// `ms derive` refuses it (exit 8) unless `--passphrase-exact`. Same edge
+/// characters and same sentences as mnemonic-toolkit's `refuse_edge_space`.
+/// Call it only after [`resolve_or_empty`] accepted the same three arguments.
+pub(crate) fn refuse_edge_space(
+    pass: &str,
+    value: Option<&str>,
+    stdin_flag: bool,
+    admitted: Option<&str>,
+) -> Result<()> {
+    // Trailing line ends are not edge characters, and may hide one.
+    let mut line = pass;
+    while let Some(s) = line.strip_suffix('\n') {
+        line = s.strip_suffix('\r').unwrap_or(s);
+    }
+    let kept = line.trim_matches(|c| {
+        matches!(
+            c,
+            '\t' | ' ' | '\u{a0}' | '\u{2000}'
+                ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        )
+    });
+    if kept.len() == line.len() {
+        return Ok(());
+    }
+    let from = match source(value, stdin_flag, admitted) {
+        PassphraseSource::Stdin if stdin_is_terminal() => "the prompt".to_string(),
+        PassphraseSource::Stdin => "stdin".to_string(),
+        PassphraseSource::Env => {
+            let v = value.unwrap_or("");
+            let var = v.strip_prefix(ENV_PREFIX).unwrap_or(v);
+            format!("environment variable {var}")
+        }
+        _ => "the command line".to_string(),
+    };
+    Err(CliError::Refused(if kept.is_empty() {
+        let remedy = if from == "the prompt" {
+            "answer with an empty line"
+        } else if stdin_flag {
+            "leave out --passphrase-stdin"
+        } else {
+            "leave out --passphrase"
+        };
+        format!(
+            "the passphrase from {from} held only spaces, tabs or a byte-order mark. To use them as the passphrase, give --passphrase-exact; for no passphrase, {remedy}."
+        )
+    } else {
+        format!(
+            "the passphrase from {from} begins or ends with spaces, tabs or a byte-order mark, so it was not used. Remove them; or, if they are part of the passphrase, give --passphrase-exact."
+        )
+    }))
+}
+
 /// Bug hunt 2026-11-25 ms#3: does the resolved passphrase still hold a line
 /// break or another control character (after the strip-one-newline rule)?
 fn has_control_char(s: &str) -> bool {
