@@ -513,7 +513,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     }
     if args.emit_record && args.no_engraving_card && !args.json {
         return Err(CliError::Usage(
-            "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
+            "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Remove --out - if present and add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
                 .into(),
         ));
     }
