@@ -82,7 +82,7 @@ pub struct RepairArgs {
 
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
 

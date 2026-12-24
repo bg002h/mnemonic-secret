@@ -571,7 +571,7 @@ fn help_of(verb: &str) -> String {
 /// text not byte for byte.
 #[test]
 fn decode_and_combine_out_and_replace_help_texts_are_exact() {
-    let replace = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone.";
+    let replace = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has.";
     let h = help_of("decode");
     assert!(h.contains("--out <FILE> Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
     assert!(h.contains(replace), "{h}");
