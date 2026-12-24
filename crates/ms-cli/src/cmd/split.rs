@@ -151,6 +151,8 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
             &format!("split -k {} -n {}", args.k, args.n),
             args.out.as_deref(),
         ),
+        args.json,
+        args.group_size,
     )?;
 
     // K-of-N split. `Threshold::new` rejects k ∉ 2..=9 (→ InvalidThreshold →
@@ -209,6 +211,9 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
     // After the share labels (spec 1.10): the shares carry no BIP-39 passphrase.
     eprintln!("{PASSPHRASE_NOTE}");
     if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
+        if args.k > 0 {
+            eprintln!("A rerun creates a different share set. If you rerun, keep only one complete set and never mix shares from different runs.");
+        }
         emit_output_class_advisory(
             OutputClass::PrivateKeyMaterial,
             true,

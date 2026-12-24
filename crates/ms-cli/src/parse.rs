@@ -337,14 +337,14 @@ pub(crate) fn non_blank_lines(s: &str) -> usize {
 }
 
 /// The §6j J3 hint: one line on `err` saying what is being read and how to end it. `what` is `the ms1
-/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in FILE.)`.
+/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(To read a file instead, replace the stdin argument with --in FILE.)`.
 /// A closed stderr loses only the hint.
 fn record_hint(err: &mut impl Write, what: &str, in_alt: bool) {
     let _ = writeln!(
         err,
         "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}",
         if in_alt {
-            " (Or give it with --in FILE.)"
+            " (To read a file instead, replace the stdin argument with --in FILE.)"
         } else {
             ""
         }
@@ -412,7 +412,7 @@ mod tests {
         record_hint(&mut v, "the ms1 string", true);
         assert_eq!(
             String::from_utf8(v).unwrap(),
-            "ms: reading the ms1 string from stdin \u{2014} end with Ctrl-D. (Or give it with --in FILE.)\n"
+            "ms: reading the ms1 string from stdin \u{2014} end with Ctrl-D. (To read a file instead, replace the stdin argument with --in FILE.)\n"
         );
         let mut v: Vec<u8> = Vec::new();
         record_hint(&mut v, "the hex string", false);

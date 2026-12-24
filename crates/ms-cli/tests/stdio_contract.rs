@@ -328,7 +328,8 @@ fn stdio_r36_second_bom_kept() {
     let r = row("R36");
     assert_eq!(r.code, 2, "{r:?}");
     assert_eq!(
-        r.stderr, "error: string length 53 not in v0.1 set [50, 56, 62, 69, 75]\n",
+        r.stderr,
+        "error: string length 53 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
         "{r:?}"
     );
 }
@@ -361,7 +362,7 @@ fn stdio_r41_joined_lines_on_failure() {
     assert_eq!(
         r.stderr,
         format!(
-            "{}error: string length 100 not in v0.1 set [50, 56, 62, 69, 75]\n",
+            "{}error: string length 100 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
             held("decode", "ms1 string")
         )
     );
@@ -528,7 +529,7 @@ fn on_tty(args: &[&str]) -> String {
 #[cfg(unix)]
 fn hint(what: &str, alt: bool) -> String {
     let or = if alt {
-        " (Or give it with --in FILE.)"
+        " (To read a file instead, replace the stdin argument with --in FILE.)"
     } else {
         ""
     };

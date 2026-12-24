@@ -24,7 +24,7 @@ fn is_known_length(len: usize) -> bool {
 }
 
 /// Every length a card or a share of any kind can have: entr ∪ mnem ∪ hash, ascending.
-const ALL_CARD_LENGTHS: &[usize] = &[50, 51, 56, 58, 62, 64, 69, 70, 75, 77];
+pub const ALL_CARD_LENGTHS: &[usize] = &[50, 51, 56, 58, 62, 64, 69, 70, 75, 77];
 
 /// The card lengths for the kind the string `s` (already known to start `ms1`) reads as, from
 /// the string as typed (Daybreak MS1-W4): `0hash` after `ms1` is a hashlock plate; `0entr` with
@@ -109,7 +109,7 @@ pub fn decode(s: &str) -> Result<(Tag, Payload)> {
     // §4 rule 9 (pre-dispatch): total string length must be in the union set.
     let wrong_length = || Error::UnexpectedStringLength {
         got: s.len(),
-        allowed: VALID_STR_LENGTHS, // report the entr set as the primary allowed set
+        allowed: ALL_CARD_LENGTHS,
     };
 
     // §4 rule 1: delegate parse + checksum to rust-codex32. A string whose checksum
@@ -527,7 +527,7 @@ mod tests {
         assert_eq!(s.len(), 52, "test string must be 52 chars");
         assert!(matches!(
             decode(s),
-            Err(Error::UnexpectedStringLength { .. })
+            Err(Error::UnexpectedStringLength { allowed, .. }) if allowed == ALL_CARD_LENGTHS
         ));
     }
 

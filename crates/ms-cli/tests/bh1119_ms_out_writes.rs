@@ -248,6 +248,7 @@ fn o5_missing_directory_text_and_exit() {
 #[test]
 fn o6_read_only_directory_refuses_and_keeps_file() {
     if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipped: root can write in a read-only directory");
         return;
     }
     let d = tempfile::tempdir().unwrap();
@@ -334,13 +335,12 @@ fn o8_stdio_alias_onto_a_file_names_no_state() {
     );
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     let base = e27("/dev/stdout");
-    let s2_intact = read(p, "S2") == old;
-    let want = if s2_intact {
-        format!("{base}. It is unchanged.\n")
-    } else {
-        format!("{base}\n")
-    };
-    assert_eq!(err(&o), want);
+    assert_eq!(
+        read(p, "S2"),
+        old,
+        "a failed append must preserve prior bytes"
+    );
+    assert_eq!(err(&o), format!("{base}. It is unchanged.\n"));
 }
 
 #[test]

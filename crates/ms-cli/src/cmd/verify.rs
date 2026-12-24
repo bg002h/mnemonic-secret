@@ -34,7 +34,7 @@ pub struct VerifyArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]

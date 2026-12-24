@@ -568,7 +568,7 @@ fn argv_ms1_c3_hrp_filename_not_warned() {
     assert_eq!(r.code, 2);
     assert_eq!(
         r.err,
-        "error: string length 21 not in v0.1 set [50, 56, 62, 69, 75]\n"
+        "error: string length 21 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n"
     );
 }
 
@@ -857,8 +857,13 @@ fn argv_ms1_hashlock_out_value_named_stdout_alias() {
     assert_eq!(std::fs::read_to_string(d.path().join(S)).unwrap(), "");
 }
 
+/// This case needs an unprivileged user. Root bypasses directory permissions.
 #[test]
 fn argv_ms1_hashlock_out_value_named_write_failure() {
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipped: root can write in a mode 0500 directory");
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
     let ro = d.path().join("ro");

@@ -165,7 +165,7 @@ mod pty {
         format!(
             "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}",
             if in_alt {
-                " (Or give it with --in FILE.)"
+                " (To read a file instead, replace the stdin argument with --in FILE.)"
             } else {
                 ""
             }

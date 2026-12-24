@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## ms-cli [Unreleased]
 
+- When `encode`, `repair` or `hashlock` replaces a regular file by renaming a temporary file over it, other hard links still refer to the old contents.
+
 ## ms-cli [0.27.0] — 2026-12-24
 
 ### Changed
@@ -48,6 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`--out /dev/stdout`, or `/dev/fd/N` that is a dup of stdout, with stdout on a regular file now prints the secret-on-stdout advisory** (0.25.0 printed none), and so does `--out /dev/stdout` with stdout on `/dev/null` (it was exit 32): ms names stdout by its spelling, not by the path's stat. Only `encode` and `split` write into such a stdout; `decode`, `repair`, `combine` and `hashlock` still refuse a regular file there (exit 8). **`split` now writes the shares there and exits 0**; 0.25.0 refused it (exit 8). A standard stream closed at exec and named by `--out` exits 32.
 
 ## ms-codec [0.11.0] — 2026-12-14
+- Added `NoCardLength` for unsupported card lengths. `TooManyErrors` now explains the separate limits for substitutions and known missing positions. Mixed-case strings are rejected before correction. `encode_shares` reports `RandomnessUnavailable` when the operating system cannot supply randomness.
 
 Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`). MINOR for the pre-1.0 convention: the Rust API changes.
 
@@ -59,6 +62,7 @@ Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`)
 - **`?` erasures** (MS-16, ms-cli `repair`): `correct_checksum` and `decode_with_correction` accept one to eight `?` markers after the separator, at the original length; a filled result is an unverified candidate.
 
 ## ms-cli [0.25.0] — 2026-12-14
+- The JSON error kind `NoCardLength` distinguishes unsupported lengths from uncorrectable strings.
 
 Daybreak ms-1 (MS-01..MS-18; `design/SPEC_daybreak_ms1.md`).
 

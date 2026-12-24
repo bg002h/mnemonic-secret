@@ -57,7 +57,7 @@ Four-way star: `descriptor-mnemonic` (md1) ↔ `mnemonic-key` (mk1) ↔ `mnemoni
 
 ## Dependencies
 
-- `codex32` is **vendored**, not a crates.io dependency (CC0, Andrew Poelstra's `rust-codex32` v0.1.0, vendored inline in Cycle-B, shape A). Source: `crates/ms-codec/src/codex32/` (`mod.rs`, `field.rs`, `checksum.rs`, `LICENSE`); there is no `codex32` entry in any `Cargo.toml` (see the comment at `Cargo.toml:12-14` and `crates/ms-codec/Cargo.toml:16-17`). Consumers reach it as `ms_codec::codex32::`. The upstream README describes the crate as "pretty rough" and slated for a rewrite around `rust-bech32`. All payload semantics live in `ms-codec`, not in `codex32`. The contact surface is concentrated in `crates/ms-codec/src/envelope.rs` so a future upstream rewrite is absorbable in one module.
+- `codex32` is **vendored**, not a crates.io dependency (CC0, Andrew Poelstra's `rust-codex32` v0.1.0, vendored inline in Cycle-B, shape A). Source: `crates/ms-codec/src/codex32/` (`mod.rs`, `field.rs`, `checksum.rs`, `LICENSE`); there is no `codex32` entry in any `Cargo.toml` (see the comment at `Cargo.toml:12-14` and `crates/ms-codec/Cargo.toml:16-17`). Consumers reach it as `ms_codec::codex32::`. The upstream README describes the crate as "pretty rough" and slated for a rewrite around `rust-bech32`. All payload semantics live in `ms-codec`, not in `codex32`. Direct uses of `crate::codex32` are in `envelope.rs`, `decode.rs`, `error.rs`, `inspect.rs` and `shares.rs` under `crates/ms-codec/src`.
 - MSRV `1.85` — matches md-codec; do not lead, follow the family's MSRV pin.
 
 ## Practical tips

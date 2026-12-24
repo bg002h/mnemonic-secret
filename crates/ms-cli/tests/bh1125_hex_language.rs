@@ -116,6 +116,7 @@ fn encode_phrase_with_non_english_language_still_works() {
 fn split_hex_shares() -> Vec<String> {
     let o = ms(&["split", "--hex", "-", "-k", "2", "-n", "2", "--json"], E);
     assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("never mix shares"));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     v["shares"]
         .as_array()
@@ -218,5 +219,27 @@ fn refusal_command_runs_as_printed() {
         assert_eq!(o.status.code(), Some(0), "{back_verb}: {o:?}");
         let back = String::from_utf8_lossy(&o.stdout);
         assert!(back.contains("language: japanese (12 words)\n"), "{back}");
+    }
+}
+
+#[test]
+fn hex_language_remedy_preserves_output_options() {
+    for mut args in [vec!["encode"], vec!["split", "-k", "2", "-n", "3"]] {
+        args.extend([
+            "--hex",
+            "-",
+            "--language",
+            "french",
+            "--json",
+            "--group-size",
+            "4",
+        ]);
+        let o = ms(&args, E);
+        assert_eq!(o.status.code(), Some(64));
+        let text = String::from_utf8(o.stdout).unwrap();
+        assert!(
+            text.contains("--json") && text.contains("--group-size 4"),
+            "{text}"
+        );
     }
 }

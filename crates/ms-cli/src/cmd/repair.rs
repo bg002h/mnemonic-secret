@@ -76,7 +76,7 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json."
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file or the stdout destination."
     )]
     pub out: Option<std::path::PathBuf>,
 
@@ -105,7 +105,7 @@ pub struct RepairArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE")]
@@ -293,7 +293,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             );
         } else if plate {
             eprintln!(
-                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE \
+                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE \
                  --no-engraving-card` with the hash type from your trusted wallet policy. \
                  Confirm the digest matches before use"
             );

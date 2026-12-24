@@ -308,6 +308,11 @@ one to get wrong.
 
 ## §4. `ms hashlock` (ms-cli 0.18.0)
 
+### Source amendment for `--random-phrase`
+
+This source is mutually exclusive with every other source. It draws 11 English BIP-39 words (121 bits) from the OS random source. These words have no checksum. A copying error can produce a different digest without an error, so compare the digest after transcription.
+
+The generated phrase requires a new `--out FILE` for the preimage. Neither `--out -` nor JSON alone meets that requirement. Refuse `--replace` and `--no-engraving-card`. Show the generated words on the card. The guessability warning and its JSON `warnings` entry apply to a supplied phrase only.
 ### §4.1 Sources — exactly one per invocation
 
 | source | meaning |

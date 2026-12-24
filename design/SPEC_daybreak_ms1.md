@@ -61,13 +61,12 @@ encrypt (e.g. '> file.txt' or '| age -e ...')` and the tk-1 R1 text (its `set -o
 toolkit's `secret_advisory.rs` carries the same four lines (section 9). They are final through WORDING_REVIEW
 row W1 (section 11). When it
 fires is unchanged, except as DP2 and DP3 change what stdout carries: the advisory fires exactly when
-stdout carries a secret. That includes an `--out` that names standard output as a stream: `--out` resolves
-(`metadata`) to a FIFO or character device with the device and inode of fd 1 (`/dev/stdout`, `/dev/fd/1`, a link
-to either). io-lib 0.1.3 `same_file` returns `None` for such a name, so it is not the test and `refuse_stdout_alias`
-does not refuse it. On every verb and mode that writes it (encode, repair, hashlock, split and combine, text or
-`--json`; decode), `<ADV>` fires once, after the write (T67; BRIAN-1 *What exists*). A regular file that stdout was
-redirected to is not such a stream: `--replace` writes a new file and without it the write is refused (exit 8), and
-`<ADV>` does not fire (T25). Each "`<ADV>` does not fire" in DP2, DP3 and DP5 reads "unless `--out` is such a stream".
+stdout carries a secret. This includes `--out /dev/stdout` and a descriptor alias of stdout.
+The named stream is identified independently of the kind of file descriptor 1 reaches.
+With stdout redirected to a regular file, `encode` and `split` write through the alias
+and print `<ADV>` once. The other verbs refuse that destination (exit 8). A regular
+file named directly does not become a stdout alias just because its inode matches.
+Each omission of `<ADV>` in DP2, DP3 and DP5 assumes the named output is not stdout.
 
 **DP2, `--out FILE` with `--json` on encode, split, repair and hashlock.** No refusal and no
 `--also-print-secret` flag (the patch's flag and its exit-8 refusal are not taken). With `--out FILE`
@@ -201,16 +200,17 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   regular file, a hard link, a block device, a symbolic link to one of them,
   and a dangling symbolic link."
   In ms 0.25.0 `out.rs` decides it, until constellation U5 moves ms to io-lib `existing`: the name is a
+  The ELOOP sample below is from glibc. On musl the message may read `Symbolic link loop`. Check the error number (40 on Linux) and exit 32 independently of the libc wording.
   stream when it, or a link on its symbolic-link chain, is a standard-stream alias above, or when it resolves
   (`metadata`) to a FIFO or a character device; it is a write failure when it resolves to a directory or a
   socket, or its chain loops (ELOOP); it is absent when `symlink_metadata` finds nothing; anything else
   exists, a dangling symlink included. A stream and a write failure skip this refusal and `create_new`: they
   go to `write_artifact` exactly as at base, with or without `--replace`, and print no `ms: replaced` line. A
-  stream is written into (`/dev/null` keeps base's exit 32, `Operation not permitted`, from io-lib 0.1.3,
-  until U5). A write failure exits 32 with the base R5 text, e.g.
+  stream is written into. With io-lib 0.1.7, writing to `/dev/null` succeeds (exit 0).
+  A write failure exits 32 with the base R5 text, e.g.
   `ms: cannot write the output: the --out file: Is a directory (os error 21)`, and never names `--replace`.
-  `split` and `hashlock --random` keep their base check: any entry at the name is refused (J8 *Never
-  replaced*).
+  `split` and `hashlock --random` refuse existing file entries. The explicit stdout
+  alias for `split` is a stream even when redirected to a regular file.
 - With `--replace`: the write proceeds through `write_artifact` (temp + rename, a symlink's target is
   replaced) and prints `ms: replaced <path>` (J8 D7, unchanged).
 - Without `--replace` the write is exclusive (`create_new`, 0600, the `write_artifact_create_new` path split uses):
@@ -562,8 +562,9 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T57 | 1.1 DP5, BRIAN-4 | O `do12_replace_never_lifts_a_same_file_refusal` | `ms decode --replace --out c.ms1 < c.ms1`: rc 8, stderr == the T15 text, c.ms1 unchanged; `ms combine --in s.txt --replace --out s.txt`: rc 8, the D6 text, s.txt unchanged; `ms decode --replace --out f < c.ms1 > f`: rc 8, the base stdout-alias text |
 | T58 | 1.1 BRIAN-1 | `out.rs` unit `exclusive_write_refuses_a_file_that_appeared_after_the_check` | the non-`--replace` write function on a path that exists (created after any early check): `Err(Refused)` whose message is the BRIAN-1 text for the verb given; the file is byte-identical afterwards |
 | T59 | 1.1 *What exists* | D `out_directory_socket_or_link_loop_is_a_write_failure` | `mkdir dd; ms encode --phrase - --out dd < p.txt`: rc 32; stderr contains `ms: cannot write the output: the --out file: Is a directory (os error 21)` and no `--replace`; the same with `--replace`: rc 32, no `ms: replaced`; `ln -s dl dl` then `--out dl`: rc 32, stderr contains `ms: cannot write the output: the --out file: ` and `(os error 40)`, the C library's text between them (glibc `Too many levels of symbolic links`, musl `Symbolic link loop`), no `--replace`; a bound Unix socket `so` as `--out so`: rc 32; `ms decode --out dd < c.ms1`: rc 32 |
-| T60 | 1.1 *What exists* | D `out_fifo_is_a_stream_written_without_replace` | `mkfifo ff`, a reader on ff, `ms encode --phrase - --out ff < p.txt`: rc 0; the reader gets `<C>\n`; stderr has no `ms: replaced` and no `already exists`; the same with `--replace`: rc 0, no `ms: replaced` |
-| T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 32 with `Operation not permitted (os error 1)` while ms-cli pins io-lib 0.1.3 (constellation U5 changes it) |
+| T60a | 1.1 *What exists* | FIFO mode | With io-lib 0.1.7 use an owned FIFO with no group or other access. Opening a named FIFO with mode 0644 and a waiting reader fails with exit 32. This check does not apply to the stdout stream alias. A device belonging to another user is also refused. |
+| T60 | 1.1 *What exists* | D `out_fifo_is_a_stream_written_without_replace` | `mkfifo -m 600 ff`, a reader on ff, `ms encode --phrase - --out ff < p.txt`: rc 0; the reader gets `<C>\n`; stderr has no `ms: replaced` and no `already exists`; the same with `--replace`: rc 0, no `ms: replaced` |
+| T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 0 with io-lib 0.1.7 |
 | T62 | 1.8 | D `verify_json_message_names_mnem` | `<JA>` on stdin, `ms verify - --json`: rc 0; stdout == `{"schema_version":"1","status":"valid","message":"valid mnem (japanese) (12 words, 51 chars)"}\n` |
 | T63 | 1.10 | D `passphrase_note_places` | `<PH>` on stdin, `ms split --phrase - -k 2 -n 3`: stderr has the 1.10 note exactly once, on the line after `share 3 of 3:`; the same with `--json`: once; `ms combine --in s.txt --to T --json` for T in phrase, entropy, ms1: stderr line 1 == the note; and `printf old > f; ms combine --in s.txt --replace --out f`: rc 0, stderr line 1 == `ms: replaced f`, line 2 == the note (Daybreak 2026-12-14, ms#78 review s1 I1) |
 | T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
@@ -794,7 +795,7 @@ run base 32 printf '%s\n' "$PH" > p.txt && mkdir dd && ms encode --phrase - --ou
 out stderr ms: cannot write the output: the --out file: Is a directory (os error 21)
 run base 32 printf '%s\n' "$PH" > p.txt && ln -s dl dl && ms encode --phrase - --out dl < p.txt
 out stderr ms: cannot write the output: the --out file: Too many levels of symbolic links (os error 40)
-run base 0 printf '%s\n' "$PH" > p.txt && mkfifo ff && { timeout 10 cat ff > got & } && ms encode --phrase - --out ff < p.txt && wait && cat got
+run base 0 printf '%s\n' "$PH" > p.txt && mkfifo -m 600 ff && { timeout 10 cat ff > got & } && ms encode --phrase - --out ff < p.txt && wait && cat got
 out stdout ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f
 run base 32 printf '%s\n' "$PH" > p.txt && ms encode --phrase - --out /dev/null < p.txt
 out stderr ms: cannot write the output: the --out file: Operation not permitted (os error 1)

@@ -75,7 +75,7 @@ fn inspect_long_hrp_short_data_is_exit_2() {
         assert_eq!(o.status.code(), Some(2), "{args:?}: {}", err_s(&o));
         assert_eq!(
             last_line(&err_s(&o)),
-            "error: string length 54 not in v0.1 set [50, 56, 62, 69, 75]",
+            "error: string length 54 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]",
             "{args:?}"
         );
     }
@@ -422,10 +422,10 @@ fn inspect_advisory_has_no_out_clause() {
 #[cfg(target_os = "linux")]
 #[test]
 fn terminal_advisory_names_the_screen() {
-    if !script_available() {
-        eprintln!("skipped: util-linux `script` is not on PATH");
-        return;
-    }
+    assert!(
+        script_available(),
+        "terminal test requires util-linux script on PATH"
+    );
     let dir = tempfile::tempdir().unwrap();
     let phrase_file = dir.path().join("p.txt");
     let card_file = dir.path().join("c.ms1");
@@ -707,7 +707,7 @@ fn long_code_checksum_error_names_no_repair() {
 /// The 1.9 seed-card line, byte for byte.
 const SEED_CARD_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// The 1.9 hashlock-plate line, byte for byte.
-const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
+const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
 /// The 1.9 share line, byte for byte.
 const SHARE_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// `<PL>`: the hashlock plate of the all-zero preimage.
