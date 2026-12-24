@@ -436,7 +436,7 @@ fn argv_ms1_no_verb_not_taken() {
     assert_eq!(r.code, 64, "{}", r.err);
     assert_eq!(r.out, "");
     // MSE-W1: the guard substituted, so no position is given.
-    let clap = "error: unrecognized subcommand (not echoed)\n\n  tip: a similar subcommand exists: 'gui-schema'\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n";
+    let clap = "error: unrecognized subcommand (not echoed)\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n";
     assert_eq!(r.err, format!("{}{}{clap}", wn(1, 50), ch_no_verb()));
     assert_no_value(&r, &[S]);
 }

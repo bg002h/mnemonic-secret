@@ -664,10 +664,10 @@ fn stdio_r73_leading_dash_remedy_out() {
 fn stdio_r74_leading_dash_remedy_short_flag() {
     let r = row("R74");
     assert_eq!(r.code, 64, "{r:?}");
+    // No tip on a numeric option (2026-12-24): `-k=-2` ends in a range error.
     assert!(
-        r.stderr.starts_with(
-            "error: unexpected argument at position 5 (not echoed)\n\n  tip: a value that begins with '-' is read as a flag; write it as -k=VALUE\n\nUsage: "
-        ),
+        r.stderr
+            .starts_with("error: unexpected argument at position 5 (not echoed)\n\nUsage: "),
         "{r:?}"
     );
 }

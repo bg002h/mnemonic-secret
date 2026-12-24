@@ -96,6 +96,17 @@ fn leading_dash_tip(cmd: &clap::Command, argv: &[String], pos: Option<usize>) ->
                     !flag.starts_with("--") && it.next() == Some(c) && it.next().is_none()
                 }))
     })?;
+    // No tip on a numeric option: `-k=-5` could only end in a range error.
+    let ty = opt.get_value_parser().type_id();
+    let numeric = [
+        std::any::TypeId::of::<u8>(),
+        std::any::TypeId::of::<u16>(),
+        std::any::TypeId::of::<u32>(),
+        std::any::TypeId::of::<usize>(),
+    ];
+    if numeric.iter().any(|n| ty == *n) {
+        return None;
+    }
     let path = opt
         .get_value_names()
         .is_some_and(|v| v.iter().any(|n| matches!(n.as_str(), "FILE" | "DIR")));
@@ -220,6 +231,20 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
             let _ = write!(m, "\n\n  tip: {t}");
         }
     }
+    // The same remedy when clap read the dashed value as flags and so found no value
+    // at all (`--in -h.txt`: `-h` is a flag of every verb).
+    if e.kind() == ErrorKind::InvalidValue && s(K::InvalidValue) == Some("") {
+        let flag = arg.and_then(|a| a.split([' ', '=']).next());
+        let at = argv.windows(2).position(|w| {
+            Some(w[0].as_str()) == flag
+                && w[1].len() > 2
+                && w[1].starts_with('-')
+                && !w[1].starts_with("--")
+        });
+        if let Some(t) = leading_dash_tip(cmd, argv, at.map(|i| i + 1)) {
+            let _ = write!(m, "\n\n  tip: {t}");
+        }
+    }
     let pv = list(K::ValidValue);
     if !pv.is_empty() {
         let _ = write!(m, "\n  [possible values: {}]", pv.join(", "));
@@ -230,6 +255,10 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
         (K::SuggestedValue, "value"),
     ] {
         let v = list(k);
+        // `-` is no misspelling of any command: what clap finds "similar" to it is noise.
+        if s(K::InvalidSubcommand) == Some("-") {
+            continue;
+        }
         if !v.is_empty() {
             let q: Vec<String> = v.iter().map(|x| format!("'{x}'")).collect();
             let (a, b, n) = if v.len() == 1 {
@@ -284,8 +313,7 @@ mod rv_tests {
         let tip = "tip: a value that begins with '-' is read as a flag; write it as";
         assert!(text(&["ms", "decode", "--in", "-lead.txt"])
             .contains(&format!("{tip} --in=VALUE or ./VALUE")));
-        assert!(text(&["ms", "split", "--in", "p", "-k", "-2", "-n", "3"])
-            .contains(&format!("{tip} -k=VALUE\n")));
+        assert!(!text(&["ms", "split", "--in", "p", "-k", "-2", "-n", "3"]).contains("tip:"));
         assert!(!text(&["ms", "decode", "-lead"]).contains("tip:"));
         assert!(!text(&["ms", "decode", "--in=x.txt", "-z"]).contains("tip:"));
         assert!(!text(&["ms", "decode", "x", "-z"]).contains("tip:"));
