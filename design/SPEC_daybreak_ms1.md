@@ -206,8 +206,8 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   socket, or its chain loops (ELOOP); it is absent when `symlink_metadata` finds nothing; anything else
   exists, a dangling symlink included. A stream and a write failure skip this refusal and `create_new`: they
   go to `write_artifact` exactly as at base, with or without `--replace`, and print no `ms: replaced` line. A
-  stream is written into (`/dev/null` keeps base's exit 32, `Operation not permitted`, from io-lib 0.1.3,
-  until U5). A write failure exits 32 with the base R5 text, e.g.
+  stream is written into. With io-lib 0.1.7, writing to `/dev/null` succeeds (exit 0).
+  A write failure exits 32 with the base R5 text, e.g.
   `ms: cannot write the output: the --out file: Is a directory (os error 21)`, and never names `--replace`.
   `split` and `hashlock --random` keep their base check: any entry at the name is refused (J8 *Never
   replaced*).
@@ -564,7 +564,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T59 | 1.1 *What exists* | D `out_directory_socket_or_link_loop_is_a_write_failure` | `mkdir dd; ms encode --phrase - --out dd < p.txt`: rc 32; stderr contains `ms: cannot write the output: the --out file: Is a directory (os error 21)` and no `--replace`; the same with `--replace`: rc 32, no `ms: replaced`; `ln -s dl dl` then `--out dl`: rc 32, stderr contains `ms: cannot write the output: the --out file: ` and `(os error 40)`, the C library's text between them (glibc `Too many levels of symbolic links`, musl `Symbolic link loop`), no `--replace`; a bound Unix socket `so` as `--out so`: rc 32; `ms decode --out dd < c.ms1`: rc 32 |
 | T60a | 1.1 *What exists* | FIFO mode | With io-lib 0.1.7 use an owned FIFO with no group or other access. Opening a named FIFO with mode 0644 and a waiting reader fails with exit 32. This check does not apply to the stdout stream alias. A device belonging to another user is also refused. |
 | T60 | 1.1 *What exists* | D `out_fifo_is_a_stream_written_without_replace` | `mkfifo -m 600 ff`, a reader on ff, `ms encode --phrase - --out ff < p.txt`: rc 0; the reader gets `<C>\n`; stderr has no `ms: replaced` and no `already exists`; the same with `--replace`: rc 0, no `ms: replaced` |
-| T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 32 with `Operation not permitted (os error 1)` while ms-cli pins io-lib 0.1.3 (constellation U5 changes it) |
+| T61 | 1.1 *What exists* | D `out_dev_null_is_not_an_existing_file` | `ms encode --phrase - --out /dev/null < p.txt`: stderr has no `already exists`; rc 0 with io-lib 0.1.7 |
 | T62 | 1.8 | D `verify_json_message_names_mnem` | `<JA>` on stdin, `ms verify - --json`: rc 0; stdout == `{"schema_version":"1","status":"valid","message":"valid mnem (japanese) (12 words, 51 chars)"}\n` |
 | T63 | 1.10 | D `passphrase_note_places` | `<PH>` on stdin, `ms split --phrase - -k 2 -n 3`: stderr has the 1.10 note exactly once, on the line after `share 3 of 3:`; the same with `--json`: once; `ms combine --in s.txt --to T --json` for T in phrase, entropy, ms1: stderr line 1 == the note; and `printf old > f; ms combine --in s.txt --replace --out f`: rc 0, stderr line 1 == `ms: replaced f`, line 2 == the note (Daybreak 2026-12-14, ms#78 review s1 I1) |
 | T64 | 1.7 | D `language_defaulted_only_in_phrase_mode` | `ms combine --in s.txt --to entropy --json` and `--to ms1 --json`: stdout has no `language_defaulted` key |
