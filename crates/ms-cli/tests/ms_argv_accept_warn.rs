@@ -568,7 +568,7 @@ fn argv_ms1_c3_hrp_filename_not_warned() {
     assert_eq!(r.code, 2);
     assert_eq!(
         r.err,
-        "error: string length 21 not in v0.1 set [50, 56, 62, 69, 75]\n"
+        "error: string length 21 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n"
     );
 }
 

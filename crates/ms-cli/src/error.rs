@@ -48,7 +48,7 @@ pub enum CliError {
     Bip39(bip39::Error),
     /// codex32 parse / BCH-checksum failure (delegated from ms_codec).
     Codex32(ms_codec::codex32::Error),
-    /// String length not in v0.1 set (delegated from ms_codec).
+    /// String length outside allowed lengths (delegated from ms_codec).
     UnexpectedStringLength { got: usize },
     /// Payload byte length mismatch (delegated from ms_codec).
     PayloadLengthMismatch { got: usize, tag: [u8; 4] },
@@ -121,7 +121,7 @@ impl CliError {
             CliError::Bip39(e) => friendly_bip39(e),
             CliError::Codex32(e) => friendly_codex32(e),
             CliError::UnexpectedStringLength { got } => {
-                format!("string length {} not in v0.1 set [50, 56, 62, 69, 75]", got)
+                format!("string length {} not in allowed lengths {:?}", got, ms_codec::decode::ALL_CARD_LENGTHS)
             }
             CliError::PayloadLengthMismatch { got, tag } => format!(
                 "tag {:?} payload length {} not in expected set [16, 20, 24, 28, 32]",
@@ -150,7 +150,7 @@ impl CliError {
         match self {
             CliError::UnexpectedStringLength { got } => Some(json!({
                 "got": got,
-                "allowed": [50, 56, 62, 69, 75],
+                "allowed": ms_codec::decode::ALL_CARD_LENGTHS,
             })),
             CliError::PayloadLengthMismatch { got, tag } => Some(json!({
                 "tag": std::str::from_utf8(tag).unwrap_or("<non-utf8>"),
@@ -376,6 +376,17 @@ pub type Result<T> = std::result::Result<T, CliError>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn length_error_reports_all_kinds() {
+        let err = CliError::UnexpectedStringLength { got: 52 };
+        let lengths = [50, 51, 56, 58, 62, 64, 69, 70, 75, 77];
+        assert_eq!(
+            err.details().unwrap()["allowed"],
+            serde_json::json!(lengths)
+        );
+        assert!(err.message().contains(&format!("{lengths:?}")));
+    }
 
     /// R13: every variant maps to its constellation class (exit-code spec §3).
     /// The match is exhaustive on purpose: a new variant fails to compile here

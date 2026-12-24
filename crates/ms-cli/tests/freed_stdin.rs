@@ -19,7 +19,7 @@
 //! rather than left implied** (R0 round 0's I-3). §6d binds `--in` on `derive`
 //! to the **ms1 positional**, and the positional is ms1-only — measured:
 //! `ms derive - < <a file holding a BIP-39 phrase>` exits 1 with
-//! `string length 82 not in v0.1 set [50, 56, 62, 69, 75]`. So an operator with
+//! `string length 82 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]`. So an operator with
 //! a paper seed phrase AND a passphrase — the recovery shape, not the card
 //! shape — has no one-command private form after P2. A private route DOES
 //! remain, and it is two commands; F-303 carries the one-command form.

@@ -75,7 +75,7 @@ fn inspect_long_hrp_short_data_is_exit_2() {
         assert_eq!(o.status.code(), Some(2), "{args:?}: {}", err_s(&o));
         assert_eq!(
             last_line(&err_s(&o)),
-            "error: string length 54 not in v0.1 set [50, 56, 62, 69, 75]",
+            "error: string length 54 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]",
             "{args:?}"
         );
     }
