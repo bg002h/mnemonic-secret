@@ -200,6 +200,7 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   regular file, a hard link, a block device, a symbolic link to one of them,
   and a dangling symbolic link."
   In ms 0.25.0 `out.rs` decides it, until constellation U5 moves ms to io-lib `existing`: the name is a
+  The ELOOP sample below is from glibc. On musl the message may read `Symbolic link loop`. Check the error number (40 on Linux) and exit 32 independently of the libc wording.
   stream when it, or a link on its symbolic-link chain, is a standard-stream alias above, or when it resolves
   (`metadata`) to a FIFO or a character device; it is a write failure when it resolves to a directory or a
   socket, or its chain loops (ELOOP); it is absent when `symlink_metadata` finds nothing; anything else
