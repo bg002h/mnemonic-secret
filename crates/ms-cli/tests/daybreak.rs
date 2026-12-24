@@ -1381,19 +1381,21 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
     std::fs::create_dir(d.path().join("dd")).unwrap();
     let args = ["encode", "--phrase", "-", "--out", "dd"];
     let o = ms_in(d.path(), &args, &format!("{PH}\n"));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     assert!(
-        err_s(&o)
+        stderr
             .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
         "{}",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
     let mut with = args.to_vec();
     with.push("--replace");
     let o = ms_in(d.path(), &with, &format!("{PH}\n"));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("ms: replaced"), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
+    assert!(!stderr.contains("ms: replaced"), "{}", stderr);
 
     std::os::unix::fs::symlink("dl", d.path().join("dl")).unwrap();
     let o = ms_in(
@@ -1401,20 +1403,21 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["encode", "--phrase", "-", "--out", "dl"],
         &format!("{PH}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     // The text after the prefix is the C library's own, and the errno number is the OS's
     // (ELOOP is 40 on Linux, 62 on macOS: `sys/errno.h`). Ask the OS what opening the loop
     // says, and expect that exact text.
     let loop_err = std::fs::File::open(d.path().join("dl")).unwrap_err();
     assert_eq!(loop_err.raw_os_error(), Some(libc::ELOOP), "{loop_err}");
     assert!(
-        err_s(&o).contains(&format!(
+        stderr.contains(&format!(
             "ms: cannot write the output: the --out file: {loop_err}"
         )),
         "{} (the OS says: {loop_err})",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
 
     let _sock = std::os::unix::net::UnixListener::bind(d.path().join("so")).unwrap();
     let o = ms_in(
@@ -1422,9 +1425,10 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["encode", "--phrase", "-", "--out", "so"],
         &format!("{PH}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("already exists"), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
+    assert!(!stderr.contains("--replace"), "{}", stderr);
+    assert!(!stderr.contains("already exists"), "{}", stderr);
 
     // P6 leg: `ms decode --out dd < c.ms1` is a write failure too.
     let o = ms_in(
@@ -1432,14 +1436,15 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["decode", "--out", "dd"],
         &format!("{ZERO_CARD}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     assert!(
-        err_s(&o)
+        stderr
             .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
         "{}",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
 }
 
 /// T60 (spec 1.1 *What exists*), plan row P5-16. Mutant: `Path::exists` used (a FIFO refused, exit 8).
