@@ -464,6 +464,11 @@ fn is_valid_env_name(name: &str) -> bool {
     chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
+/// The refusal for a name that fails `is_valid_env_name`. Deep read 2026-12-25: it names the rule
+/// and never the name, which may be a passphrase typed after `@env:` by mistake.
+const BAD_ENV_NAME: &str = "--passphrase: invalid env-var name after @env: (it must be capitals, \
+     digits and `_`, not beginning with a digit; it is not repeated here)";
+
 /// The `--passphrase` checks judged from the command line alone (R2: 64
 /// before any input is read): one passphrase source, and an `@env:` NAME of
 /// the accepted form.
@@ -481,9 +486,7 @@ pub(crate) fn check_usage(
     if source(value, stdin_flag, admitted) == PassphraseSource::Env {
         let var = value.unwrap_or("").strip_prefix(ENV_PREFIX).unwrap_or("");
         if !is_valid_env_name(var) {
-            return Err(CliError::Usage(format!(
-                "--passphrase: invalid env-var name `{var}`"
-            )));
+            return Err(CliError::Usage(BAD_ENV_NAME.into()));
         }
     }
     Ok(())
@@ -495,9 +498,7 @@ fn resolve_env(value: &str) -> Result<Zeroizing<String>> {
     let var = value.strip_prefix(ENV_PREFIX).unwrap_or(value);
     if !is_valid_env_name(var) {
         // Judged from the command line alone: a usage error (64).
-        return Err(CliError::Usage(format!(
-            "--passphrase: invalid env-var name `{var}`"
-        )));
+        return Err(CliError::Usage(BAD_ENV_NAME.into()));
     }
     let mut v = std::env::var(var)
         .map(Zeroizing::new)

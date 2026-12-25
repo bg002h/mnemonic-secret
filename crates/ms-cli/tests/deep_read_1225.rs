@@ -78,6 +78,31 @@ fn combine(shares: &[String], extra: &[&str]) -> Output {
     ms(&args, &shares.join("\n"))
 }
 
+// --- ms-env-name-echoed ---
+
+#[test]
+fn env_name_rejected_is_not_printed() {
+    let phrase = format!("{}about", "abandon ".repeat(11));
+    for name in ["my_pp", "correct horse", "Tr3zor!", "1ABC", ""] {
+        let value = format!("@env:{name}");
+        let o = Command::cargo_bin("ms")
+            .unwrap()
+            .args(["derive", "-", "--passphrase", &value])
+            .env("my_pp", "x")
+            .write_stdin(phrase.clone())
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(64), "{name:?}: {}", err_s(&o));
+        assert_eq!(
+            err_s(&o),
+            "error: --passphrase: invalid env-var name after @env: (it must be capitals, digits \
+             and `_`, not beginning with a digit; it is not repeated here)\n",
+            "{name:?}"
+        );
+        assert_eq!(out_s(&o), "", "{name:?}");
+    }
+}
+
 // --- ms-combine-damaged-share-not-told-to-omit ---
 
 #[test]
