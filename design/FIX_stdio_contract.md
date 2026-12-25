@@ -353,7 +353,7 @@ New file `crates/ms-cli/tests/stdio_contract.rs`, one test per R row, named `std
 `stdio_r9_gen_man_out_dash_is_a_directory`, `stdio_r10_same_file_refused_encode`,
 `stdio_r11_same_file_refused_symlink`, `stdio_r12_same_file_refused_hard_link`,
 `stdio_r13_same_file_refused_split`, `stdio_r13b_same_file_before_k_n`, `stdio_r14_same_file_refused_repair`,
-`stdio_r15_same_file_refused_hashlock`, `stdio_r16_stdin_is_never_the_same_file`,
+`stdio_r15_same_file_refused_hashlock`, `stdio_r16_stdin_alias_refused`,
 `stdio_r17_replaced_line_spec_row`, `stdio_r18_replaced_line_first`, `stdio_r19_no_replaced_line_for_a_new_file`,
 `stdio_r20_replaced_path_single_quoted`, `stdio_r21_replaced_leading_dash_gets_dot_slash`,
 `stdio_r22_replaced_unprintable_path_named_by_flag`, `stdio_r23_replaced_symlink_named_as_given`,
