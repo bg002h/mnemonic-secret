@@ -128,3 +128,63 @@ fn inspect_v01_single_string_still_works() {
         .stdout(predicate::str::contains("threshold: 0"))
         .stdout(predicate::str::contains("OK: would decode"));
 }
+
+/// A threshold=2 share under another prefix, which `combine` refuses.
+fn a_foreign_share(index: Fe) -> String {
+    let mut data = vec![0x00u8];
+    data.extend_from_slice(&[0xAAu8; 16]);
+    Codex32String::from_seed("cl", 2, "tst7", index, &data)
+        .unwrap()
+        .to_string()
+}
+
+fn inspect(share: &str, extra: &[&str]) -> std::process::Output {
+    Command::cargo_bin("ms")
+        .unwrap()
+        .args(["inspect", "-"])
+        .args(extra)
+        .write_stdin(share.to_string())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn inspect_share_foreign_prefix_would_not_combine() {
+    for share in [
+        a_foreign_share(Fe::P),
+        a_foreign_share(Fe::P).to_uppercase(),
+    ] {
+        let out = inspect(&share, &[]);
+        assert_eq!(out.status.code(), Some(2));
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.starts_with(
+                "FAIL: would NOT combine\n    reason: wrong-hrp (HRP is not \"ms\")\n\n"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("OK:"), "{text}");
+    }
+}
+
+#[test]
+fn inspect_share_foreign_prefix_json() {
+    let out = inspect(&a_foreign_share(Fe::P), &["--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let v: Value = serde_json::from_slice(&out.stdout).expect("valid json");
+    assert_eq!(v["would_decode"], false);
+    assert_eq!(v["would_combine"], false);
+    assert_eq!(v["failure_reasons"], serde_json::json!(["wrong-hrp"]));
+    assert_eq!(v["report"]["hrp"], "cl");
+}
+
+#[test]
+fn inspect_share_foreign_prefix_prints_before_index_s() {
+    let out = inspect(&a_foreign_share(Fe::S), &["--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let v: Value = serde_json::from_slice(&out.stdout).expect("valid json");
+    assert_eq!(
+        v["failure_reasons"],
+        serde_json::json!(["wrong-hrp", "share-index-secret"])
+    );
+}

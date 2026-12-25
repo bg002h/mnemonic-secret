@@ -166,8 +166,11 @@ pub(crate) fn resolve_secret_payload(
             // SAFETY: third-party-blocked — `bip39::Mnemonic` has no Drop+
             // Zeroize; tracked at FOLLOWUP `rust-bip39-mnemonic-zeroize-upstream`
             // (companion of the mnemonic-toolkit cycle entry).
-            let mnemonic = Mnemonic::parse_in(lang, phrase.as_str())
-                .map_err(|e| phrase_parse_error(e, in_path, verb))?;
+            let mnemonic = Mnemonic::parse_in(lang, phrase.as_str()).map_err(|e| {
+                let capital = capital_word(&e, lang, phrase.as_str());
+                let plain = phrase_parse_error(e, in_path, verb);
+                capital.map_or(plain, CliError::Bip39Capital)
+            })?;
             (
                 // F-579: NOT `mnemonic.to_entropy()`. That calls
                 // `to_entropy_array`, which RE-DETECTS the language with
@@ -402,6 +405,23 @@ fn phrase_parse_error(e: bip39::Error, in_path: Option<&std::path::Path>, verb: 
         );
     }
     CliError::Bip39(e)
+}
+
+/// Deep read 2026-12-25: the number (from 1) of the word `parse_in` did not know, when it has a
+/// capital and is known in lower case. The phrase is refused either way.
+fn capital_word(e: &bip39::Error, lang: Language, phrase: &str) -> Option<usize> {
+    let bip39::Error::UnknownWord(i) = *e else {
+        return None;
+    };
+    let word = phrase.split_whitespace().nth(i)?;
+    if !word.chars().any(char::is_uppercase) {
+        return None;
+    }
+    let lower = zeroize::Zeroizing::new(phrase.to_lowercase());
+    match Mnemonic::parse_in(lang, lower.as_str()) {
+        Err(bip39::Error::UnknownWord(j)) if j == i => None,
+        _ => Some(i + 1),
+    }
 }
 
 /// One POSIX single-quoted shell word: `'` + `s` + `'`, each `'` in `s` written `'\''`.

@@ -333,6 +333,12 @@ Codec `TooManyErrors` Display, and so the CLI line, exactly:
 `error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both`
 The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW row W2.
 
+Deep read 2026-12-25. When the string's `?` are one unbroken run of 9 to 13 and the codec returns
+`TooManyErrors`, `ms repair` (the CLI only; the codec's Display is unchanged) prints instead, exit 2, stdout empty:
+`error: <n> unreadable characters in a row: this version of ms does not do this repair (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 can correct up to 13 unreadable characters in a row: keep it.`
+`<n>` is the run's length. BIP-93 ("up to 13 consecutive erasures") gives the bound for the short code, which every
+ms1 card length uses. The JSON kind stays `TooManyErrors` and `details` stay `{"bound": 8}`. No repair is added.
+
 Daybreak 2026-12-14 (MS1-W4, walk ruling "Name the length"). When repair cannot correct a string (the case
 above, or `?` it cannot fill) and the string's length is no card length for its kind, repair prints instead,
 exit 2, stdout empty:
@@ -350,9 +356,16 @@ strict verb's checksum error points to repair, 1.19). A string whose length is i
 ten lengths, so a 50-character share with one extra character is 51 and keeps it) and a single whose extra or
 missing character is the 10th or 11th (its kind then reads wrongly) when their length is in the list they read
 (FOLLOWUPS F5); a share of any other length gets the text above with the ten lengths. `ms combine`'s per-share
-note (`note_failing_checksums`, `src/cmd/combine.rs`) treats `NoCardLength` like `TooManyErrors`: a share that
-repair cannot correct prints `note: share <i> of <n> does not pass its checksum, with more errors than `ms
-repair` can correct`, as at base, and never `is not an ms1 share string` (T74). Final through WORDING_REVIEW row W5.
+note (`note_failing_checksums`, `src/cmd/combine.rs`) names the length as repair does (deep read 2026-12-25): a
+share for which repair gives `NoCardLength` prints `note: share <i> of <n>: ` followed by the text above; one for
+which it gives `TooManyErrors` prints `note: share <i> of <n> does not pass its checksum, with more errors than
+`ms repair` can correct`. Neither prints `is not an ms1 share string` (T74). A share with a sound checksum and a
+length no card has gets no note, as before. Final through WORDING_REVIEW row W5. After these notes, when the
+shares that got none combine on their own, one line more says `note: the other shares are enough without share
+<i>: leave share <i> out and run `ms combine` again` (for several: `shares <i> and <j>`, `shares <i>, <j> and
+<k>`). `ms` drops no share itself. Exactly K shares of two sets with one id can combine, to a secret of neither set:
+when the shares without a note are exactly K, the line is printed only if a noted share agrees, in all but a third of
+its characters, with the share that they make at an index none of them has. More than K have checked each other.
 
 ### 1.16 MS-16 (feature): `?` erasures in `ms repair`
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a
@@ -363,7 +376,8 @@ repair` can correct`, as at base, and never `is not an ms1 share string` (T74). 
   `error: wrong HRP: got "m?", expected "ms"`.
 - A filled result is never exit 0: exit 20 (or 22), `verdict: candidate`, each filled position
   reported with `was` `?` (text: `'?' -> '<now>'`), and the UNVERIFIED line of 1.9.
-- 9 or more `?`, or `?` plus a substitution: exit 2, the 1.15 text. A wrong length: exit 2, the 1.15
+- 9 or more `?`, or `?` plus a substitution: exit 2, the 1.15 text, except that one unbroken run of 9 to 13
+  `?` (and no other `?`) prints the 1.15 long-gap text (deep read 2026-12-25). A wrong length: exit 2, the 1.15
   wrong-length text (Daybreak 2026-12-14, MS1-W4).
 - Every other verb (decode, verify, inspect, combine, derive, hashlock) refuses `?` with exit 2 and
   `error: invalid character '?' (not in codex32 alphabet)`, in either case. (Base and the patch print that
@@ -551,7 +565,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T40 | 1.16 | codec `bughunt_t.rs::bughunt_ms_t1_question_mark_erasure`, `bughunt_ms_t1b_eight_erasures_recovered` | 1 and 8 `?` recovered |
 | T41 | 1.16 | D `missing_share_symbols_produce_an_unverified_candidate_only` | 8 `?` at positions 6-13 of `<C>`: rc 20; JSON 8 `corrected_positions` each `was` `"?"`, `now` `"q"`; never rc 0 |
 | T42 | 1.16 | D `eight_erasures_plus_one_substitution_is_never_exit_0` | `ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p` and `ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f`: rc 2 and stderr == the 1.15 text + `\n`, for both strings (measured on the patch: rc 2, both) |
-| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2, stderr == the 1.15 text + `\n`; `ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7` (49, one `?`): rc 2, stderr == the T70 text for 49 |
+| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?` in a row: rc 2, stderr == the 1.15 long-gap text for 9 + `\n` (deep read 2026-12-25); `ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7` (49, one `?`): rc 2, stderr == the T70 text for 49 |
 | T44 | 1.16 | K `erasures_are_explicit_even_when_the_missing_symbol_was_zero` | as the patch |
 | T45 | 1.16 | D `strict_verbs_name_question_mark_as_invalid_character` | `ms decode -` with `ms10entrs?qqq…v7f`: rc 2, stderr == `error: invalid character '?' (not in codex32 alphabet)\n`; same for verify, inspect; the uppercase `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on `ms combine -`, `ms derive -` and `ms hashlock --kind sha256 --in -`: rc 2, stderr's last line == `error: invalid character '?' (not in codex32 alphabet)` |
 | T46 | 1.17 | D `split_help_states_the_k_bound` | `ms split --help` contains `Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.` |
@@ -583,7 +597,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T71 | 1.15 (MS1-W4) | D `repair_wrong_length_lists_the_kinds_lengths` | `ms repair --ms1 -`, stdin `ms10entrsqgqsqqqqqqqqqqqqqqqqqxqqqqqqqqj9tawneveyd9j` (`<JA>` with an `x` added, 52): rc 2, stderr == `error: 52 characters is not a length this card can have (51, 58, 64, 70 or 77): a character is extra or missing (look for a correction mark)\n`; stdin `ms10hashsqvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqqqqqqqqqqqqqqqqqqqqqqhw8rk80wzr5sk` (`<PL>` with an `x` added, 76): rc 2, stderr == `error: 76 characters is not a length this card can have (75): a character is extra or missing (look for a correction mark)\n` |
 | T72 | 1.15 (MS1-W4) | D `prefix_substitution_on_a_mnem_card_still_repairs` | `ms repair --ms1 -`, stdin `ms10entrsqqqsqqqqqqqqqqqqqqqqqqqqqqqqqj9tawneveyd9j` (`<JA>` with its `g` read as `q`: 51, an Entr prefix): rc 20; stdout's last line == `<JA>` |
 | T73 | 1.19 (MS1-W1) | D `checksum_error_points_to_repair` | stdin `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7xf`, `ms verify -` and `ms decode -`: rc 2, stderr == `error: BCH checksum invalid (short code); engraving error or transcription typo; ms repair --ms1 - may fix it\n`; `ms repair --help` contains `Type ? for each character after ms1 that you cannot read (up to 8, and then every other character must be right), or let repair fix up to 4 changed characters.` |
-| T74 | 1.15 (MS1-W4) | D `combine_note_for_a_wrong_length_share` | s.txt holds a 2-of-3 share of `<PH>` with its last character removed, then a whole share: `ms combine --in s.txt`: rc 2; stderr's first line == `note: share 1 of 2 does not pass its checksum, with more errors than `ms repair` can correct` |
+| T74 | 1.15 (MS1-W4) | D `combine_note_for_a_wrong_length_share` | s.txt holds a 2-of-3 share of `<PH>` with its last character removed, then a whole share: `ms combine --in s.txt`: rc 2; stderr's first line == `note: share 1 of 2: 49 characters is not a length this card can have (50, 51, 56, 58, 62, 64, 69, 70, 75 or 77): a character is extra or missing (look for a correction mark)`, and `ms repair` of that share prints the same sentence |
 | T75 | 1.19 (MS1-W1) | D `long_code_checksum_error_names_no_repair` | stdin `ms1` + 123 `q` (126 characters), `ms inspect -`: rc 2, stderr == `error: BCH checksum invalid (long code); engraving error or transcription typo\n` |
 
 ## 8. Plan inputs (not a plan)

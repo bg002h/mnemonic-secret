@@ -46,6 +46,9 @@ pub enum CliError {
     StdoutIsOut(String),
     /// BIP-39 phrase parse / checksum failure.
     Bip39(bip39::Error),
+    /// A phrase word `encode` did not know only because of a capital letter: the
+    /// word's number, counted from 1. Kind and exit code as `Bip39`.
+    Bip39Capital(usize),
     /// codex32 parse / BCH-checksum failure (delegated from ms_codec).
     Codex32(ms_codec::codex32::Error),
     /// String length outside allowed lengths (delegated from ms_codec).
@@ -75,6 +78,7 @@ impl CliError {
         match self {
             CliError::BadInput(_)
             | CliError::Bip39(_)
+            | CliError::Bip39Capital(_)
             | CliError::Codex32(_)
             | CliError::UnexpectedStringLength { .. }
             | CliError::PayloadLengthMismatch { .. }
@@ -96,7 +100,7 @@ impl CliError {
             CliError::Refused(_) | CliError::StdoutIsOut(_) => "Refused",
             CliError::Io(_) | CliError::OutputWrite(_) => "Io",
             CliError::Internal(_) => "Internal",
-            CliError::Bip39(_) => "Bip39",
+            CliError::Bip39(_) | CliError::Bip39Capital(_) => "Bip39",
             CliError::Codex32(_) => "Codex32",
             CliError::UnexpectedStringLength { .. } => "UnexpectedStringLength",
             CliError::PayloadLengthMismatch { .. } => "PayloadLengthMismatch",
@@ -119,6 +123,10 @@ impl CliError {
             | CliError::StdoutIsOut(m)
             | CliError::OutputWrite(m) => m.clone(),
             CliError::Bip39(e) => friendly_bip39(e),
+            CliError::Bip39Capital(word) => format!(
+                "unknown BIP-39 word: word number {word} has a capital letter (counted from 1; \
+                 type the words in lower case)"
+            ),
             CliError::Codex32(e) => friendly_codex32(e),
             CliError::UnexpectedStringLength { got } => {
                 format!("string length {} not in allowed lengths {:?}", got, ms_codec::decode::ALL_CARD_LENGTHS)
@@ -403,6 +411,7 @@ mod tests {
             (CliError::OutputWrite("x".into()), x::IO),
             (CliError::StdoutIsOut("x".into()), x::REFUSED),
             (CliError::Bip39(bip39::Error::BadWordCount(0)), x::INVALID),
+            (CliError::Bip39Capital(1), x::INVALID),
             (
                 CliError::Codex32(ms_codec::codex32::Error::InvalidChar('!')),
                 x::INVALID,
@@ -464,6 +473,7 @@ mod tests {
             CliError::OutputWrite(_) => x::IO,
             CliError::StdoutIsOut(_) => x::REFUSED,
             CliError::Bip39(_) => x::INVALID,
+            CliError::Bip39Capital(_) => x::INVALID,
             CliError::Codex32(_) => x::INVALID,
             CliError::UnexpectedStringLength { .. } => x::INVALID,
             CliError::PayloadLengthMismatch { .. } => x::INVALID,

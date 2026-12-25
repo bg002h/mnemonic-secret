@@ -9,6 +9,7 @@
 
 use bip39::{Language, Mnemonic};
 use clap::{Args, ValueEnum};
+use ms_codec::codex32::{Codex32String, Fe};
 use ms_codec::{Payload, Tag};
 use serde_json::to_string;
 use zeroize::Zeroizing;
@@ -326,6 +327,8 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
 /// a correction. The error itself, its kind and exit code are unchanged.
 fn note_failing_checksums(shares: &[String]) {
     let n = shares.len();
+    // Places (from 1) of the shares that got a note.
+    let mut noted: Vec<usize> = Vec::new();
     for (i, share) in shares.iter().enumerate() {
         let what = match ms_codec::correct_codeword(share) {
             Ok((corrected, fixes)) => {
@@ -343,7 +346,13 @@ fn note_failing_checksums(shares: &[String]) {
             {
                 continue;
             }
-            Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
+            // Deep read 2026-12-25: name the length, in the words `ms repair` prints.
+            Err(e @ ms_codec::Error::NoCardLength { .. }) => {
+                eprintln!("note: share {} of {n}: {e}", i + 1);
+                noted.push(i + 1);
+                continue;
+            }
+            Err(ms_codec::Error::TooManyErrors { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
             }
             Err(ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChar(_))) => {
@@ -353,7 +362,87 @@ fn note_failing_checksums(shares: &[String]) {
             Err(_) => "is not an ms1 share string",
         };
         eprintln!("note: share {} of {n} {what}", i + 1);
+        noted.push(i + 1);
     }
+    note_shares_to_leave_out(shares, &noted);
+}
+
+/// Deep read 2026-12-25: when the shares that got no note are enough and of one set, say which to
+/// leave out. `ms` leaves none out itself; the secret this trial recovers is dropped (and wiped) at once.
+fn note_shares_to_leave_out(shares: &[String], noted: &[usize]) {
+    if noted.is_empty() {
+        return;
+    }
+    let mut rest = crate::parse::LockedInput::shares();
+    for (i, share) in shares.iter().enumerate() {
+        if !noted.contains(&(i + 1)) {
+            rest.push_share(share.clone());
+        }
+    }
+    if ms_codec::combine_shares(&rest).is_err() || !are_of_one_set(shares, noted, &rest) {
+        return;
+    }
+    let places: Vec<String> = noted.iter().map(usize::to_string).collect();
+    let which = match places.split_last() {
+        Some((last, head)) if !head.is_empty() => {
+            format!("shares {} and {last}", head.join(", "))
+        }
+        _ => format!("share {}", places.concat()),
+    };
+    eprintln!(
+        "note: the other shares are enough without {which}: leave {which} out and run \
+         `ms combine` again"
+    );
+}
+
+/// Are the shares of `rest`, which combine, of one set? Exactly K shares of two sets with one id can
+/// combine too, to a secret of neither. More than K have checked each other. For exactly K a noted
+/// share must bear them out: at an index that none of them has they make a share which it matches in
+/// all but a third of the characters (chance gives a match in about one of 32).
+fn are_of_one_set(shares: &[String], noted: &[usize], rest: &[String]) -> bool {
+    // `rest` combined, so each string is `ms1`, the threshold digit, four characters of id, the index.
+    if rest.len() > usize::from(rest[0].as_bytes()[3] - b'0') {
+        return true;
+    }
+    let Ok(set) = rest
+        .iter()
+        .map(|s| Codex32String::from_string(s.to_ascii_lowercase()))
+        .collect::<std::result::Result<Vec<_>, _>>()
+    else {
+        return false;
+    };
+    let has = |c: char| {
+        rest.iter()
+            .any(|s| s[8..9].eq_ignore_ascii_case(&c.to_string()))
+    };
+    "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        .chars()
+        .filter(|&c| !has(c))
+        .filter_map(|c| Codex32String::interpolate_at(&set, Fe::from_char(c).ok()?).ok())
+        .any(|made| {
+            let made = Zeroizing::new(made.to_string());
+            noted
+                .iter()
+                .any(|&place| changes_at_most(&shares[place - 1], &made, made.len() / 3))
+        })
+}
+
+/// Do at most `most` changed, missing or extra characters turn `a` into `b`, in either case?
+fn changes_at_most(a: &str, b: &str, most: usize) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len().abs_diff(b.len()) > most {
+        return false;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diagonal = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.iter().enumerate() {
+            let kept = diagonal + usize::from(!x.eq_ignore_ascii_case(y));
+            diagonal = row[j + 1];
+            row[j + 1] = kept.min(diagonal + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()] <= most
 }
 
 /// stderr line for `--to entropy` on a preimage share set, text mode only.

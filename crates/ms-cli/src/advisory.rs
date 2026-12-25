@@ -1,7 +1,7 @@
 //! Inline-secret argv-leak advisory (ported from mnemonic-toolkit's
-//! `secret_advisory`). ms-cli `process_hardening` blocks cross-UID
-//! `/proc/$PID/cmdline` reads, but same-UID exposure remains for inline secrets;
-//! this warns and points at the stdin/`-` alternative.
+//! `secret_advisory`). `/proc/$PID/cmdline` is readable by every user of the
+//! machine (`process_hardening` does not change that), so an inline secret is
+//! exposed while ms runs; this warns and points at the stdin/`-` alternative.
 //!
 //! Also provides the output-class advisory helper, a byte-for-byte duplicate of
 //! mnemonic-toolkit's `secret_advisory::emit_output_class_advisory`. Cross-repo

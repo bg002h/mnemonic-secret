@@ -185,7 +185,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             }
             Err(
                 e @ (ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }),
-            ) => return Err(e.into()),
+            ) => return Err(uncorrected_error(&original, e)),
             Err(e) => match (correct_only(&original), &e) {
                 (Some(c), ms_codec::Error::IsShareNotSingleString { threshold, index })
                     if !index.eq_ignore_ascii_case(&'s') =>
@@ -340,6 +340,37 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
         bits |= Bits::INVALID;
     }
     Ok(bits.to_exit_code())
+}
+
+/// The length of the run when the `?` of `s` are one unbroken run of 9 to 13: more than this
+/// version fills (8), within what BIP-93 says the short codex32 code corrects when consecutive
+/// (13; every ms1 card length is short).
+fn long_erasure_run(s: &str) -> Option<usize> {
+    let first = s.find('?')?;
+    let last = s.rfind('?')?;
+    let run = &s.as_bytes()[first..=last];
+    (run.iter().all(|&c| c == b'?') && (9..=13).contains(&run.len())).then_some(run.len())
+}
+
+/// The error for a string that was not corrected. A long run of `?` is not called
+/// uncorrectable: the plate may still be recoverable. Kind and details are unchanged.
+fn uncorrected_error(original: &str, e: ms_codec::Error) -> CliError {
+    let mut out = CliError::from(e);
+    if let Some(n) = long_erasure_run(original) {
+        if let CliError::FormatViolation {
+            underlying_kind: "TooManyErrors",
+            message,
+            ..
+        } = &mut out
+        {
+            *message = format!(
+                "{n} unreadable characters in a row: this version of ms does not do this repair \
+                 (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 \
+                 codex32 can correct up to 13 unreadable characters in a row: keep it."
+            );
+        }
+    }
+    out
 }
 
 /// BCH correction alone, for a string `decode_with_correction` corrected and then refused at

@@ -51,6 +51,7 @@ fn no_card_length(n: usize, list: &str) -> String {
 }
 
 const UNCORRECTABLE: &str = "error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both\n";
+const LONG_GAP_9: &str = "error: 9 unreadable characters in a row: this version of ms does not do this repair (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 can correct up to 13 unreadable characters in a row: keep it.\n";
 
 /// T37 (spec 1.13), plan row P2-04. Mutants: the panic mapped to exit 2 (text says 54 instead of
 /// 13); `catch_unwind` around the parse. Plan leg of T37: the other verbs keep their base exit-2
@@ -214,9 +215,18 @@ fn combine_note_for_a_wrong_length_share() {
         .unwrap();
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     let first = err_s(&o).lines().next().unwrap_or("").to_string();
+    // The length is named as `ms repair` names it for the same share (deep read 2026-12-25).
     assert_eq!(
         first,
-        "note: share 1 of 2 does not pass its checksum, with more errors than `ms repair` can correct"
+        "note: share 1 of 2: 49 characters is not a length this card can have (50, 51, 56, 58, 62, 64, 69, 70, 75 or 77): a character is extra or missing (look for a correction mark)"
+    );
+    let repair = ms(&["repair", "--ms1", "-"], short);
+    assert_eq!(
+        err_s(&repair),
+        format!(
+            "error: {}\n",
+            first.strip_prefix("note: share 1 of 2: ").unwrap()
+        )
     );
     assert!(
         !err_s(&o).contains("is not an ms1 share string"),
@@ -779,7 +789,8 @@ fn nine_erasures_or_wrong_length_is_uncorrectable() {
     let o = ms(&["repair", "--ms1", "-"], &nine);
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     assert_eq!(out_s(&o), "");
-    assert_eq!(err_s(&o), UNCORRECTABLE);
+    // Nine in a row is a long gap (deep read 2026-12-25), not "uncorrectable".
+    assert_eq!(err_s(&o), LONG_GAP_9);
 
     let o = ms(
         &["repair", "--ms1", "-"],
