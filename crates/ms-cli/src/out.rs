@@ -494,14 +494,7 @@ pub(crate) fn write_artifact_create_new(
         // R4: remove the partial file this run created (the same file the handle
         // holds), so a retry is not refused as "already exists".
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if let (Ok(h), Ok(n)) = (f.metadata(), std::fs::symlink_metadata(path)) {
-                if (h.dev(), h.ino()) == (n.dev(), n.ino()) {
-                    let _ = std::fs::remove_file(path);
-                }
-            }
-        }
+        remove_partial(path, &f);
         return Err(write_failure(path, &e, &Before::Absent));
     }
     Ok(())
@@ -1025,4 +1018,28 @@ mod stdout_name_tests {
         std::fs::write(&f, "x").unwrap();
         assert!(!names_stdout_stream_as(&f, Some((1, 2))));
     }
+}
+
+#[cfg(unix)]
+fn remove_partial(path: &Path, f: &std::fs::File) {
+    use std::os::unix::fs::MetadataExt;
+    if let (Ok(h), Ok(n)) = (f.metadata(), std::fs::symlink_metadata(path)) {
+        if (h.dev(), h.ino()) == (n.dev(), n.ino()) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn partial_cleanup_preserves_a_replaced_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out");
+    let f = std::fs::File::create(&path).unwrap();
+    std::fs::rename(&path, dir.path().join("old")).unwrap();
+    std::fs::write(&path, b"replacement").unwrap();
+    remove_partial(&path, &f);
+    assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
+    remove_partial(&dir.path().join("old"), &f);
+    assert!(!dir.path().join("old").try_exists().unwrap());
 }
