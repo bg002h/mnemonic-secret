@@ -321,7 +321,7 @@ fn encode_ms1_string(data_with_checksum: &[u8]) -> String {
 /// correction-detail vector is in ascending `position` order; an empty
 /// vector means the input was already a valid codeword.
 pub fn decode_with_correction(s: &str) -> Result<(Tag, Payload, Vec<CorrectionDetail>)> {
-    let (corrected_str, details) = correct_checksum(s)?;
+    let (corrected_str, details) = correct_codeword(s)?;
     if details.is_empty() {
         // Already a valid codeword; pass the ORIGINAL through to the existing
         // decoder (so its case rules see what the caller typed).
@@ -345,8 +345,10 @@ pub fn decode_with_correction(s: &str) -> Result<(Tag, Payload, Vec<CorrectionDe
 /// strings that [`decode`] refuses by design but whose checksum is the same
 /// BIP-93 short code: chiefly one share of a K-of-N set (threshold `2`..`9`),
 /// which `decode` routes to [`Error::IsShareNotSingleString`]. It checks only
-/// the HRP, the alphabet and the checksum: it does not check the string's
-/// length, threshold, share index or payload.
+/// the HRP, the alphabet, the checksum and that the string has a card length
+/// ([`ALL_CARD_LENGTHS`]): it does not check the threshold, share index or
+/// payload. A valid codeword of any other length is refused, because no ms1
+/// secret has that length.
 ///
 /// **A corrected string is an unverified candidate.** A bounded-distance
 /// substitution correction can land on a DIFFERENT valid codeword (BIP-93:
@@ -358,6 +360,19 @@ pub fn decode_with_correction(s: &str) -> Result<(Tag, Payload, Vec<CorrectionDe
 /// mixed-case string), [`Error::TooManyErrors`] when the errors exceed what the code corrects, or
 /// [`Error::NoCardLength`] instead when the string's length is no card length for its kind.
 pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
+    let (corrected, details) = correct_codeword(s)?;
+    if !ALL_CARD_LENGTHS.contains(&corrected.len()) {
+        return Err(Error::NoCardLength {
+            got: s.len(),
+            allowed: ALL_CARD_LENGTHS,
+        });
+    }
+    Ok((corrected, details))
+}
+
+/// [`correct_checksum`] without the length rule, for [`decode_with_correction`], whose `decode`
+/// step applies its own.
+fn correct_codeword(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     // BIP-93 case rule, before anything is corrected: a mixed-case string is refused.
     refuse_mixed_case(s)?;
     // Parse data-part symbols. Length checks live in `decode` proper

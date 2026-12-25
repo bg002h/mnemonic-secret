@@ -299,6 +299,13 @@ fn note_failing_checksums(shares: &[String]) {
                 "does not pass its checksum; `ms repair --in FILE` (that share alone, in \
                  FILE) can propose a correction, as an unverified candidate"
             }
+            // A sound checksum on a string no card has the length of: nothing to say about
+            // the checksum (the error that follows names the length).
+            Err(ms_codec::Error::NoCardLength { .. })
+                if ms_codec::codex32::Codex32String::from_string(share.clone()).is_ok() =>
+            {
+                continue;
+            }
             Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
             }
