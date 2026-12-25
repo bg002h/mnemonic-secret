@@ -339,12 +339,19 @@ fn o8_stdio_alias_onto_a_file_names_no_state() {
     );
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     let base = e27("/dev/stdout");
-    assert_eq!(
-        read(p, "S2"),
-        old,
-        "a failed append must preserve prior bytes"
+    let after = read(p, "S2");
+    assert!(
+        after.starts_with(old),
+        "a failed append must preserve prior bytes: {after:?}"
     );
-    assert_eq!(err(&o), format!("{base}. It is unchanged.\n"));
+    // Linux refuses the whole append under the size limit. macOS lets 8 bytes through first, which
+    // io-lib allows for a stream; then nothing may call the file unchanged.
+    let intact = after == old;
+    if cfg!(target_os = "linux") {
+        assert!(intact, "{after:?}");
+    }
+    let state = if intact { ". It is unchanged." } else { "" };
+    assert_eq!(err(&o), format!("{base}{state}\n"));
 }
 
 #[test]
