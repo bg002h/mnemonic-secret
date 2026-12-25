@@ -71,6 +71,12 @@ fn ms_codex32_error_debug_withholds_single_character() {
 }
 
 #[test]
+fn ms_codex32_error_debug_withholds_extra_char() {
+    let e = "qq".parse::<Fe>().unwrap_err();
+    assert_eq!(format!("{e:?}"), "Field(ExtraChar([REDACTED]))");
+}
+
+#[test]
 fn ms_codex32_error_debug_withholds_invalidcase() {
     use ms_codec::codex32::Case;
     assert_eq!(

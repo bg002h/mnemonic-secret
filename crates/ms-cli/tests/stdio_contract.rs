@@ -235,6 +235,31 @@ fn stdin_alias_refused_before_reading() {
     }
 }
 
+/// The same refusal when `--out` names standard input as a stream. On macOS `stat` of these names
+/// gives the device, so this row is what holds that branch there.
+#[cfg(unix)]
+#[test]
+fn stdin_stream_name_as_out_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("in");
+    std::fs::write(&p, b"unread").unwrap();
+    for alias in ["/dev/stdin", "/dev/fd/0"] {
+        let o = Command::new(assert_cmd::cargo::cargo_bin("ms"))
+            .args(["encode", "--hex", "-", "--replace", "--out", alias])
+            .stdin(std::fs::File::open(&p).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(8), "{alias}: {o:?}");
+        assert!(
+            String::from_utf8(o.stderr)
+                .unwrap()
+                .contains("and standard input are the same file"),
+            "{alias}"
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), b"unread");
+    }
+}
+
 // ---- J8 replace notice ----
 
 #[test]

@@ -131,6 +131,7 @@ impl fmt::Debug for Error {
         }
         let r = |s: &String| Redacted(s.chars().count());
         match self {
+            Error::Field(field::Error::ExtraChar(_)) => f.write_str("Field(ExtraChar([REDACTED]))"),
             Error::Field(e) => f.debug_tuple("Field").field(e).finish(),
             Error::IdNotLength4(n) => f.debug_tuple("IdNotLength4").field(n).finish(),
             Error::IncompleteGroup(n) => f.debug_tuple("IncompleteGroup").field(n).finish(),
