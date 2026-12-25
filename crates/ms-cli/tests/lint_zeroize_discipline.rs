@@ -124,6 +124,33 @@ const ZEROIZE_ROWS: &[ZeroizeRow] = &[
         source_file: "src/cmd/derive.rs",
         evidence: &["struct ScrubbedXpriv", "non_secure_erase()"],
     },
+    // ---- the `--out` file bodies (rows ms78-s2-secret-n1, -m1) ----
+    ZeroizeRow {
+        label: "decode --out body wrapped",
+        source_file: "src/cmd/decode.rs",
+        evidence: &[r#"let body: Zeroizing<String> = Zeroizing::new(format!("{}\n", *phrase));"#],
+    },
+    ZeroizeRow {
+        label: "decode/combine preimage --out body wrapped",
+        source_file: "src/cmd/decode.rs",
+        evidence: &[r#"o.write(&zeroize::Zeroizing::new(format!("{}\n", *hx)))?;"#],
+    },
+    ZeroizeRow {
+        label: "combine --out body wrapped",
+        source_file: "src/cmd/combine.rs",
+        evidence: &[r#"Ok(Zeroizing::new(format!("{body}\n")))"#],
+    },
+    ZeroizeRow {
+        label: "split --out body wrapped",
+        source_file: "src/cmd/split.rs",
+        evidence: &["let body = zeroize::Zeroizing::new(body);"],
+    },
+    // ---- hashlock --json (row ms-hashlock-json-secret-strings-unwiped) ----
+    ZeroizeRow {
+        label: "hashlock --json secret strings wiped after the write",
+        source_file: "src/cmd/hashlock.rs",
+        evidence: &["secret.zeroize();"],
+    },
 ];
 
 fn crate_root() -> &'static Path {
@@ -134,8 +161,8 @@ fn crate_root() -> &'static Path {
 fn canonical_list_has_expected_row_count() {
     let n = ZEROIZE_ROWS.len();
     assert_eq!(
-        n, 14,
-        "ZEROIZE_ROWS row count = {n}; expected 14 (survey §1 ms-cli table, post-R1 C-2 fold + cycle-15 Lane M: inspect-intake/repair-intake/repair-chunk-field rows, the verify row was re-pointed not added; + Wave-2 ms lane: the derive.rs ScrubbedXpriv derived-Xpriv scrub row)."
+        n, 19,
+        "ZEROIZE_ROWS row count = {n}; expected 19 (survey §1 ms-cli table, post-R1 C-2 fold + cycle-15 Lane M: inspect-intake/repair-intake/repair-chunk-field rows, the verify row was re-pointed not added; + Wave-2 ms lane: the derive.rs ScrubbedXpriv derived-Xpriv scrub row; 2026-12-24: four --out body rows and the hashlock --json row)."
     );
 }
 

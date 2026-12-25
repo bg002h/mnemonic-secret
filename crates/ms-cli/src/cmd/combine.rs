@@ -74,7 +74,7 @@ pub struct CombineArgs {
 
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
 }
@@ -290,7 +290,7 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
 fn note_failing_checksums(shares: &[String]) {
     let n = shares.len();
     for (i, share) in shares.iter().enumerate() {
-        let what = match ms_codec::correct_checksum(share) {
+        let what = match ms_codec::correct_codeword(share) {
             Ok((corrected, fixes)) => {
                 drop(Zeroizing::new(corrected));
                 if fixes.is_empty() {
@@ -299,8 +299,19 @@ fn note_failing_checksums(shares: &[String]) {
                 "does not pass its checksum; `ms repair --in FILE` (that share alone, in \
                  FILE) can propose a correction, as an unverified candidate"
             }
+            // A sound checksum on a string no card has the length of: nothing to say about
+            // the checksum (the error that follows names the length).
+            Err(ms_codec::Error::NoCardLength { .. })
+                if ms_codec::codex32::Codex32String::from_string(share.clone()).is_ok() =>
+            {
+                continue;
+            }
             Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
+            }
+            Err(ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChar(_))) => {
+                "holds a character that is not in the codex32 alphabet (b, i, o or 1 among \
+                 them), which `ms repair` does not correct; check that character against the share"
             }
             Err(_) => "is not an ms1 share string",
         };
@@ -456,4 +467,30 @@ fn emit_ms1(
         println!("{}", *ms1);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+    #[test]
+    fn combine_input_named_file_leaves_stdin_free() {
+        #[derive(clap::Parser)]
+        struct Options {
+            #[command(flatten)]
+            args: CombineArgs,
+        }
+        use clap::Parser;
+        for (path, expected) in [("shares.txt", false), ("./-", false), ("-", true)] {
+            let opts = Options::try_parse_from(["combine", "--in", path]).unwrap();
+            assert_eq!(reads_stdin(&opts.args), expected);
+        }
+    }
+
+    #[test]
+    fn combine_input_conflicting_dash_keeps_both_channels() {
+        assert!(matches!(
+            read_shares(&["placeholder".into()], Some(std::path::Path::new("-"))),
+            Err(CliError::Usage(msg)) if msg.contains("cannot read shares from both")
+        ));
+    }
 }

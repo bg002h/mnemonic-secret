@@ -99,6 +99,8 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
 fn exists_refusal(path: &std::path::Path, what: &str, offers_replace: bool) -> CliError {
     let tail = if offers_replace {
         "choose another file, or add --replace to overwrite it"
+    } else if is_stream_alias(path) || path == Path::new("/dev/tty") {
+        "choose a new regular file"
     } else {
         "choose another file, or move the old one first"
     };
@@ -173,6 +175,12 @@ pub(crate) fn classify(path: &Path) -> Exists {
             },
             _ => break,
         }
+    }
+    // Every other spelling of a standard stream (`/proc/thread-self/fd/1`, `d/1` with `d` ->
+    // `/dev/fd`) is that stream too, whatever type of file it is open on.
+    #[cfg(unix)]
+    if stdio_alias_of(path).is_some() {
+        return Exists::Stream;
     }
     match std::fs::metadata(path) {
         Ok(md) => {
@@ -581,6 +589,16 @@ pub(crate) fn shell_word(p: &Path) -> Option<String> {
     })
 }
 
+/// Is `path` `/dev/tty` itself (by device number, so a link to it counts)?
+#[cfg(unix)]
+fn is_controlling_terminal(path: &Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    match (std::fs::metadata(path), std::fs::metadata("/dev/tty")) {
+        (Ok(a), Ok(b)) => a.file_type().is_char_device() && a.rdev() == b.rdev(),
+        _ => false,
+    }
+}
+
 /// §6j J8 (D7): the line printed after a successful write over an existing file.
 fn replaced_notice(path: &Path) {
     use std::io::Write;
@@ -613,6 +631,15 @@ pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
         .map_err(|e| write_failure(path, &e, &before))?;
     if replaced {
         replaced_notice(path);
+    }
+    #[cfg(unix)]
+    if is_controlling_terminal(path) {
+        use std::io::Write;
+        // A closed stderr loses only the warning.
+        let _ = writeln!(
+            std::io::stderr(),
+            "warning: --out /dev/tty wrote the secret to your terminal; it stays on the screen and in the scrollback."
+        );
     }
     Ok(())
 }
@@ -736,6 +763,19 @@ mod exclusive_write_tests {
             "the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)"
         );
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "appeared\n");
+    }
+
+    #[test]
+    fn existing_stream_has_no_move_advice() {
+        for path in ["/dev/stderr", "/dev/tty"] {
+            let CliError::Refused(msg) =
+                exists_refusal(std::path::Path::new(path), "a --random preimage", false)
+            else {
+                panic!()
+            };
+            assert!(msg.contains("choose a new regular file"));
+            assert!(!msg.contains("move the old one"));
+        }
     }
 
     /// `split` and `hashlock --random` pass `offers_replace = false` and keep the base text.

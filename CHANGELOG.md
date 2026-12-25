@@ -4,7 +4,12 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-codec [Unreleased]
+## ms-codec [0.12.1] — 2026-12-24
+
+Corpus `crates/ms-codec/tests/vectors/v0.1.json` is unchanged, SHA-256 `6348e00e800f605bb9739b17a27b112620b07abffe008616b0670fe48912d455`. No wire-format change.
+
+- `correct_checksum` returns `Ok` only for a string of a card length (`decode::ALL_CARD_LENGTHS`); a valid codeword of another length is now `Err(Error::NoCardLength)`. `decode_with_correction` answers as before. `correct_codeword` is the same correction without the length rule.
+- `decode::ALL_CARD_LENGTHS` is public. `UnexpectedStringLength` from `decode` carries it as `allowed`, and displays "outside allowed lengths" (was "outside v0.1 set").
 
 ## ms-codec [0.12.0] — 2026-12-23
 
@@ -13,7 +18,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The first content byte is `version:5, kind:3`** (one version rule for the whole card family). Every `ms1` card and share set made by an earlier release is version 0: keep it. This release reads it as before, and writes cards byte for byte as before. A card with the id `entr` or `hash` whose version or kind this release does not read is refused by name by `decode`, at any codex32 length (48 to 93, or 125 to 127 characters): `ms1 version <N> is not one this release reads (it reads 0)`, `ms1 kind <K> is not one this release reads (it reads 0, 2, 3)`.
 - `Error::ReservedPrefixViolation` is replaced by `Error::UnknownVersion { got }` (`got` is the version number) and `Error::UnknownKind { got }` (`got` is the kind number); neither carries the whole byte. A string of a card length with another id is refused for its id (`UnknownTag`, `ReservedTagNotEmittedInV01`) before its content is read.
 
-## ms-cli [Unreleased]
+## ms-cli [0.28.0] — 2026-12-24
+
+### Changed
+
+- **Every spelling of standard output given to `--out` is standard output** (`/dev/stdout`, `/dev/fd/1`, `/proc/self/fd/1` and links to them), whatever kind of file it is: the stdout advisory is printed, as for `--out -`, and no `replaced` line. `--out /dev/tty` now warns that the secret stays on the screen and in the scrollback.
+- **`ms verify --in /dev/stdin --phrase -` is refused (exit 64)**, as `--in - --phrase -` is: both would read standard input. It was exit 2.
+- **`ms inspect` does not print a payload this release does not read** (unknown tag or kind): it gives the length in bytes. In `--json` such an object has `payload_length` and no `payload_bytes_hex`.
+- **`ms verify` of an entropy card with `--phrase` and `--language` other than english** says that only the entropy was compared, since the card records no language. The exit code is unchanged.
+- A usage error on a numeric option no longer offers the `--flag=VALUE` tip; a leading-dash value that clap reports as missing now gets it; a lone `-` in the verb position gets no tip.
+- A second byte-order mark in an input is named in a note; `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
+- The `--replace` help says the old contents stay under any other name (hard link) the file has; the exit-status help lines name `--out` naming the `--in` file.
+
+### Fixed
+
+- The preimage written by `decode --out`, and the strings of `hashlock --json`, are wiped from memory after use.
+
+### Also
+
+- When `encode`, `repair` or `hashlock` replaces a regular file by renaming a temporary file over it, other hard links still refer to the old contents.
+- A wrong-length error lists every card length, in the message ("not in allowed lengths [...]") and in the JSON `details.allowed`.
+- On a terminal the stdout advisory now ends "(to save it instead, use --out with a new file name)"; `split` to stdout also warns not to mix shares from different runs.
+- The stdin hint, the `--language` with `--hex` remedy, the `--emit-record` and `--method sha256` advice, the refusal of an existing stream and several help texts are reworded.
 
 ## ms-cli [0.27.0] — 2026-12-24
 
@@ -48,6 +74,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`--out /dev/stdout`, or `/dev/fd/N` that is a dup of stdout, with stdout on a regular file now prints the secret-on-stdout advisory** (0.25.0 printed none), and so does `--out /dev/stdout` with stdout on `/dev/null` (it was exit 32): ms names stdout by its spelling, not by the path's stat. Only `encode` and `split` write into such a stdout; `decode`, `repair`, `combine` and `hashlock` still refuse a regular file there (exit 8). **`split` now writes the shares there and exits 0**; 0.25.0 refused it (exit 8). A standard stream closed at exec and named by `--out` exits 32.
 
 ## ms-codec [0.11.0] — 2026-12-14
+- Added `NoCardLength` for unsupported card lengths. `TooManyErrors` now explains the separate limits for substitutions and known missing positions. Mixed-case strings are rejected before correction. `encode_shares` reports `RandomnessUnavailable` when the operating system cannot supply randomness.
 
 Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`). MINOR for the pre-1.0 convention: the Rust API changes.
 
@@ -59,6 +86,7 @@ Daybreak ms-1 (MS-04, MS-05, MS-12, MS-13, MS-16; `design/SPEC_daybreak_ms1.md`)
 - **`?` erasures** (MS-16, ms-cli `repair`): `correct_checksum` and `decode_with_correction` accept one to eight `?` markers after the separator, at the original length; a filled result is an unverified candidate.
 
 ## ms-cli [0.25.0] — 2026-12-14
+- The JSON error kind `NoCardLength` distinguishes unsupported lengths from uncorrectable strings.
 
 Daybreak ms-1 (MS-01..MS-18; `design/SPEC_daybreak_ms1.md`).
 
@@ -84,7 +112,7 @@ Daybreak ms-1 (MS-01..MS-18; `design/SPEC_daybreak_ms1.md`).
 
 ### Fixed
 
-- **The stdio contract (§6j J3, J4, J6, J8, J10).** `--out -` writes to stdout (it used to create a file named `-`); with `--json` it is refused (exit 64), and `hashlock --random` refuses it. An `--out` that is the `--in` file is refused (exit 8). Replacing an existing `--out` file prints `ms: replaced <path>`. One leading UTF-8 BOM is ignored in an ms1, phrase, hex or share input; stdin that held several lines says they were joined. A stdin read at a terminal prints one line saying what it reads and how to end it. A value beginning with `-` after `--in`/`--out` gets the `--in=VALUE or ./VALUE` remedy.
+- **The stdio contract (§6j J3, J4, J6, J8, J10).** `--out -` writes to stdout (it used to create a file named `-`); with `--json` it is refused (exit 64), and `hashlock --random` refuses it. An `--out` that is the `--in` file is refused (exit 8). Replacing an existing `--out` file prints `ms: replaced <path>`. One leading UTF-8 BOM is ignored in an ms1, phrase, hex or share input; stdin that held several lines says they were joined. A stdin read at a terminal prints one line saying what it reads and how to end it. A value beginning with `-` after an option that takes a value gets the `--flag=VALUE` remedy (`or ./VALUE` where the value is a path).
 - **`--in -` reads stdin** on every verb that takes `--in` (§6j J1). It used to open a file named `-` and exit 32. A file named `-` is `--in ./-`. `ms derive --in - --passphrase-stdin` and `ms verify --in - --phrase -` are refused as two readers on one stdin (exit 64), as the positional `-` already is.
 
 ## ms-codec [0.10.3] — 2026-12-07

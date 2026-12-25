@@ -34,7 +34,7 @@ pub struct VerifyArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]
@@ -78,7 +78,13 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
             .on("--phrase")
             .reads_stdin()
     });
-    if ms1_src.reads_stdin() && phrase_reads_stdin {
+    // `--in /dev/stdin` (any path that is fd 0) is the same stream as `--phrase -`.
+    let ms1_reads_stdin = ms1_src.reads_stdin()
+        || args
+            .in_path
+            .as_deref()
+            .is_some_and(crate::passphrase_input::path_is_stdin);
+    if ms1_reads_stdin && phrase_reads_stdin {
         // Two readers on one stdin: the command line alone is wrong (64).
         return Err(CliError::Usage(
             "cannot read both ms1 and --phrase from stdin".into(),
@@ -107,6 +113,17 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         bool,
     ) = match ms_codec::decode(&ms1) {
         Ok((_tag, payload)) => {
+            if phrase_arg.is_some()
+                && matches!(&payload, ms_codec::Payload::Entr(_))
+                && cli_lang != CliLanguage::English
+            {
+                use std::io::Write as _;
+                let name = cli_lang.as_str();
+                let _ = writeln!(
+                    stderr,
+                    "note: this card records no language: only the entropy was compared, reading the phrase with the {name} word list. The same entropy under another word list is a different wallet, and `ms decode` uses english unless given --language {name}."
+                );
+            }
             is_mnem = matches!(&payload, ms_codec::Payload::Mnem { .. });
             crate::cmd::payload_lang::payload_entropy_and_language(
                 payload,

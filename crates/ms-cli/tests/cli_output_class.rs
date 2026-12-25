@@ -68,9 +68,11 @@ fn byte_parity_advisory_lines() {
         "warning: stdout carries private key material (can spend) \u{2014} encrypt it (e.g. '| age -e ...')",
         "P0 advisory must match toolkit literal exactly"
     );
-    let t = "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)";
+    let t = "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done (to save it instead, use --out with a new file name)";
     let t0 = "warning: stdout carries private key material (can spend) \u{2014} it is on this screen and in the terminal's scrollback: clear both when done";
-    assert!(t.starts_with(t0) && t.ends_with(" (or rerun with --out FILE)"));
+    assert!(
+        t.starts_with(t0) && t.ends_with(" (to save it instead, use --out with a new file name)")
+    );
     assert!(t.contains('\u{2014}') && t0.contains('\u{2014}'));
     // The binary prints exactly these lines: `<P>` from a verb with --out, `<P0>` from inspect,
     // each on its own stderr line (stdout is a pipe here); `<T>` and `<T0>` on a terminal.

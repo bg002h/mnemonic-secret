@@ -39,7 +39,7 @@ pub struct InspectArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]
@@ -89,17 +89,29 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     } else {
         emit_text(&report, would_decode, &reasons);
     }
-    // The report prints `payload_bytes` (BIP-39 entropy / a hashlock preimage).
-    emit_output_class_advisory(
-        OutputClass::PrivateKeyMaterial,
-        false,
-        &mut std::io::stderr().lock(),
-    );
+    // The report prints `payload_bytes` (BIP-39 entropy / a hashlock preimage),
+    // unless the payload is one this `ms` does not read.
+    if payload_is_read(&report) {
+        emit_output_class_advisory(
+            OutputClass::PrivateKeyMaterial,
+            false,
+            &mut std::io::stderr().lock(),
+        );
+    }
     Ok(if would_decode {
         exit_code::OK
     } else {
         exit_code::INVALID
     })
+}
+
+/// Does this `ms` read the payload: an id it knows, and a version and kind it
+/// knows? A payload that is not read is never printed, only its length.
+fn payload_is_read(report: &InspectReport) -> bool {
+    let tag = *report.tag.as_bytes();
+    report.hrp == "ms"
+        && (tag == TAG_ENTR || tag == TAG_HASH)
+        && report.kind != InspectKind::Unknown
 }
 
 /// True iff the inspected string is one share of a K-of-N set: the codex32
@@ -352,7 +364,14 @@ fn emit_text(report: &InspectReport, would_decode: bool, reasons: &[&'static str
     );
     println!("share_index: {}", report.share_index);
     println!("prefix_byte: 0x{:02x}", report.prefix_byte);
-    println!("payload_bytes: {}", hex::encode(&report.payload_bytes));
+    if payload_is_read(report) {
+        println!("payload_bytes: {}", hex::encode(&report.payload_bytes));
+    } else {
+        println!(
+            "payload_bytes: {} bytes (not printed: this ms does not read this payload)",
+            report.payload_bytes.len()
+        );
+    }
     println!("checksum_valid: {}", report.checksum_valid);
     println!("kind: {}", report.kind.as_str());
     if let Some(lang_code) = report.language {
@@ -382,7 +401,8 @@ fn emit_json(report: &InspectReport, would_decode: bool, reasons: &[&'static str
                 .to_string(),
             share_index: report.share_index,
             prefix_byte: report.prefix_byte,
-            payload_bytes_hex: hex::encode(&report.payload_bytes),
+            payload_bytes_hex: payload_is_read(report).then(|| hex::encode(&report.payload_bytes)),
+            payload_length: (!payload_is_read(report)).then_some(report.payload_bytes.len()),
             checksum_valid: report.checksum_valid,
             kind: report.kind.as_str().to_string(),
             language: language_name,

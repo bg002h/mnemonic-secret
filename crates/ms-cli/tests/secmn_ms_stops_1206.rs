@@ -152,7 +152,7 @@ fn r8_4_override_hex_out_write_failure_named() {
 /// Control: an ordinary path is named by its flag, never shown (MSE-W2,
 /// architect tools-clap-echo-1208).
 #[test]
-fn r8_5_override_ordinary_in_path_shown() {
+fn r8_5_override_ordinary_in_path_named_by_flag() {
     let o = run(&["decode", "--allow-argv-secret", "--in", "nosuch.txt"]);
     assert_eq!(o.rc, 32, "{}", o.err);
     assert!(!o.err.contains("nosuch"), "{}", o.err);
@@ -277,6 +277,7 @@ fn secmn_ms_unquoted_phrase_window_nfc_input() {
         bip39::Language::Korean,
         bip39::Language::Spanish,
         bip39::Language::French,
+        bip39::Language::Japanese,
     ] {
         // Twelve list words whose stored (NFD) bytes differ from the NFC form
         // a holder types.

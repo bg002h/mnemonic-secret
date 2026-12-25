@@ -6,7 +6,7 @@ use assert_cmd::Command;
 
 const REC: &str = "phrase:68617264656e65642c747261696c";
 const HASH_LINE: &str = "hash:8d429098f143fb65ac17e10380ad2e53ccb1677bc514cd10335ba38cc1eea23c\n";
-const MSG: &str = "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card.";
+const MSG: &str = "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Remove --out - if present and add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card.";
 
 /// The Daybreak DP2 refusal under `--out FILE` (spec 1.1).
 const MSG_OUT: &str = "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: with --out FILE the record goes on the card, because FILE holds only the preimage and stdout carries only public output. Drop --no-engraving-card to get it on the card.";
@@ -29,6 +29,19 @@ fn refused(args: &[&str], stdin: &str, dir: &std::path::Path) {
 
 #[test]
 fn bh1119_ms_i4_emit_record_no_card_text_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    refused(
+        &[
+            "hashlock",
+            "--hashlock-phrase-stdin",
+            "--emit-record",
+            "--no-engraving-card",
+            "--out",
+            "-",
+        ],
+        "trail",
+        dir.path(),
+    );
     let d = tempfile::tempdir().unwrap();
     refused(
         &[

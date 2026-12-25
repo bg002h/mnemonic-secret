@@ -108,7 +108,7 @@ redirect or encrypt (e.g. '> file.txt' or '| age -e ...')` (U+2014). Measured on
 
 ms1 is a single string, so there is no multi-chunk case.
 
-### 2b. `ms hashlock`: the preimage ms1 is printed once (review r1 I-1; PROPOSED)
+### 2b. `ms hashlock`: the preimage ms1 is printed once (review r1 I-1; ruled 2026-11-22)
 
 `K` = 32 bytes of public test material, `c3e97525442520da4cffd5f57aae3f6273990017f2e0fa30c056e32172e22016`, fed as
 `ms hashlock --hex -`. `R` = its digest record `hash:3cf5d421caf2a9c8eb9de1d400866ea7d475e6ba978861bb0167a37cb70a4c12`
@@ -1063,7 +1063,7 @@ chose nothing):
   ruled, section 3b has no production diff; the measured candidate for the two decided cases is in
   `/scratch/cache/fold-sp-ms-hashlock-candidate.diff` (it prints `written to F` when `--out` is given, which is a
   tie-break the candidate needed to compile, NOT a ruling). Ruled 2026-11-22: see `coordinator/agent-reports/architect-single-print-r1-fold-qs.md` item 1.
-- Q2: the card's `preimage (hex): <64 hex>` line carries the same secret as the ms1 and stays on stderr under
+- Q2 (ruled 2026-11-22, see the end of this item; the text before the ruling is the question as asked): the card's `preimage (hex): <64 hex>` line carries the same secret as the ms1 and stays on stderr under
   `--out` and `--json` (the review and the fold brief name only the ms1 line). Whether it also becomes
   `written to F` / `in the JSON (preimage_hex)` is not decided. Ruled 2026-11-22: under `--out`/`--json` the card prints no form of the preimage; see `coordinator/agent-reports/architect-hashlock-stderr-preimage.md`.
 - Q3: the review's RED-row wording "stderr contains no `ms1` substring" cannot hold literally (the new line itself

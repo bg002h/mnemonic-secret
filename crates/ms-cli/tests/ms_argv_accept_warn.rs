@@ -436,7 +436,7 @@ fn argv_ms1_no_verb_not_taken() {
     assert_eq!(r.code, 64, "{}", r.err);
     assert_eq!(r.out, "");
     // MSE-W1: the guard substituted, so no position is given.
-    let clap = "error: unrecognized subcommand (not echoed)\n\n  tip: a similar subcommand exists: 'gui-schema'\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n";
+    let clap = "error: unrecognized subcommand (not echoed)\n\nUsage: ms <COMMAND>\n\nFor more information, try '--help'.\n";
     assert_eq!(r.err, format!("{}{}{clap}", wn(1, 50), ch_no_verb()));
     assert_no_value(&r, &[S]);
 }
@@ -568,7 +568,7 @@ fn argv_ms1_c3_hrp_filename_not_warned() {
     assert_eq!(r.code, 2);
     assert_eq!(
         r.err,
-        "error: string length 21 not in v0.1 set [50, 56, 62, 69, 75]\n"
+        "error: string length 21 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n"
     );
 }
 
@@ -857,8 +857,17 @@ fn argv_ms1_hashlock_out_value_named_stdout_alias() {
     assert_eq!(std::fs::read_to_string(d.path().join(S)).unwrap(), "");
 }
 
+/// This case needs an unprivileged user. Root bypasses directory permissions.
 #[test]
 fn argv_ms1_hashlock_out_value_named_write_failure() {
+    if unsafe { libc::geteuid() } == 0 {
+        // Written past the test capture, so a root run shows it.
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"skipped: root can write in a mode 0500 directory\n",
+        );
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
     let ro = d.path().join("ro");

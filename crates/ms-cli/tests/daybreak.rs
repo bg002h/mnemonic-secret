@@ -75,7 +75,7 @@ fn inspect_long_hrp_short_data_is_exit_2() {
         assert_eq!(o.status.code(), Some(2), "{args:?}: {}", err_s(&o));
         assert_eq!(
             last_line(&err_s(&o)),
-            "error: string length 54 not in v0.1 set [50, 56, 62, 69, 75]",
+            "error: string length 54 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]",
             "{args:?}"
         );
     }
@@ -268,7 +268,7 @@ fn adv_p0() -> String {
 }
 /// DP1 `<T>`: stdout a terminal, a verb that takes `--out FILE`.
 fn adv_t() -> String {
-    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done (or rerun with --out FILE)")
+    format!("{EM} it is on this screen and in the terminal's scrollback: clear both when done (to save it instead, use --out with a new file name)")
 }
 /// DP1 `<T0>`: stdout a terminal, inspect.
 fn adv_t0() -> String {
@@ -422,10 +422,10 @@ fn inspect_advisory_has_no_out_clause() {
 #[cfg(target_os = "linux")]
 #[test]
 fn terminal_advisory_names_the_screen() {
-    if !script_available() {
-        eprintln!("skipped: util-linux `script` is not on PATH");
-        return;
-    }
+    assert!(
+        script_available(),
+        "terminal test requires util-linux script on PATH"
+    );
     let dir = tempfile::tempdir().unwrap();
     let phrase_file = dir.path().join("p.txt");
     let card_file = dir.path().join("c.ms1");
@@ -638,15 +638,16 @@ fn split_help_states_the_k_bound() {
 #[test]
 fn exit_status_help_strings() {
     const SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
-    const HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+    const SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line.";
+    const HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
     const INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
     const VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
-    const REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
-    const SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+    const REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+    const SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
     const COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
     for (verb, want) in [
-        ("encode", SEED_READER),
-        ("decode", SEED_READER),
+        ("encode", SEED_WRITER),
+        ("decode", SEED_WRITER),
         ("derive", SEED_READER),
         ("hashlock", HASHLOCK),
         ("inspect", INSPECT),
@@ -707,7 +708,7 @@ fn long_code_checksum_error_names_no_repair() {
 /// The 1.9 seed-card line, byte for byte.
 const SEED_CARD_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected seed card cannot be self-verified; confirm the derived address/xpub against a known-good copy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// The 1.9 hashlock-plate line, byte for byte.
-const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
+const PLATE_LINE: &str = "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE --no-engraving-card` with the hash type from your trusted wallet policy. Confirm the digest matches before use";
 /// The 1.9 share line, byte for byte.
 const SHARE_LINE: &str = "repair: correction UNVERIFIED \u{2014} a corrected K-of-N share cannot be self-verified; recombine it with the other shares (ms combine) and confirm the recovered seed's address/xpub or the preimage's ms hashlock digest against a trusted policy before use; BIP-93 recommends confirming a corrected codex32 string";
 /// `<PL>`: the hashlock plate of the all-zero preimage.
@@ -1381,19 +1382,21 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
     std::fs::create_dir(d.path().join("dd")).unwrap();
     let args = ["encode", "--phrase", "-", "--out", "dd"];
     let o = ms_in(d.path(), &args, &format!("{PH}\n"));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     assert!(
-        err_s(&o)
+        stderr
             .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
         "{}",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
     let mut with = args.to_vec();
     with.push("--replace");
     let o = ms_in(d.path(), &with, &format!("{PH}\n"));
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("ms: replaced"), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
+    assert!(!stderr.contains("ms: replaced"), "{}", stderr);
 
     std::os::unix::fs::symlink("dl", d.path().join("dl")).unwrap();
     let o = ms_in(
@@ -1401,20 +1404,21 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["encode", "--phrase", "-", "--out", "dl"],
         &format!("{PH}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     // The text after the prefix is the C library's own, and the errno number is the OS's
     // (ELOOP is 40 on Linux, 62 on macOS: `sys/errno.h`). Ask the OS what opening the loop
     // says, and expect that exact text.
     let loop_err = std::fs::File::open(d.path().join("dl")).unwrap_err();
     assert_eq!(loop_err.raw_os_error(), Some(libc::ELOOP), "{loop_err}");
     assert!(
-        err_s(&o).contains(&format!(
+        stderr.contains(&format!(
             "ms: cannot write the output: the --out file: {loop_err}"
         )),
         "{} (the OS says: {loop_err})",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
 
     let _sock = std::os::unix::net::UnixListener::bind(d.path().join("so")).unwrap();
     let o = ms_in(
@@ -1422,9 +1426,10 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["encode", "--phrase", "-", "--out", "so"],
         &format!("{PH}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
-    assert!(!err_s(&o).contains("already exists"), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
+    assert!(!stderr.contains("--replace"), "{}", stderr);
+    assert!(!stderr.contains("already exists"), "{}", stderr);
 
     // P6 leg: `ms decode --out dd < c.ms1` is a write failure too.
     let o = ms_in(
@@ -1432,14 +1437,15 @@ fn out_directory_socket_or_link_loop_is_a_write_failure() {
         &["decode", "--out", "dd"],
         &format!("{ZERO_CARD}\n"),
     );
-    assert_eq!(o.status.code(), Some(32), "{}", err_s(&o));
+    let stderr = err_s(&o);
+    assert_eq!(o.status.code(), Some(32), "{}", stderr);
     assert!(
-        err_s(&o)
+        stderr
             .contains("ms: cannot write the output: the --out file: Is a directory (os error 21)"),
         "{}",
-        err_s(&o)
+        stderr
     );
-    assert!(!err_s(&o).contains("--replace"), "{}", err_s(&o));
+    assert!(!stderr.contains("--replace"), "{}", stderr);
 }
 
 /// T60 (spec 1.1 *What exists*), plan row P5-16. Mutant: `Path::exists` used (a FIFO refused, exit 8).
@@ -1630,7 +1636,7 @@ fn help_of(args: &[&str]) -> String {
     out_s(&o).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-const REPLACE_HELP: &str = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone.";
+const REPLACE_HELP: &str = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has.";
 const ENCODE_OUT_HELP: &str = "--out <FILE> Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.";
 
 /// Plan row P5-19 (spec 1.1 help texts). Mutants: the patch's flag text; `--replace` missing from a

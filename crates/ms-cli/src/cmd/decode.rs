@@ -36,7 +36,7 @@ pub struct DecodeArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]
@@ -62,7 +62,7 @@ pub struct DecodeArgs {
 
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
 }
@@ -279,7 +279,7 @@ pub(crate) fn emit_preimage(
         .collect();
     let hx = zeroize::Zeroizing::new(hex::encode(x));
     if let Some(o) = out_file {
-        o.write(&format!("{}\n", *hx))?;
+        o.write(&zeroize::Zeroizing::new(format!("{}\n", *hx)))?;
     }
     let mut out = crate::sink::Out;
     if json {

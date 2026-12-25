@@ -67,8 +67,13 @@ run93() { # $1 = stub mode (bin|none), $2 = fresh dir; prints rc; leaves clone i
   echo $?
 }
 epoch="$(git show -s --format=%ct HEAD)"
-cleanup() { [ -n "${t1:-}" ] && rm -r "$t1"; [ -n "${t2:-}" ] && rm -r "$t2"; return 0; }
+# t1 and t2 are emptied first, so that the cleanup never removes a folder
+# named in the environment: only the two this script makes with mktemp. The
+# clone holds read-only files; with no terminal on stdin rm never asks.
+t1= t2=
+cleanup() { [ -n "$t1" ] && rm -r -- "$t1" </dev/null; [ -n "$t2" ] && rm -r -- "$t2" </dev/null; return 0; }
 trap cleanup EXIT
+trap 'exit 143' TERM HUP INT
 r=bh1119_ms_i11_aarch64_packaging_uses_commit_epoch
 t1="$(mktemp -d)"; rc="$(run93 bin "$t1")"
 arc="$t1/repo/ms-${ver}-aarch64-linux-musl.tar.gz"

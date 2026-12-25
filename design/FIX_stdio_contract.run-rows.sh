@@ -6,11 +6,11 @@
 # Does not cover: terminal (tty) behaviour; rows needing a tty are not runnable here.
 rows=$1 bindir=$2 out=$3
 : > "$out"
-while IFS=$'\t' read -r id cmd; do
+while IFS=$'\t' read -u 3 -r id cmd; do
   [ -z "$id" ] && continue
   case "$id" in \#*) continue ;; esac
   mkdir -p "${ROWTMP:-/scratch/cache/tmp/run-rows}" && d=$(mktemp -d "${ROWTMP:-/scratch/cache/tmp/run-rows}/row.XXXXXX") || exit 2
-  ( cd "$d" && PATH="$bindir:$PATH" env -u DISPLAY -u WAYLAND_DISPLAY -u BASH_ENV SHELL=/bin/bash bash -c "$cmd" >"$d.out" 2>"$d.err" </dev/null; echo $? >"$d.rc" )
+  ( cd "$d" && PATH="$bindir:$PATH" env -u DISPLAY -u WAYLAND_DISPLAY -u BASH_ENV SHELL=/bin/bash bash -c "$cmd" >"$d.out" 2>"$d.err" </dev/null 3<&-; echo $? >"$d.rc" )
   {
     echo "### $id"
     echo "\$ $cmd"
@@ -19,4 +19,4 @@ while IFS=$'\t' read -r id cmd; do
     echo "--- stderr"; head -12 "$d.err"
   } >>"$out"
   rm -r -- "$d" "$d.out" "$d.err" "$d.rc"
-done <"$rows"
+done 3<"$rows"

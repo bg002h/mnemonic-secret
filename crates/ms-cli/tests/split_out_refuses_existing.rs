@@ -148,7 +148,7 @@ fn a_missing_parent_directory_is_a_write_failure_32() {
 }
 
 #[test]
-fn hashlock_random_refusal_text_is_unchanged() {
+fn hashlock_random_refusal_text_names_the_flag() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("preimage.txt");
     std::fs::write(&p, "old\n").unwrap();

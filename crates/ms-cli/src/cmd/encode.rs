@@ -29,13 +29,13 @@ pub struct EncodeArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json."
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file."
     )]
     pub out: Option<std::path::PathBuf>,
 
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
 
@@ -121,6 +121,8 @@ pub(crate) fn resolve_secret_payload(
     in_path: Option<&std::path::Path>,
     language: CliLanguage,
     verb: &str,
+    json: bool,
+    group_size: u16,
 ) -> Result<(Payload, Option<&'static str>)> {
     use zeroize::Zeroizing;
 
@@ -133,11 +135,12 @@ pub(crate) fn resolve_secret_payload(
     // so `--language english` with `--hex` stays accepted, and no card changes.
     if in_path.is_none() && phrase.is_none() && hex.is_some() && language != CliLanguage::English {
         let lang = language.as_str();
+        let report = if json { " --json" } else { "" };
         return Err(CliError::Usage(format!(
             "--language {lang} has no effect with --hex: a card minted from hex entropy carries \
              no wordlist language, so it would restore as English by default (a different \
              wallet). To keep the language on the card, give the {lang} phrase instead: \
-             ms {verb} --phrase - --language {lang} (or --in FILE)"
+             ms {verb} --phrase - --language {lang}{report} --group-size {group_size} (or replace --phrase - with --in FILE)"
         )));
     }
 
@@ -284,6 +287,8 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
         args.in_path.as_deref(),
         args.language,
         &note_verb("encode", args.out.as_deref()),
+        args.json,
+        args.group_size,
     )?;
 
     let ms1 = ms_codec::encode(Tag::ENTR, &payload)?;

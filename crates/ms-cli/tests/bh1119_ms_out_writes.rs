@@ -248,6 +248,11 @@ fn o5_missing_directory_text_and_exit() {
 #[test]
 fn o6_read_only_directory_refuses_and_keeps_file() {
     if unsafe { libc::geteuid() } == 0 {
+        // Written past the test capture, so a root run shows it.
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"skipped: root can write in a read-only directory\n",
+        );
         return;
     }
     let d = tempfile::tempdir().unwrap();
@@ -334,13 +339,12 @@ fn o8_stdio_alias_onto_a_file_names_no_state() {
     );
     assert_eq!(rc(&o), Some(32), "{}", err(&o));
     let base = e27("/dev/stdout");
-    let s2_intact = read(p, "S2") == old;
-    let want = if s2_intact {
-        format!("{base}. It is unchanged.\n")
-    } else {
-        format!("{base}\n")
-    };
-    assert_eq!(err(&o), want);
+    assert_eq!(
+        read(p, "S2"),
+        old,
+        "a failed append must preserve prior bytes"
+    );
+    assert_eq!(err(&o), format!("{base}. It is unchanged.\n"));
 }
 
 #[test]
@@ -589,19 +593,23 @@ fn o20_fifo_out_written_directly() {
     let ff = p.join("FF");
     let c = std::ffi::CString::new(ff.to_str().unwrap()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-    let ff2 = ff.clone();
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        File::open(ff2).unwrap().read_to_string(&mut s).unwrap();
-        s
-    });
+    // One card fits in the FIFO buffer. Open the reader before launching
+    // ms so even a successful command that never opens FF cannot hang us.
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut reader = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&ff)
+        .unwrap();
     let o = plain(
         p,
         &["encode", "--hex", "-", "--out", "FF", "--no-engraving-card"],
         A,
     );
     assert_eq!(rc(&o), Some(0), "{}", err(&o));
-    assert_eq!(reader.join().unwrap(), CARD0);
+    let mut card = String::new();
+    reader.read_to_string(&mut card).unwrap();
+    assert_eq!(card, CARD0);
 }
 
 #[test]

@@ -223,11 +223,23 @@ jobs:
         # that never ran its own artifact.
         if: ${{ !matrix.use_cross && steps.docs.outputs.docs_only != 'true' }}
         shell: bash
+        env:
+          # The tag this run builds: the backfill input, else the pushed tag.
+          # Empty on a branch run.
+          RELEASE_TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
           set -euo pipefail
           BIN="target/${{ matrix.target }}/release/ms"
           [ "${{ runner.os }}" = "Windows" ] && BIN="$BIN.exe"
           "$BIN" --version
+          # The archives are named after the tag, so the binary must say the same.
+          if [ -n "$RELEASE_TAG" ]; then
+            VER="${RELEASE_TAG##*-v}"
+            [ "$VER" = "$RELEASE_TAG" ] && VER="${RELEASE_TAG#v}"
+            if [ "$("$BIN" --version)" != "ms $VER" ]; then
+              echo "::error::tag $RELEASE_TAG, but the binary is not ms $VER"; exit 1
+            fi
+          fi
           # A REAL acceptance pass, through PRIVATE CHANNELS -- ms refuses hex
           # entropy and ms1 strings on argv, so the obvious one-liners do not work.
           printf '00000000000000000000000000000000' > e.hex

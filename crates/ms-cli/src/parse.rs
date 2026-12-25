@@ -297,6 +297,15 @@ pub fn read_input(src: Source) -> Result<LockedInput> {
     };
     let raw = src.read_raw(thing)?;
     let s = Zeroizing::new(strip_whitespace(&raw));
+    // §6j J4 removes one byte-order mark. A second is kept and fails as a bad length, which names
+    // no cause, so say what it is first.
+    if s.starts_with('\u{feff}') {
+        use std::io::Write as _;
+        let _ = writeln!(
+            io::stderr(),
+            "note: the input still starts with a byte-order mark (U+FEFF) after one was removed; remove it."
+        );
+    }
     if s.is_empty() {
         return Err(src.empty());
     }
@@ -337,14 +346,14 @@ pub(crate) fn non_blank_lines(s: &str) -> usize {
 }
 
 /// The §6j J3 hint: one line on `err` saying what is being read and how to end it. `what` is `the ms1
-/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(Or give it with --in FILE.)`.
+/// string`, `the phrase`, `the hex string` or `the shares`; `in_alt` adds `(To read a file instead, run it with --in FILE and without `-`, `--ms1 -` or `--phrase -`.)`.
 /// A closed stderr loses only the hint.
 fn record_hint(err: &mut impl Write, what: &str, in_alt: bool) {
     let _ = writeln!(
         err,
         "ms: reading {what} from stdin \u{2014} end with Ctrl-D.{}",
         if in_alt {
-            " (Or give it with --in FILE.)"
+            " (To read a file instead, run it with --in FILE and without `-`, `--ms1 -` or `--phrase -`.)"
         } else {
             ""
         }
@@ -412,7 +421,7 @@ mod tests {
         record_hint(&mut v, "the ms1 string", true);
         assert_eq!(
             String::from_utf8(v).unwrap(),
-            "ms: reading the ms1 string from stdin \u{2014} end with Ctrl-D. (Or give it with --in FILE.)\n"
+            "ms: reading the ms1 string from stdin \u{2014} end with Ctrl-D. (To read a file instead, run it with --in FILE and without `-`, `--ms1 -` or `--phrase -`.)\n"
         );
         let mut v: Vec<u8> = Vec::new();
         record_hint(&mut v, "the hex string", false);
@@ -422,8 +431,24 @@ mod tests {
         );
     }
 
+    /// Row ms-both-source-unreachable: clap's conflict keeps a command from reaching this arm,
+    /// so it is pinned here.
+    #[test]
+    fn ms_both_source_refusal_names_the_flag() {
+        let both = Source::new(Some("x"), Some(Path::new("card.txt")));
+        let e = both.read_raw(Thing::Ms1).err().expect("refused");
+        assert_eq!(
+            e.message(),
+            "cannot read from both the --in file and the argument channel \
+             (one input source per invocation)"
+        );
+    }
+
     #[test]
     fn in_dash_source_reads_stdin() {
+        let both = Source::new(Some("placeholder"), Some(Path::new("-")));
+        assert_eq!(both.arg, Some("placeholder"));
+        assert_eq!(both.in_path, Some(Path::new("-")));
         assert!(Source::new(None, Some(Path::new("-"))).reads_stdin());
         assert!(!Source::new(None, Some(Path::new("./-"))).reads_stdin());
     }

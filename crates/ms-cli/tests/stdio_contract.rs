@@ -328,7 +328,8 @@ fn stdio_r36_second_bom_kept() {
     let r = row("R36");
     assert_eq!(r.code, 2, "{r:?}");
     assert_eq!(
-        r.stderr, "error: string length 53 not in v0.1 set [50, 56, 62, 69, 75]\n",
+        r.stderr,
+        "note: the input still starts with a byte-order mark (U+FEFF) after one was removed; remove it.\nerror: string length 53 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
         "{r:?}"
     );
 }
@@ -361,7 +362,7 @@ fn stdio_r41_joined_lines_on_failure() {
     assert_eq!(
         r.stderr,
         format!(
-            "{}error: string length 100 not in v0.1 set [50, 56, 62, 69, 75]\n",
+            "{}error: string length 100 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
             held("decode", "ms1 string")
         )
     );
@@ -528,11 +529,29 @@ fn on_tty(args: &[&str]) -> String {
 #[cfg(unix)]
 fn hint(what: &str, alt: bool) -> String {
     let or = if alt {
-        " (Or give it with --in FILE.)"
+        " (To read a file instead, run it with --in FILE and without `-`, `--ms1 -` or `--phrase -`.)"
     } else {
         ""
     };
     format!("ms: reading {what} from stdin — end with Ctrl-D.{or}")
+}
+
+/// Row ms-stdio-split-in-dash-rows: the hint names the phrase on `split` and `encode` for
+/// `--in -` and `--phrase -`, with the `--in FILE` alternative.
+#[cfg(unix)]
+#[test]
+fn ms_stdio_split_in_dash_rows() {
+    for args in [
+        &["split", "--phrase", "-", "-k", "2", "-n", "3"][..],
+        &["split", "--in", "-", "-k", "2", "-n", "3"][..],
+        &["encode", "--in", "-"][..],
+    ] {
+        let s = on_tty(args);
+        assert!(
+            s.contains(&(hint("the phrase", true) + "\r\n")),
+            "{args:?}: {s}"
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -663,10 +682,10 @@ fn stdio_r73_leading_dash_remedy_out() {
 fn stdio_r74_leading_dash_remedy_short_flag() {
     let r = row("R74");
     assert_eq!(r.code, 64, "{r:?}");
+    // No tip on a numeric option (2026-12-24): `-k=-2` ends in a range error.
     assert!(
-        r.stderr.starts_with(
-            "error: unexpected argument at position 5 (not echoed)\n\n  tip: a value that begins with '-' is read as a flag; write it as -k=VALUE\n\nUsage: "
-        ),
+        r.stderr
+            .starts_with("error: unexpected argument at position 5 (not echoed)\n\nUsage: "),
         "{r:?}"
     );
 }

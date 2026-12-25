@@ -24,7 +24,11 @@ MODE=$1 M=$(realpath "$2") BASE=$3
 case "$BASE" in /tmp*) echo "refusing /tmp" >&2; exit 2;; esac
 case "$MODE" in red|green) ;; *) echo "mode is red or green" >&2; exit 2;; esac
 mkdir -p "$BASE"; BASE=$(realpath "$BASE")
-BIN=$(mktemp -d "$BASE/bin.XXXXXX"); ln -s "$M" "$BIN/ms"
+BIN=
+trap '[ -n "$BIN" ] && rm -r -- "$BIN" </dev/null' EXIT
+trap 'exit 143' TERM HUP INT
+BIN=$(mktemp -d "$BASE/bin.XXXXXX") || exit 2
+ln -s "$M" "$BIN/ms"
 SPATH="$BIN:/usr/bin:/bin"
 ZERO=00000000000000000000000000000000
 C12=ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f

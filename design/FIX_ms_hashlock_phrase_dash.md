@@ -1,5 +1,7 @@
 # FIX: `ms hashlock --hashlock-phrase -` reads stdin, like every other secret flag (ms-3)
 
+> Superseded note (2026-12-24): what this document says about turning terminal echo off for seed reads is replaced by `design/FIX_seed_visible.md`.
+
 Author: Claude Opus 5.5 (claude-opus-5-5), 2026-12-01. Small-fix track. Base: `origin/master` `de97a03` (ms-cli
 0.22.0). Item row: `coordinator/handoffs/dead-code-sweep-handoff-1201.md` L107 (ms-3, grade M: "`--hashlock-phrase-stdin`
 is the one secret flag where `-` isn't stdin (deliberate refusal)").

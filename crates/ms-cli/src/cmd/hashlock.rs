@@ -12,7 +12,7 @@
 //! default to stdin, or a bare `ms hashlock` at a terminal blocks with no
 //! prompt and the phrase an operator then types lands in an ms1 parse error.
 //!
-//! `--random` REQUIRES `--out FILE` (`--json` is stdout, which `| jq` filters
+//! `--random` REQUIRES `--out FILE` (`--json` and `--out -` are stdout, which `| jq` filters
 //! away -- the constructed loss of R0 r0 adversarial C-1) and its `--out`
 //! never overwrites (a random preimage is a function of nothing, so a
 //! clobbered file cannot be re-made: adversarial C-2). `--random-phrase`
@@ -86,7 +86,7 @@ pub struct HashlockArgs {
     pub out: Option<PathBuf>,
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
     #[arg(
@@ -102,7 +102,7 @@ pub struct HashlockArgs {
         help = "Also print a `phrase:` record for `me sysw pack --pack-preimage`, so a PHRASE-form plate can be cut from this phrase without hand-encoding the hex. Requires a phrase source: `--hex` and `--random` have no phrase to record, and asking for one there is a usage error rather than a silent omission. THE RECORD CARRIES THE PHRASE, so it goes on the card and never in the stdout record. Under --json without --out FILE it is in the object (`phrase_record`) instead of on the card; with --out FILE it stays on the card, because the JSON then carries only public fields. Without the card it has nowhere else to go, so --emit-record --no-engraving-card is refused (exit 64) unless --json is given without --out FILE."
     )]
     pub emit_record: bool,
-    /// Group the ms1 on the card every N characters (0 = no grouping).
+    /// In text mode without --out FILE (`--out -` counts as none), group the ms1 on the card every N characters (0 = no grouping).
     /// `u16` and the same default as `ms split`, so the same
     /// value is accepted by every verb that renders a grouped ms1 (review N-1).
     #[arg(long, default_value_t = 5)]
@@ -513,7 +513,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     }
     if args.emit_record && args.no_engraving_card && !args.json {
         return Err(CliError::Usage(
-            "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
+            "--emit-record has nowhere to print the `phrase:` record under --no-engraving-card: in text mode the record goes on the card, and stdout carries only the public digest. Remove --out - if present and add --json to get it in the JSON object (phrase_record), or drop --no-engraving-card to get it on the card."
                 .into(),
         ));
     }
@@ -653,7 +653,18 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         if typed_phrase {
             o.insert("warnings".into(), serde_json::json!([phrase_warning]));
         }
-        writeln!(stdout, "{}", serde_json::Value::Object(o)).ok();
+        let mut object = serde_json::Value::Object(o);
+        {
+            let line = zeroize::Zeroizing::new(object.to_string());
+            writeln!(stdout, "{}", *line).ok();
+        }
+        // The object holds its own copies of the secret strings.
+        for key in ["preimage_hex", "preimage_ms1", "phrase_record"] {
+            if let Some(serde_json::Value::String(secret)) = object.get_mut(key) {
+                use zeroize::Zeroize as _;
+                secret.zeroize();
+            }
+        }
     } else {
         writeln!(stdout, "{record}").ok();
     }
@@ -839,9 +850,15 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     if let Some(r) = phrase_record.as_deref() {
         let _ = r;
         if !(args.json && args.no_engraving_card) {
+            // Under `--json` without `--out FILE` the record is not on this card.
+            let what = if args.json && args.out.is_none() {
+                "THE phrase_record FIELD OF THE JSON"
+            } else {
+                "THIS RECORD"
+            };
             writeln!(
                 stderr,
-                "THIS RECORD CARRIES THE PHRASE. Feed it to `me sysw pack --pack-preimage` \
+                "{what} CARRIES THE PHRASE. Feed it to `me sysw pack --pack-preimage` \
                  to cut a HASHLOCK PHRASE plate; treat the file you put it in like the phrase itself."
             )
             .ok();
@@ -856,7 +873,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // The two method warnings are about a chosen phrase, not one made just now.
     match d.method.filter(|_| typed_phrase) {
         Some(Method::Sha256) if !(args.json && args.no_engraving_card) => {
-            writeln!(stderr, "WARNING: This is the brainwallet construction: anyone holding the digest tests 10^10 phrases per second. A phrase a person chose is not safe here; use six diceware words or --random --out FILE.").ok();
+            writeln!(stderr, "WARNING: This is the brainwallet construction: anyone holding the digest tests 10^10 phrases per second. A phrase a person chose is not safe here; use six diceware words, --random-phrase --out FILE or --random --out FILE.").ok();
         }
         Some(Method::Hardened) if !(args.json && args.no_engraving_card) => {
             if d.phrase_chars.unwrap_or(0) < 20 {

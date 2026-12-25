@@ -80,13 +80,15 @@ pub(crate) struct Cli {
 /// One `Exit status:` line per verb (exit-code spec R11; the root legend
 /// names the bits). Shown by both `-h` and `--help`.
 const EXIT_SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
-const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+/// The same, for the verbs that also write an `--out` file.
+const EXIT_SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
 const EXIT_INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
 const EXIT_VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
 const EXIT_PRINTER: &str =
     "Exit status: 0 done; 32 an I/O failure (stdout or --out); 64 a bad command line.";
-const EXIT_REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
-const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+const EXIT_REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
 const EXIT_COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
 
 #[derive(Subcommand, Debug)]
@@ -97,15 +99,15 @@ enum Command {
 
     /// Encode a BIP-39 mnemonic (or hex entropy) as an ms1 string for engraving.
     #[command(
-        after_help = EXIT_SEED_READER,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms encode --in phrase.txt                     # ms1 on stdout; word count etc. on stderr\n  ms encode --in phrase.txt --group-size 5      # the ms1 in groups of 5, for hand engraving\n  ms encode --phrase - < phrase.txt             # the phrase on stdin\n  ms encode --hex - --no-engraving-card < entropy.hex\n  ms encode --in phrase.txt --out new-card.ms1  # the ms1 to a new owner-only file\n  ms encode --in phrase.txt --json | jq .ms1\n\nKeep secrets off the command line. Phrases and hex are refused unless\n--allow-argv-secret is given (argv is visible to `ps` and lands in shell\nhistory). Use --in FILE, or `-` for stdin.", EXIT_SEED_READER)
+        after_help = EXIT_SEED_WRITER,
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms encode --in phrase.txt                     # ms1 on stdout; word count etc. on stderr\n  ms encode --in phrase.txt --group-size 5      # the ms1 in groups of 5, for hand engraving\n  ms encode --phrase - < phrase.txt             # the phrase on stdin\n  ms encode --hex - --no-engraving-card < entropy.hex\n  ms encode --in phrase.txt --out new-card.ms1  # the ms1 to a new owner-only file\n  ms encode --in phrase.txt --json | jq .ms1\n\nKeep secrets off the command line. Phrases and hex are refused unless\n--allow-argv-secret is given (argv is visible to `ps` and lands in shell\nhistory). Use --in FILE, or `-` for stdin.", EXIT_SEED_WRITER)
     )]
     Encode(cmd::encode::EncodeArgs),
 
     /// Decode an ms1 string back to its BIP-39 mnemonic and entropy bytes.
     #[command(
-        after_help = EXIT_SEED_READER,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms decode --in card.ms1\n  ms decode - < card.ms1\n  ms decode --in card.ms1 --language french\n  ms decode --in card.ms1 --json | jq .phrase", EXIT_SEED_READER)
+        after_help = EXIT_SEED_WRITER,
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms decode --in card.ms1\n  ms decode - < card.ms1\n  ms decode --in card.ms1 --language french\n  ms decode --in card.ms1 --json | jq .phrase", EXIT_SEED_WRITER)
     )]
     Decode(cmd::decode::DecodeArgs),
 
@@ -133,7 +135,7 @@ enum Command {
     /// Print the SHA-pinned v0.1 test-vector corpus as JSON.
     #[command(
         after_help = EXIT_PRINTER,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms vectors                # compact JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq", EXIT_PRINTER)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms vectors                # embedded JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq", EXIT_PRINTER)
     )]
     Vectors(cmd::vectors::VectorsArgs),
 
@@ -391,6 +393,21 @@ fn emit_error(e: &CliError, json_mode: bool) {
 /// return the freed page to the system (reading it then fails) and the byte
 /// offsets are glibc's; `ZeroFree` itself is covered on every target by
 /// `zero_free.rs`'s tests.
+/// Row ms-zf-musl-install-unchecked: the read-back row below runs on glibc only, so the
+/// declaration itself is pinned on every target.
+#[cfg(test)]
+mod zero_free_declared_tests {
+    #[test]
+    fn zf_main_declares_the_global_allocator() {
+        let _: &super::zero_free::ZeroFree<std::alloc::System> = &super::ALLOC;
+        let attr = concat!(
+            "#[global_",
+            "allocator]\nstatic ALLOC: zero_free::ZeroFree<std::alloc::System>"
+        );
+        assert!(include_str!("main.rs").contains(attr));
+    }
+}
+
 #[cfg(all(test, target_os = "linux", target_env = "gnu"))]
 mod zero_free_main_tests {
     use std::fs::File;

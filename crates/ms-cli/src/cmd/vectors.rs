@@ -27,7 +27,7 @@ pub fn run(args: VectorsArgs) -> Result<u8> {
             .map_err(|e| CliError::Internal(format!("vector corpus serialize: {}", e)))?;
         println!("{}", pretty);
     } else {
-        // Compact: print as-is.
+        // Preserve the embedded corpus formatting.
         print!("{}", VECTORS_V0_1_JSON);
         if !VECTORS_V0_1_JSON.ends_with('\n') {
             println!();

@@ -460,6 +460,11 @@ jobs:
           sha256sum --check --strict ci/shared-ci.sha256
           bash ci/code-docs-check.test.sh
           bash ci/code-docs-check.sh
+      - name: The fuzz lock file is current (--locked)
+        shell: bash
+        # fuzz/ is its own workspace: no other step reads fuzz/Cargo.lock
+        # locked, so it would fall behind a version change unnoticed.
+        run: cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
       - name: Printed commands in the docs run as printed (bh1119 doc lint)
         shell: bash
         run: bash ci/bh1119-doc-lint.test.sh

@@ -76,13 +76,13 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json."
+        help = "Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file, or the file stdout is redirected to."
     )]
     pub out: Option<std::path::PathBuf>,
 
     #[arg(
         long,
-        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone."
+        help = "Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has."
     )]
     pub replace: bool,
 
@@ -105,7 +105,7 @@ pub struct RepairArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// The private channel that frees stdin: argv is public (/proc, `ps`, shell
+    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
     /// history), and before P2 `-` was the only alternative, so two private
     /// values could not be supplied in one invocation.
     #[arg(long = "in", value_name = "FILE")]
@@ -293,7 +293,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             );
         } else if plate {
             eprintln!(
-                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <TYPE> --in FILE \
+                "repair: correction UNVERIFIED \u{2014} use `ms hashlock --kind <KIND> --in FILE \
                  --no-engraving-card` with the hash type from your trusted wallet policy. \
                  Confirm the digest matches before use"
             );
@@ -340,11 +340,12 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
 }
 
 /// BCH correction alone, for a string `decode_with_correction` corrected and then refused at
-/// decode: the codec's own `correct_checksum` (so the same case rule, length rule and corrector
-/// apply to a share and to a single card), without the decode. `None` when the string is refused
-/// or uncorrectable; an empty vector when its checksum is already clean.
+/// decode: the codec's own `correct_codeword` (so the same case rule and corrector apply to a
+/// share, to a single card and to a codex32 string of a length no card has, which is printed with
+/// exit 22), without the decode. `None` when the string is refused or uncorrectable; an empty
+/// vector when its checksum is already clean.
 fn correct_only(s: &str) -> Option<Vec<CorrectionDetail>> {
-    let (card, details) = ms_codec::correct_checksum(s).ok()?;
+    let (card, details) = ms_codec::correct_codeword(s).ok()?;
     drop(Zeroizing::new(card));
     Some(details)
 }

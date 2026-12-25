@@ -54,7 +54,7 @@ Defaults:
 
 | flag | default | notes |
 |---|---|---|
-| `--language` | `english` | ignored under `--hex`; warning on stderr engraving card |
+| `--language` | `english` | with `--hex`, only `english` is accepted; warning on stderr engraving card |
 | `--no-engraving-card` | not set | suppresses stderr engraving card (for tooling) |
 | `--json` | not set | enables structured stdout |
 
@@ -236,7 +236,7 @@ ms vectors [--pretty]
 
 **Behavior:**
 
-1. Print the embedded v0.1 corpus JSON to stdout. Compact by default; `--pretty` indents via `serde_json::to_string_pretty`.
+1. Print the embedded v0.1 corpus JSON to stdout. Preserve the embedded formatting by default; `--pretty` indents via `serde_json::to_string_pretty`.
 2. Exit 0 always. No subcommand-specific failure modes.
 
 The corpus is `include_str!`-baked at build time from `crates/ms-cli/vectors/v0.1.json`, which is logically identical to `crates/ms-codec/tests/vectors/v0.1.json` (parsed-JSON equality — the parity test in §10.2 asserts `serde_json::Value`-equal, not byte-equal, to avoid spurious failures from whitespace or line-ending differences).
@@ -265,7 +265,7 @@ enum Command {
     Verify(VerifyArgs),
 
     /// Print the SHA-pinned v0.1 test-vector corpus as JSON.
-    #[command(after_long_help = "EXAMPLES:\n  ms vectors                # compact JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq")]
+    #[command(after_long_help = "EXAMPLES:\n  ms vectors                # embedded JSON\n  ms vectors --pretty       # indented JSON\n  ms vectors | jq '.[0]'    # filter via jq")]
     Vectors(VectorsArgs),
 }
 ```
@@ -401,7 +401,7 @@ Notes: `chunks` is intentionally absent — presentation, not data. `language` i
     "tag": "seed",
     "share_index": "s",
     "prefix_byte": 1,
-    "payload_bytes_hex": "aaaaaaaa…",
+    "payload_length": 64,
     "checksum_valid": true
   },
   "would_decode": false,
@@ -411,7 +411,7 @@ Notes: `chunks` is intentionally absent — presentation, not data. `language` i
 
 `failure_reasons` is a sorted, closed set of kebab-case tags drawn from §2.3's table. Stable across v0.1.x; v0.2 may add tags additively.
 
-JSON value types: `prefix_byte` is a JSON **number** (not a hex string) representing the underlying `u8` (e.g., `1` for `0x01`, not `"0x01"`). `payload_bytes_hex` is a JSON string of lowercase hex characters. `threshold` is a JSON number (the digit value, not the ASCII byte). `tag` is a JSON string (UTF-8-decoded from the 4 codex32-alphabet bytes).
+JSON value types: `prefix_byte` is a JSON **number** (not a hex string) representing the underlying `u8` (e.g., `1` for `0x01`, not `"0x01"`). `payload_bytes_hex` is a JSON string of lowercase hex characters, present only for a payload this release reads (HRP `ms`, id `entr` or `hash`, a known version and kind); every other payload has `payload_length` instead, its length in bytes as a JSON number (0.28.0). `threshold` is a JSON number (the digit value, not the ASCII byte). `tag` is a JSON string (UTF-8-decoded from the 4 codex32-alphabet bytes).
 
 ### §5.4 Error JSON schema (any command)
 
@@ -603,7 +603,7 @@ JSON-mode error display (stdout):
 
 Errors in JSON mode go to **stdout**, not stderr — consumers parse one stream. Process exit code matches `CliError::exit_code()`.
 
-Two errors are printed on stderr in both modes and never as an envelope. A failed `--out` write prints `ms: cannot write the output: the --out file: <error>`, followed by `. It is unchanged.` (its bytes; io-lib may have set its mode to 0600) or `. Nothing was written.` when a second look at FILE confirms it, and exits 32 (the constellation's failed-write contract, T6; IO). `--out` naming the same file as standard output prints `error: the --out file and standard output are the same file ...` and exits 8 (REFUSED): stdout is FILE, so an envelope would be written into it. No error prints a path or any other argument's text: clap's errors name an argument by its position, with "(not echoed)" (MSE-W1), a file is named by its flag (MSE-W2), and a value parser's reason is kept only when it does not quote the value (MSE-W3; architect tools-clap-echo-1208).
+Two errors are printed on stderr in both modes and never as an envelope. A failed `--out` write prints `ms: cannot write the output: the --out file: <error>`, followed by `. It is unchanged.` (its bytes; io-lib may have set its mode to 0600) or `. Nothing was written.` when a second look at FILE confirms it, and exits 32 (the constellation's failed-write contract, T6; IO). `--out` naming the same file as standard output prints `error: the --out file and standard output are the same file ...` and exits 8 (REFUSED): stdout is FILE, so an envelope would be written into it. No error prints a path or any other argument's text, except a number `ms` has parsed, which is shown as a number (`invalid share count n=77`). (The `--in` hex note of `encode` and `split` is not an error: the command it prints keeps the `--in` and `--out` paths.) clap's errors name an argument by its position, with "(not echoed)" (MSE-W1), a file is named by its flag (MSE-W2), and a value parser's reason is kept only when it does not quote the value (MSE-W3; architect tools-clap-echo-1208).
 
 ### §6.4 Daybreak 2026-12-13: repair, erasures and codec errors
 

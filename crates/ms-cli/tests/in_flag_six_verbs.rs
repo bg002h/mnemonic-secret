@@ -172,7 +172,7 @@ fn in_on_combine_accepts_grouped_shares() {
 /// back to stdin.** Valid material is placed on stdin, so an implementation
 /// that silently falls back exits 0 and this goes RED.
 #[test]
-fn a_missing_in_file_names_the_path_and_does_not_fall_back_to_stdin() {
+fn a_missing_in_file_names_the_flag_and_does_not_fall_back_to_stdin() {
     for verb in [
         "decode", "verify", "inspect", "derive", "repair", "hashlock",
     ] {
