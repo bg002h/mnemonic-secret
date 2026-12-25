@@ -25,12 +25,12 @@ fn err_s(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
-/// `s` with the characters at `at` replaced by `?`.
-fn unreadable(s: &str, at: &[std::ops::Range<usize>]) -> String {
+/// `s` with the characters of each `(from, to)` run (`to` excluded) replaced by `?`.
+fn unreadable(s: &str, at: &[(usize, usize)]) -> String {
     s.chars()
         .enumerate()
         .map(|(i, c)| {
-            if at.iter().any(|r| r.contains(&i)) {
+            if at.iter().any(|&(from, to)| (from..to).contains(&i)) {
                 '?'
             } else {
                 c
@@ -265,7 +265,7 @@ fn long_gap_text(n: usize) -> String {
 #[test]
 fn repair_long_gap_says_the_plate_may_still_be_recoverable() {
     for n in [9, 13] {
-        let damaged = unreadable(ZERO_CARD, &[9..9 + n]);
+        let damaged = unreadable(ZERO_CARD, &[(9, 9 + n)]);
         let o = ms(&["repair", "--ms1", "-"], &damaged);
         assert_eq!(o.status.code(), Some(2), "{n}: {}", err_s(&o));
         assert_eq!(out_s(&o), "", "{n}");
@@ -275,7 +275,7 @@ fn repair_long_gap_says_the_plate_may_still_be_recoverable() {
 
 #[test]
 fn repair_long_gap_json_keeps_kind_and_details() {
-    let damaged = unreadable(ZERO_CARD, &[9..19]);
+    let damaged = unreadable(ZERO_CARD, &[(9, 19)]);
     let o = ms(&["repair", "--ms1", "-", "--json"], &damaged);
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
@@ -287,11 +287,11 @@ fn repair_long_gap_json_keeps_kind_and_details() {
 #[test]
 fn repair_gap_outside_9_to_13_in_a_row_keeps_the_uncorrectable_text() {
     for (name, damaged) in [
-        ("14 in a row", unreadable(ZERO_CARD, &[9..23])),
-        ("9 in two runs", unreadable(ZERO_CARD, &[9..14, 20..24])),
+        ("14 in a row", unreadable(ZERO_CARD, &[(9, 23)])),
+        ("9 in two runs", unreadable(ZERO_CARD, &[(9, 14), (20, 24)])),
         (
             "9 in a row and 1 more",
-            unreadable(ZERO_CARD, &[9..18, 30..31]),
+            unreadable(ZERO_CARD, &[(9, 18), (30, 31)]),
         ),
     ] {
         let o = ms(&["repair", "--ms1", "-"], &damaged);
