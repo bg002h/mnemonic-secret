@@ -424,7 +424,7 @@ fn capital_word(e: &bip39::Error, lang: Language, phrase: &str) -> Option<usize>
     }
 }
 
-/// One POSIX single-quoted shell word:`'` + `s` + `'`, each `'` in `s` written `'\''`.
+/// One POSIX single-quoted shell word: `'` + `s` + `'`, each `'` in `s` written `'\''`.
 pub(crate) fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }

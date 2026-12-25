@@ -363,7 +363,9 @@ which it gives `TooManyErrors` prints `note: share <i> of <n> does not pass its 
 length no card has gets no note, as before. Final through WORDING_REVIEW row W5. After these notes, when the
 shares that got none combine on their own, one line more says `note: the other shares are enough without share
 <i>: leave share <i> out and run `ms combine` again` (for several: `shares <i> and <j>`, `shares <i>, <j> and
-<k>`). `ms` drops no share itself.
+<k>`). `ms` drops no share itself. Exactly K shares of two sets with one id can combine, to a secret of neither set:
+when the shares without a note are exactly K, the line is printed only if a noted share agrees, in all but a third of
+its characters, with the share that they make at an index none of them has. More than K have checked each other.
 
 ### 1.16 MS-16 (feature): `?` erasures in `ms repair`
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a

@@ -1,6 +1,7 @@
 //! The mends of the `ms` deep read of 2026-12-25. Published test patterns only.
 
 use assert_cmd::Command;
+use ms_codec::codex32::{Codex32String, Fe};
 use ms_codec::{encode_shares, Payload, Tag, Threshold};
 use std::process::Output;
 
@@ -247,6 +248,80 @@ fn combine_says_nothing_to_leave_out_when_the_others_are_not_enough() {
         let o = combine(&given, &[]);
         assert_eq!(o.status.code(), Some(2), "{name}: {}", err_s(&o));
         assert!(!err_s(&o).contains("leave"), "{name}: {}", err_s(&o));
+    }
+}
+
+/// Share `index` of the 2-of-N set "tst7" with first payload byte 0 (an entropy secret) and `fill`
+/// for the other 16. Two shares fix a set, so a third of another fill is of another set.
+fn share_at(index: char, fill: u8) -> String {
+    let mut data = vec![fill; 17];
+    data[0] = 0;
+    Codex32String::from_seed("ms", 2, "tst7", Fe::from_char(index).unwrap(), &data)
+        .unwrap()
+        .to_string()
+}
+
+/// Two shares of one set and one of another with the same id: the first share and the foreign one
+/// combine, to a secret of neither set. The damaged share shows it, so nothing is to be left out.
+#[test]
+fn combine_names_no_share_that_contradicts_the_others() {
+    let (a, b, foreign) = (share_at('p', 0), share_at('z', 0x11), share_at('r', 0x22));
+    let o = combine(&[a.clone(), foreign.clone()], &[]);
+    assert_eq!(o.status.code(), Some(0), "the mix combines: {}", err_s(&o));
+    for given in [
+        [a.clone(), damaged(&b), foreign.clone()],
+        [
+            foreign.to_uppercase(),
+            a.to_uppercase(),
+            damaged(&b).to_uppercase(),
+        ],
+        // The same place in the set, another text.
+        [a.clone(), damaged(&share_at('r', 0x11)), foreign.clone()],
+        // More than `ms repair` corrects.
+        [a.clone(), unreadable(&b, &[(30, 43)]), foreign.clone()],
+        [a.clone(), b[..b.len() - 1].to_string(), foreign.clone()],
+        // A copy of a share that is there says nothing about the other one.
+        [a.clone(), damaged(&a), foreign.clone()],
+    ] {
+        let o = combine(&given, &[]);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert_eq!(notes(&o).len(), 1, "{}", err_s(&o));
+        assert!(!err_s(&o).contains("leave"), "{}", err_s(&o));
+        assert_eq!(out_s(&o), "");
+    }
+}
+
+/// Exactly K shares stay: a badly damaged one still shows that they are of its set. More than K
+/// stay: they check each other, whatever the damaged one is.
+#[test]
+fn combine_names_a_badly_damaged_share_and_one_the_others_outweigh() {
+    let (a, b) = (share_at('p', 0), share_at('z', 0x11));
+    let pair = [&a, &b].map(|s| Codex32String::from_string(s.clone()).unwrap());
+    let c = Codex32String::interpolate_at(&pair, Fe::from_char('y').unwrap())
+        .unwrap()
+        .to_string();
+    let foreign = damaged(&share_at('r', 0x22));
+    for (given, place) in [
+        (
+            vec![a.clone(), b.clone(), unreadable(&c, &[(8, 14), (30, 40)])],
+            3,
+        ),
+        (
+            vec![format!("{}{}", &c[..20], &c[30..]), a.clone(), b.clone()],
+            1,
+        ),
+        (vec![a.clone(), c.replacen("ms1", "ns1", 1), b.clone()], 2),
+        (vec![foreign, a.clone(), b.clone(), c.clone()], 1),
+    ] {
+        let o = combine(&given, &[]);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert_eq!(
+            notes(&o).last().unwrap(),
+            &format!(
+                "note: the other shares are enough without share {place}: leave share {place} out \
+                 and run `ms combine` again"
+            )
+        );
     }
 }
 
