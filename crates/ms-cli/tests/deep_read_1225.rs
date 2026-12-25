@@ -1,6 +1,7 @@
 //! The mends of the `ms` deep read of 2026-12-25. Published test patterns only.
 
 use assert_cmd::Command;
+use ms_codec::{encode_shares, Payload, Tag, Threshold};
 use std::process::Output;
 
 /// The all-zero 128-bit entropy card (50 characters).
@@ -36,6 +37,131 @@ fn unreadable(s: &str, at: &[std::ops::Range<usize>]) -> String {
             }
         })
         .collect()
+}
+
+/// A fresh `k`-of-`n` set over 16 zero bytes.
+fn share_set(k: u8, n: usize) -> Vec<String> {
+    encode_shares(
+        Tag::ENTR,
+        Threshold::new(k).unwrap(),
+        n,
+        &Payload::Entr(vec![0; 16]),
+    )
+    .unwrap()
+}
+
+/// `share` with one data character changed.
+fn damaged(share: &str) -> String {
+    let at = 20;
+    let new = if &share[at..=at] == "q" { "p" } else { "q" };
+    format!("{}{new}{}", &share[..at], &share[at + 1..])
+}
+
+fn notes(o: &Output) -> Vec<String> {
+    err_s(o)
+        .lines()
+        .filter(|l| l.starts_with("note: "))
+        .map(str::to_string)
+        .collect()
+}
+
+fn bad_checksum_note(i: usize, n: usize) -> String {
+    format!(
+        "note: share {i} of {n} does not pass its checksum; `ms repair --in FILE` (that share \
+         alone, in FILE) can propose a correction, as an unverified candidate"
+    )
+}
+
+fn combine(shares: &[String], extra: &[&str]) -> Output {
+    let mut args = vec!["combine", "-"];
+    args.extend_from_slice(extra);
+    ms(&args, &shares.join("\n"))
+}
+
+// --- ms-combine-damaged-share-not-told-to-omit ---
+
+#[test]
+fn combine_damaged_share_is_named_to_leave_out() {
+    let set = share_set(2, 3);
+    let given = [set[0].clone(), damaged(&set[1]), set[2].clone()];
+    let expected = [
+        bad_checksum_note(2, 3),
+        "note: the other shares are enough without share 2: leave share 2 out and run \
+         `ms combine` again"
+            .to_string(),
+    ];
+    for extra in [&[][..], &["--json"][..]] {
+        let o = combine(&given, extra);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert_eq!(notes(&o), expected, "{extra:?}");
+        // Nothing is dropped by ms itself: no secret comes out.
+        assert!(!out_s(&o).contains("abandon"), "{extra:?}");
+        assert!(!out_s(&o).contains("\"phrase\""), "{extra:?}");
+    }
+    let o = combine(&[set[0].clone(), set[2].clone()], &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
+}
+
+#[test]
+fn combine_every_damaged_share_is_named_to_leave_out() {
+    let set = share_set(2, 5);
+    for (bad, which) in [
+        (&[0, 2][..], "shares 1 and 3"),
+        (&[0, 2, 3][..], "shares 1, 3 and 4"),
+    ] {
+        let mut given = set.clone();
+        for &i in bad {
+            given[i] = damaged(&set[i]);
+        }
+        let o = combine(&given, &[]);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert_eq!(
+            notes(&o).last().unwrap(),
+            &format!(
+                "note: the other shares are enough without {which}: leave {which} out and run \
+                 `ms combine` again"
+            )
+        );
+    }
+}
+
+#[test]
+fn combine_share_of_a_wrong_length_is_named_to_leave_out() {
+    let set = share_set(2, 3);
+    let short = set[0][..set[0].len() - 1].to_string();
+    let o = combine(&[short, set[1].clone(), set[2].clone()], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+    assert_eq!(
+        notes(&o).last().unwrap(),
+        "note: the other shares are enough without share 1: leave share 1 out and run \
+         `ms combine` again"
+    );
+}
+
+#[test]
+fn combine_says_nothing_to_leave_out_when_the_others_are_not_enough() {
+    let set = share_set(2, 3);
+    let three = share_set(3, 4);
+    let other = share_set(2, 3);
+    for (name, given) in [
+        ("one good of k=2", vec![set[0].clone(), damaged(&set[1])]),
+        (
+            "two good of k=3",
+            vec![three[0].clone(), damaged(&three[1]), three[2].clone()],
+        ),
+        (
+            "the good shares are of two sets",
+            vec![set[0].clone(), damaged(&set[1]), other[2].clone()],
+        ),
+        (
+            "the same good share twice",
+            vec![set[0].clone(), damaged(&set[1]), set[0].clone()],
+        ),
+    ] {
+        let o = combine(&given, &[]);
+        assert_eq!(o.status.code(), Some(2), "{name}: {}", err_s(&o));
+        assert!(!err_s(&o).contains("leave"), "{name}: {}", err_s(&o));
+    }
 }
 
 // --- ms-repair-long-gap-text-says-uncorrectable ---

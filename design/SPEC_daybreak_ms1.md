@@ -360,7 +360,10 @@ note (`note_failing_checksums`, `src/cmd/combine.rs`) names the length as repair
 share for which repair gives `NoCardLength` prints `note: share <i> of <n>: ` followed by the text above; one for
 which it gives `TooManyErrors` prints `note: share <i> of <n> does not pass its checksum, with more errors than
 `ms repair` can correct`. Neither prints `is not an ms1 share string` (T74). A share with a sound checksum and a
-length no card has gets no note, as before. Final through WORDING_REVIEW row W5.
+length no card has gets no note, as before. Final through WORDING_REVIEW row W5. After these notes, when the
+shares that got none combine on their own, one line more says `note: the other shares are enough without share
+<i>: leave share <i> out and run `ms combine` again` (for several: `shares <i> and <j>`, `shares <i>, <j> and
+<k>`). `ms` drops no share itself.
 
 ### 1.16 MS-16 (feature): `?` erasures in `ms repair`
 - `ms repair` accepts `?` in place of a symbol after `ms1`, at the string's original length, in a

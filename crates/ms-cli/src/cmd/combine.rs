@@ -326,6 +326,8 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
 /// a correction. The error itself, its kind and exit code are unchanged.
 fn note_failing_checksums(shares: &[String]) {
     let n = shares.len();
+    // Places (from 1) of the shares that got a note.
+    let mut noted: Vec<usize> = Vec::new();
     for (i, share) in shares.iter().enumerate() {
         let what = match ms_codec::correct_codeword(share) {
             Ok((corrected, fixes)) => {
@@ -346,6 +348,7 @@ fn note_failing_checksums(shares: &[String]) {
             // Deep read 2026-12-25: name the length, in the words `ms repair` prints.
             Err(e @ ms_codec::Error::NoCardLength { .. }) => {
                 eprintln!("note: share {} of {n}: {e}", i + 1);
+                noted.push(i + 1);
                 continue;
             }
             Err(ms_codec::Error::TooManyErrors { .. }) => {
@@ -358,7 +361,37 @@ fn note_failing_checksums(shares: &[String]) {
             Err(_) => "is not an ms1 share string",
         };
         eprintln!("note: share {} of {n} {what}", i + 1);
+        noted.push(i + 1);
     }
+    note_shares_to_leave_out(shares, &noted);
+}
+
+/// Deep read 2026-12-25: when the shares that got no note combine on their own, say which to leave
+/// out. `ms` leaves none out itself; the secret this trial recovers is dropped (and wiped) at once.
+fn note_shares_to_leave_out(shares: &[String], noted: &[usize]) {
+    if noted.is_empty() {
+        return;
+    }
+    let mut rest = crate::parse::LockedInput::shares();
+    for (i, share) in shares.iter().enumerate() {
+        if !noted.contains(&(i + 1)) {
+            rest.push_share(share.clone());
+        }
+    }
+    if ms_codec::combine_shares(&rest).is_err() {
+        return;
+    }
+    let places: Vec<String> = noted.iter().map(usize::to_string).collect();
+    let which = match places.split_last() {
+        Some((last, head)) if !head.is_empty() => {
+            format!("shares {} and {last}", head.join(", "))
+        }
+        _ => format!("share {}", places.concat()),
+    };
+    eprintln!(
+        "note: the other shares are enough without {which}: leave {which} out and run \
+         `ms combine` again"
+    );
 }
 
 /// stderr line for `--to entropy` on a preimage share set, text mode only.
