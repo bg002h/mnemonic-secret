@@ -290,7 +290,7 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
 fn note_failing_checksums(shares: &[String]) {
     let n = shares.len();
     for (i, share) in shares.iter().enumerate() {
-        let what = match ms_codec::correct_checksum(share) {
+        let what = match ms_codec::correct_codeword(share) {
             Ok((corrected, fixes)) => {
                 drop(Zeroizing::new(corrected));
                 if fixes.is_empty() {

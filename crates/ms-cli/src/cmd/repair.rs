@@ -340,11 +340,12 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
 }
 
 /// BCH correction alone, for a string `decode_with_correction` corrected and then refused at
-/// decode: the codec's own `correct_checksum` (so the same case rule, length rule and corrector
-/// apply to a share and to a single card), without the decode. `None` when the string is refused
-/// or uncorrectable; an empty vector when its checksum is already clean.
+/// decode: the codec's own `correct_codeword` (so the same case rule and corrector apply to a
+/// share, to a single card and to a codex32 string of a length no card has, which is printed with
+/// exit 22), without the decode. `None` when the string is refused or uncorrectable; an empty
+/// vector when its checksum is already clean.
 fn correct_only(s: &str) -> Option<Vec<CorrectionDetail>> {
-    let (card, details) = ms_codec::correct_checksum(s).ok()?;
+    let (card, details) = ms_codec::correct_codeword(s).ok()?;
     drop(Zeroizing::new(card));
     Some(details)
 }

@@ -401,7 +401,7 @@ Notes: `chunks` is intentionally absent — presentation, not data. `language` i
     "tag": "seed",
     "share_index": "s",
     "prefix_byte": 1,
-    "payload_bytes_hex": "aaaaaaaa…",
+    "payload_length": 64,
     "checksum_valid": true
   },
   "would_decode": false,
@@ -411,7 +411,7 @@ Notes: `chunks` is intentionally absent — presentation, not data. `language` i
 
 `failure_reasons` is a sorted, closed set of kebab-case tags drawn from §2.3's table. Stable across v0.1.x; v0.2 may add tags additively.
 
-JSON value types: `prefix_byte` is a JSON **number** (not a hex string) representing the underlying `u8` (e.g., `1` for `0x01`, not `"0x01"`). `payload_bytes_hex` is a JSON string of lowercase hex characters. `threshold` is a JSON number (the digit value, not the ASCII byte). `tag` is a JSON string (UTF-8-decoded from the 4 codex32-alphabet bytes).
+JSON value types: `prefix_byte` is a JSON **number** (not a hex string) representing the underlying `u8` (e.g., `1` for `0x01`, not `"0x01"`). `payload_bytes_hex` is a JSON string of lowercase hex characters, present only for a payload this release reads (HRP `ms`, id `entr` or `hash`, a known version and kind); every other payload has `payload_length` instead, its length in bytes as a JSON number (0.28.0). `threshold` is a JSON number (the digit value, not the ASCII byte). `tag` is a JSON string (UTF-8-decoded from the 4 codex32-alphabet bytes).
 
 ### §5.4 Error JSON schema (any command)
 

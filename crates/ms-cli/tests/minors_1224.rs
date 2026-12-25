@@ -122,6 +122,23 @@ fn card_with_first_byte(first: u8) -> String {
         .to_string()
 }
 
+/// A codex32 secret of another tool (id `test`) whose first byte happens to read as version 0,
+/// kind 0: the id alone is reason enough not to print the payload.
+#[test]
+fn ms_inspect_unknown_id_prints_no_payload() {
+    let mut data = vec![0u8];
+    data.extend_from_slice(&[0xab; 16]);
+    let card = Codex32String::from_seed("ms", 0, "test", Fe::S, &data)
+        .unwrap()
+        .to_string();
+    for args in [&["inspect", "-"][..], &["inspect", "-", "--json"]] {
+        let t = ms(args, &card);
+        assert_eq!(t.status.code(), Some(2), "{}", err_s(&t));
+        assert!(!out_s(&t).contains("abab"), "{}", out_s(&t));
+        assert_eq!(err_s(&t), "", "nothing secret was printed: no advisory");
+    }
+}
+
 #[test]
 fn ms_inspect_unread_version_prints_payload() {
     let secret = "ab".repeat(16);

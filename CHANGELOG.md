@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 Corpus `crates/ms-codec/tests/vectors/v0.1.json` is unchanged, SHA-256 `6348e00e800f605bb9739b17a27b112620b07abffe008616b0670fe48912d455`. No wire-format change.
 
-- `correct_checksum` returns `Ok` only for a string of a card length (`decode::ALL_CARD_LENGTHS`); a valid codeword of another length is now `Err(Error::NoCardLength)`. `decode_with_correction` answers as before.
+- `correct_checksum` returns `Ok` only for a string of a card length (`decode::ALL_CARD_LENGTHS`); a valid codeword of another length is now `Err(Error::NoCardLength)`. `decode_with_correction` answers as before. `correct_codeword` is the same correction without the length rule.
 - `decode::ALL_CARD_LENGTHS` is public. `UnexpectedStringLength` from `decode` carries it as `allowed`, and displays "outside allowed lengths" (was "outside v0.1 set").
 
 ## ms-codec [0.12.0] — 2026-12-23

@@ -370,9 +370,14 @@ pub fn correct_checksum(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     Ok((corrected, details))
 }
 
-/// [`correct_checksum`] without the length rule, for [`decode_with_correction`], whose `decode`
-/// step applies its own.
-fn correct_codeword(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
+/// [`correct_checksum`] without the length rule: the corrected codeword of any length, for a
+/// person repairing by hand. `Ok` does not mean that the string is an ms1 secret or share: a
+/// BIP-93 string of another length (a 48-character codex32 share) is corrected too.
+/// [`decode_with_correction`] uses it, and its `decode` step then applies the length rule.
+///
+/// # Errors
+/// As [`correct_checksum`], except that a corrected string of another length is `Ok`.
+pub fn correct_codeword(s: &str) -> Result<(String, Vec<CorrectionDetail>)> {
     // BIP-93 case rule, before anything is corrected: a mixed-case string is refused.
     refuse_mixed_case(s)?;
     // Parse data-part symbols. Length checks live in `decode` proper

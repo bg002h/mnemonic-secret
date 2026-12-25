@@ -175,3 +175,25 @@ fn ms_bh1125_share_header_damage_is_corrected_as_a_candidate() {
         assert!(err.contains("of a 2-of-N set"), "{at}: {err}");
     }
 }
+
+/// BIP-93 test vector 2, share A: 48 characters, a length no ms1 card has.
+const BIP93_V2_A: &str = "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM";
+
+/// Exit-code decision 6: a corrected codex32 string that is no card is printed, exit 22, also
+/// when its length is the reason. `ms combine` sends its holder to that repair, and does not say
+/// that one wrong character is more than `ms repair` can correct.
+#[test]
+fn a_damaged_codex32_share_of_another_length_is_still_corrected() {
+    let mut bad = BIP93_V2_A.to_string();
+    bad.replace_range(36..37, "5");
+    assert_ne!(bad, BIP93_V2_A);
+    let o = ms(&["repair", "--ms1", "-"], &bad);
+    assert_eq!(o.status.code(), Some(22), "{o:?}");
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(out.lines().any(|l| l == BIP93_V2_A.to_lowercase()), "{out}");
+    let o = ms(&["combine", "-"], &bad);
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("can propose a correction"), "{err}");
+    assert!(!err.contains("more errors than"), "{err}");
+}
