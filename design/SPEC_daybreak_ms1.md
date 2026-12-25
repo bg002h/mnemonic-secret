@@ -333,6 +333,12 @@ Codec `TooManyErrors` Display, and so the CLI line, exactly:
 `error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both`
 The JSON envelope keeps `details: {"bound": 8}`. Final through WORDING_REVIEW row W2.
 
+Deep read 2026-12-25. When the string's `?` are one unbroken run of 9 to 13 and the codec returns
+`TooManyErrors`, `ms repair` (the CLI only; the codec's Display is unchanged) prints instead, exit 2, stdout empty:
+`error: <n> unreadable characters in a row: this version of ms does not do this repair (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 can correct up to 13 unreadable characters in a row: keep it.`
+`<n>` is the run's length. BIP-93 ("up to 13 consecutive erasures") gives the bound for the short code, which every
+ms1 card length uses. The JSON kind stays `TooManyErrors` and `details` stay `{"bound": 8}`. No repair is added.
+
 Daybreak 2026-12-14 (MS1-W4, walk ruling "Name the length"). When repair cannot correct a string (the case
 above, or `?` it cannot fill) and the string's length is no card length for its kind, repair prints instead,
 exit 2, stdout empty:
@@ -363,7 +369,8 @@ repair` can correct`, as at base, and never `is not an ms1 share string` (T74). 
   `error: wrong HRP: got "m?", expected "ms"`.
 - A filled result is never exit 0: exit 20 (or 22), `verdict: candidate`, each filled position
   reported with `was` `?` (text: `'?' -> '<now>'`), and the UNVERIFIED line of 1.9.
-- 9 or more `?`, or `?` plus a substitution: exit 2, the 1.15 text. A wrong length: exit 2, the 1.15
+- 9 or more `?`, or `?` plus a substitution: exit 2, the 1.15 text, except that one unbroken run of 9 to 13
+  `?` (and no other `?`) prints the 1.15 long-gap text (deep read 2026-12-25). A wrong length: exit 2, the 1.15
   wrong-length text (Daybreak 2026-12-14, MS1-W4).
 - Every other verb (decode, verify, inspect, combine, derive, hashlock) refuses `?` with exit 2 and
   `error: invalid character '?' (not in codex32 alphabet)`, in either case. (Base and the patch print that
@@ -551,7 +558,7 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T40 | 1.16 | codec `bughunt_t.rs::bughunt_ms_t1_question_mark_erasure`, `bughunt_ms_t1b_eight_erasures_recovered` | 1 and 8 `?` recovered |
 | T41 | 1.16 | D `missing_share_symbols_produce_an_unverified_candidate_only` | 8 `?` at positions 6-13 of `<C>`: rc 20; JSON 8 `corrected_positions` each `was` `"?"`, `now` `"q"`; never rc 0 |
 | T42 | 1.16 | D `eight_erasures_plus_one_substitution_is_never_exit_0` | `ms10entrs????????qqqqqqqqqqqqqqqqqqqqcj9sxraq34v7p` and `ms10entrs????????qqqqpqqqqqqqqqqqqqqqcj9sxraq34v7f`: rc 2 and stderr == the 1.15 text + `\n`, for both strings (measured on the patch: rc 2, both) |
-| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?`: rc 2, stderr == the 1.15 text + `\n`; `ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7` (49, one `?`): rc 2, stderr == the T70 text for 49 |
+| T43 | 1.16 | D `nine_erasures_or_wrong_length_is_uncorrectable` | 9 `?` in a row: rc 2, stderr == the 1.15 long-gap text for 9 + `\n` (deep read 2026-12-25); `ms10entrsqqqqqqqqqqq?qqqqqqqqqqqqqqqqcj9sxraq34v7` (49, one `?`): rc 2, stderr == the T70 text for 49 |
 | T44 | 1.16 | K `erasures_are_explicit_even_when_the_missing_symbol_was_zero` | as the patch |
 | T45 | 1.16 | D `strict_verbs_name_question_mark_as_invalid_character` | `ms decode -` with `ms10entrs?qqq…v7f`: rc 2, stderr == `error: invalid character '?' (not in codex32 alphabet)\n`; same for verify, inspect; the uppercase `MS10ENTRS?QQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F` on `ms combine -`, `ms derive -` and `ms hashlock --kind sha256 --in -`: rc 2, stderr's last line == `error: invalid character '?' (not in codex32 alphabet)` |
 | T46 | 1.17 | D `split_help_states_the_k_bound` | `ms split --help` contains `Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.` |

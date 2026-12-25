@@ -51,6 +51,7 @@ fn no_card_length(n: usize, list: &str) -> String {
 }
 
 const UNCORRECTABLE: &str = "error: uncorrectable: repair fixes up to 4 changed characters, or up to 8 characters marked '?' at known positions, not both\n";
+const LONG_GAP_9: &str = "error: 9 unreadable characters in a row: this version of ms does not do this repair (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 can correct up to 13 unreadable characters in a row: keep it.\n";
 
 /// T37 (spec 1.13), plan row P2-04. Mutants: the panic mapped to exit 2 (text says 54 instead of
 /// 13); `catch_unwind` around the parse. Plan leg of T37: the other verbs keep their base exit-2
@@ -779,7 +780,8 @@ fn nine_erasures_or_wrong_length_is_uncorrectable() {
     let o = ms(&["repair", "--ms1", "-"], &nine);
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     assert_eq!(out_s(&o), "");
-    assert_eq!(err_s(&o), UNCORRECTABLE);
+    // Nine in a row is a long gap (deep read 2026-12-25), not "uncorrectable".
+    assert_eq!(err_s(&o), LONG_GAP_9);
 
     let o = ms(
         &["repair", "--ms1", "-"],
