@@ -279,7 +279,7 @@ pub(crate) fn emit_preimage(
         .collect();
     let hx = zeroize::Zeroizing::new(hex::encode(x));
     if let Some(o) = out_file {
-        o.write(&format!("{}\n", *hx))?;
+        o.write(&zeroize::Zeroizing::new(format!("{}\n", *hx)))?;
     }
     let mut out = crate::sink::Out;
     if json {

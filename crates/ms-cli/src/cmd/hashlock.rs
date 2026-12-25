@@ -653,7 +653,18 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         if typed_phrase {
             o.insert("warnings".into(), serde_json::json!([phrase_warning]));
         }
-        writeln!(stdout, "{}", serde_json::Value::Object(o)).ok();
+        let mut object = serde_json::Value::Object(o);
+        {
+            let line = zeroize::Zeroizing::new(object.to_string());
+            writeln!(stdout, "{}", *line).ok();
+        }
+        // The object holds its own copies of the secret strings.
+        for key in ["preimage_hex", "preimage_ms1", "phrase_record"] {
+            if let Some(serde_json::Value::String(secret)) = object.get_mut(key) {
+                use zeroize::Zeroize as _;
+                secret.zeroize();
+            }
+        }
     } else {
         writeln!(stdout, "{record}").ok();
     }
