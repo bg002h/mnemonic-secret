@@ -18,7 +18,7 @@ fn codec_display_secret_share_names_secret() {
     ));
     assert_eq!(
         e.to_string(),
-        "this is the secret share of a K-of-N set (threshold '2', index 's'); it is the secret itself, not a distributed share, and `ms combine` does not take it"
+        "this is the secret share (threshold '2', index 's'); it is the secret itself, not a distributed share, and `ms combine` refuses it"
     );
 }
 

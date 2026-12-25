@@ -294,8 +294,8 @@ impl fmt::Display for Error {
                 if index.eq_ignore_ascii_case(&'s') {
                     write!(
                         f,
-                        "this is the secret share of a K-of-N set (threshold '{}', index '{}'); \
-                         it is the secret itself, not a distributed share, and `ms combine` does not take it",
+                        "this is the secret share (threshold '{}', index '{}'); \
+                         it is the secret itself, not a distributed share, and `ms combine` refuses it",
                         threshold, index
                     )
                 } else {
