@@ -21,6 +21,7 @@ const LANG_LINE: &str =
 const D6: &str = "error: the --out file and the --in file are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.\n";
 const D6_STDIN: &str = "error: the --out file and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.\n";
 const ALIAS: &str = "the --out file and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes.";
+const DP2_EMIT_RECORD: &str = "error: --emit-record has nowhere to print the `phrase:` record under --no-engraving-card: with --out FILE the record goes on the card, because FILE holds only the preimage and stdout carries only public output. Drop --no-engraving-card to get it on the card.\n";
 const NEED_OUT: &str = "error: --replace requires --out FILE\n";
 const WARN: &str = "warning: stdout carries private key material";
 
@@ -536,10 +537,15 @@ fn do12_replace_never_lifts_a_same_file_refusal() {
 #[test]
 fn checks_run_in_the_documented_order() {
     let d = fixture();
-    // (a) usage before the alias refusal.
-    let o = sh(d.path(), "$MS decode --replace < c.ms1 > f");
+    // (a) usage before the alias refusal: stdout is FILE, so the other order gives 8.
+    std::fs::write(d.path().join("pp.txt"), "correct horse battery staple\n").unwrap();
+    let o = sh(
+        d.path(),
+        "$MS hashlock --hashlock-phrase-stdin --emit-record --no-engraving-card \
+         --kind sha256 --out f < pp.txt > f",
+    );
     assert_eq!(o.status.code(), Some(64), "{}", err_s(&o));
-    assert_eq!(err_s(&o), NEED_OUT);
+    assert_eq!(err_s(&o), DP2_EMIT_RECORD);
     // (b) the alias refusal before the same-file refusal: stdin, stdout and FILE one file.
     std::fs::write(d.path().join("g"), format!("{ZERO_CARD}\n")).unwrap();
     let o = sh(d.path(), "$MS decode --out g < g > g");
@@ -578,4 +584,90 @@ fn decode_and_combine_out_and_replace_help_texts_are_exact() {
     let h = help_of("combine");
     assert!(h.contains("--out <FILE> Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
     assert!(h.contains(replace), "{h}");
+}
+
+// ---- ms77-r1-s1-m6-file-safety-rows -----------------------------------------------------------
+
+const K32: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// The three `--out` verbs that had no such row: arguments before `--out`, and their stdin.
+fn out_verbs(d: &std::path::Path) -> [(&'static str, Vec<&'static str>, String); 3] {
+    [
+        ("decode", vec!["decode"], read(d, "c.ms1")),
+        ("combine", vec!["combine", "-"], read(d, "s.txt")),
+        (
+            "hashlock",
+            vec!["hashlock", "--kind", "sha256", "--hex", "-"],
+            format!("{K32}\n"),
+        ),
+    ]
+}
+
+#[cfg(unix)]
+#[test]
+fn ms77_out_dangling_symlink_is_refused() {
+    let d = fixture();
+    std::os::unix::fs::symlink("nowhere", d.path().join("dl")).unwrap();
+    for (verb, mut args, input) in out_verbs(d.path()) {
+        args.extend(["--out", "dl"]);
+        let o = ms_in(d.path(), &args, &input);
+        assert_eq!(o.status.code(), Some(8), "{verb}: {}", err_s(&o));
+        assert_eq!(err_s(&o), exists_text(verb));
+        assert!(!d.path().join("nowhere").exists(), "{verb}");
+        assert!(d.path().join("dl").is_symlink(), "{verb}");
+    }
+}
+
+/// `--replace` writes through a symlink: the link stays, its target gets the new contents.
+/// The `hashlock` leg is also the `hashlock --replace` success row.
+#[cfg(unix)]
+#[test]
+fn ms77_replace_through_a_symlink_writes_the_target() {
+    let d = fixture();
+    for (verb, mut args, input) in out_verbs(d.path()) {
+        std::fs::write(d.path().join("t"), "old").unwrap();
+        let _ = std::fs::remove_file(d.path().join("l"));
+        std::os::unix::fs::symlink("t", d.path().join("l")).unwrap();
+        args.extend(["--out", "l", "--replace"]);
+        let o = ms_in(d.path(), &args, &input);
+        assert_eq!(o.status.code(), Some(0), "{verb}: {}", err_s(&o));
+        assert!(err_s(&o).starts_with("ms: replaced l\n"), "{verb}: {}", err_s(&o));
+        assert!(d.path().join("l").is_symlink(), "{verb}");
+        let want = match verb {
+            "hashlock" => format!("{PLATE_ZERO}\n"),
+            _ => format!("{PH}\n"),
+        };
+        assert_eq!(read(d.path(), "t"), want, "{verb}");
+    }
+}
+
+/// A file that appears after the pre-input check is refused by the create-new write. The
+/// input is larger than a pipe buffer, so its first write returns only once `ms` is reading.
+#[test]
+fn ms77_late_create_new_refusal_on_decode_and_combine() {
+    use std::io::Write;
+    let d = fixture();
+    for (verb, args, input) in out_verbs(d.path()).into_iter().take(2) {
+        let _ = std::fs::remove_file(d.path().join("f"));
+        let mut args = args;
+        args.extend(["--out", "f"]);
+        let mut child = Command::new(MS)
+            .current_dir(d.path())
+            .args(&args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all("\n".repeat(200_000).as_bytes()).unwrap();
+        std::fs::write(d.path().join("f"), "old").unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        drop(stdin);
+        let o = child.wait_with_output().unwrap();
+        assert_eq!(o.status.code(), Some(8), "{verb}: {}", err_s(&o));
+        assert_eq!(out_s(&o), "", "{verb}");
+        assert!(err_s(&o).ends_with(&exists_text(verb)), "{verb}: {}", err_s(&o));
+        assert_eq!(read(d.path(), "f"), "old", "{verb}");
+    }
 }

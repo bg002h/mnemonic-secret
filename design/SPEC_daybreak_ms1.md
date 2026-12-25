@@ -538,6 +538,9 @@ Test files: `crates/ms-cli/tests/daybreak.rs` (D), `crates/ms-cli/tests/decode_c
 | T30 | 1.5 | K `transferring_mnemonic_entropy_preserves_the_wiping_allocation` | Mnem payload: `into_entropy()` == `Some((bytes, Some(lang)))`; Entr: `Some((bytes, None))`; Preimage: `None` |
 | T31 | 1.6 | parse.rs unit `normalized_buffers_own_their_page_guards_until_scrubbed` | pins released only after the scrub |
 | T32 | 1.7 | D `combine_json_language_defaulted_guards_the_phrase` | Entr set: JSON has `"language":"english","language_defaulted":true,"word_count":12`; `<JA>` set: `"language_defaulted":false` |
+| T33 | 1.1 BRIAN-1 | O `ms77_out_dangling_symlink_is_refused` | decode, combine, hashlock `--out dl` (a dangling symlink): rc 8; the T07 text; the link stays, no target is made |
+| T34 | 1.1 BRIAN-1 | O `ms77_replace_through_a_symlink_writes_the_target` | decode, combine, hashlock `--out l --replace`: rc 0; stderr first line `ms: replaced l`; the link stays; its target holds the new contents |
+| T35 | 1.1 BRIAN-1 | O `ms77_late_create_new_refusal_on_decode_and_combine` | FILE made after the pre-input check: rc 8; the T07 text; FILE unchanged |
 | T33 | 1.8 | D `verify_labels_a_mnem_card_with_its_language` | `<JA>`: stdout `OK: valid mnem (japanese) (12 words, 51 chars)\n`; `<C>`: `OK: valid v0.1 entr (12 words, 50 chars)\n` |
 | T34 | 1.9 | D `erasure_repair_is_unverified_and_advice_matches_kind` | `<PL>` with index 10 changed: rc 20; stderr has the 1.9 hashlock line; `<C>` with one `?`: the seed-card line; the share `ms12j22wq7f3qw66rtt202q3w2dlsfg5x0znh87ch7e7k2pxdm` (a split share of `<PH>` with position 12 substituted): rc 20, stderr has the 1.9 share line; `exit_codes_constellation.rs::repair_of_a_corrected_non_card_is_22` asserts the 1.9 not-a-card line byte for byte |
 | T35 | 1.10 | D `language_and_separate_passphrase_stay_visible` | split and combine stderr contain the 1.10 note once |
