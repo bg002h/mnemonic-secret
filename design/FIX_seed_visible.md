@@ -48,7 +48,10 @@ Rows refer to §5; full output in the appendix. Binary: `ms 0.24.0` built at `27
   (V13).
 - Every stdin hint ends ` (typing is hidden)` (H9); no hint line ends where the new text ends (H1-H8 print 0).
 
-## 2. The rule (decided here; every point is in a RED row)
+## 2. The rule (decided here; D3 is a non-Unix source check, the remaining points have RED rows)
+
+D3 has no executable RED row. On a non-Unix build, check that seed-record reads leave terminal echo unchanged and print no echo warning. Keep the warning for a passphrase when hiding input is unavailable.
+
 
 D1. A seed read never turns the terminal's echo off. The three scope sites stop calling `EchoOff` (directly or
     through `echo_off_or_warn` / `echo_off_with_hint`), so what the holder types is shown as the terminal shows
