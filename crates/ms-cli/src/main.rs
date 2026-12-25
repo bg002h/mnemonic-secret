@@ -393,6 +393,21 @@ fn emit_error(e: &CliError, json_mode: bool) {
 /// return the freed page to the system (reading it then fails) and the byte
 /// offsets are glibc's; `ZeroFree` itself is covered on every target by
 /// `zero_free.rs`'s tests.
+/// Row ms-zf-musl-install-unchecked: the read-back row below runs on glibc only, so the
+/// declaration itself is pinned on every target.
+#[cfg(test)]
+mod zero_free_declared_tests {
+    #[test]
+    fn zf_main_declares_the_global_allocator() {
+        let _: &super::zero_free::ZeroFree<std::alloc::System> = &super::ALLOC;
+        let attr = concat!(
+            "#[global_",
+            "allocator]\nstatic ALLOC: zero_free::ZeroFree<std::alloc::System>"
+        );
+        assert!(include_str!("main.rs").contains(attr));
+    }
+}
+
 #[cfg(all(test, target_os = "linux", target_env = "gnu"))]
 mod zero_free_main_tests {
     use std::fs::File;

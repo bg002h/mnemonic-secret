@@ -112,8 +112,13 @@ pub fn encode_shares(
     secret: &Payload,
 ) -> Result<Vec<String>> {
     encode_shares_with(tag, threshold, n, secret, |dest| {
-        getrandom::fill(dest).map_err(|_| Error::RandomnessUnavailable)
+        randomness(getrandom::fill(dest))
     })
+}
+
+/// A failure of the OS random source, whatever it is, is [`Error::RandomnessUnavailable`].
+fn randomness<E>(filled: std::result::Result<(), E>) -> Result<()> {
+    filled.map_err(|_| Error::RandomnessUnavailable)
 }
 
 /// [`encode_shares`] with the random fill injected, so a test can make the OS
@@ -939,6 +944,16 @@ mod tests {
 #[cfg(test)]
 mod random_failure_tests {
     use super::*;
+
+    /// Row ms78-s2-m3-getrandom-wrapper-map.
+    #[test]
+    fn ms78_s2_m3_getrandom_failure_maps_to_randomness_unavailable() {
+        assert!(matches!(randomness(Ok::<(), ()>(())), Ok(())));
+        assert!(matches!(
+            randomness(Err(())),
+            Err(Error::RandomnessUnavailable)
+        ));
+    }
 
     /// T47 (spec 1.18), plan row P2-10. Mutants: only the identifier draw is mapped (the
     /// defining-share draws still panic); any failure is mapped to another variant. k = 3 draws the

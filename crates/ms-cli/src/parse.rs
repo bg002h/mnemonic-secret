@@ -431,6 +431,19 @@ mod tests {
         );
     }
 
+    /// Row ms-both-source-unreachable: clap's conflict keeps a command from reaching this arm,
+    /// so it is pinned here.
+    #[test]
+    fn ms_both_source_refusal_names_the_flag() {
+        let both = Source::new(Some("x"), Some(Path::new("card.txt")));
+        let e = both.read_raw(Thing::Ms1).err().expect("refused");
+        assert_eq!(
+            e.message(),
+            "cannot read from both the --in file and the argument channel \
+             (one input source per invocation)"
+        );
+    }
+
     #[test]
     fn in_dash_source_reads_stdin() {
         let both = Source::new(Some("placeholder"), Some(Path::new("-")));
