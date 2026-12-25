@@ -536,6 +536,21 @@ fn hint(what: &str, alt: bool) -> String {
     format!("ms: reading {what} from stdin — end with Ctrl-D.{or}")
 }
 
+/// Row ms-stdio-split-in-dash-rows: the hint names the phrase on `split` and `encode` for
+/// `--in -` and `--phrase -`, with the `--in FILE` alternative.
+#[cfg(unix)]
+#[test]
+fn ms_stdio_split_in_dash_rows() {
+    for args in [
+        &["split", "--phrase", "-", "-k", "2", "-n", "3"][..],
+        &["split", "--in", "-", "-k", "2", "-n", "3"][..],
+        &["encode", "--in", "-"][..],
+    ] {
+        let s = on_tty(args);
+        assert!(s.contains(&(hint("the phrase", true) + "\r\n")), "{args:?}: {s}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn stdio_r50_tty_hint_spec_row() {

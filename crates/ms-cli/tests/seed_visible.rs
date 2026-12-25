@@ -326,6 +326,15 @@ fn sv_v12_split_in_dash_shows_typed_phrase() {
     assert!(r.has_line(BIP39), "phrase not displayed:\n{}", r.shown);
 }
 
+/// Row ms-seedvis-repair-typed-row.
+#[cfg(unix)]
+#[test]
+fn sv_v18_repair_ms1_dash_shows_typed_ms1() {
+    let r = run(&["repair", "--ms1", "-"], &format!("{MS1}\n"), true);
+    assert_eq!(r.code, Some(0), "shown:\n{}", r.shown);
+    assert!(r.has_line(MS1), "ms1 not displayed:\n{}", r.shown);
+}
+
 /// The transcript reads hint, the typed ms1, then the result (stdout is its own pipe).
 /// MUTATION: turn echo off again in `parse::read_record_stdin` -> line 2 is blank, not the ms1.
 #[cfg(unix)]

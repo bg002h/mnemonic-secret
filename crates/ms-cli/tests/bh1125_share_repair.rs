@@ -155,3 +155,23 @@ fn combine_names_the_damaged_share_and_points_at_repair() {
     assert!(err.contains("ms repair"), "{err}");
     assert!(!err.contains(&bad), "never echoes the share: {err}");
 }
+
+/// Row ms-bh1125-review-fable-nits (N2): damage in a share's header (threshold to `0`, index to
+/// `s`) makes it look like a single card; the correction still returns the share, as a candidate.
+#[test]
+fn ms_bh1125_share_header_damage_is_corrected_as_a_candidate() {
+    let s = shares("2", "3");
+    for (at, to) in [(3, '0'), (8, 's')] {
+        let mut c: Vec<char> = s[1].chars().collect();
+        assert_ne!(c[at], to);
+        c[at] = to;
+        let bad: String = c.into_iter().collect();
+        let o = ms(&["repair", "--ms1", "-"], &bad);
+        assert_eq!(o.status.code(), Some(20), "{at}: {o:?}");
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(out.lines().any(|l| l == s[1]), "{at}: {out}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains("UNVERIFIED"), "{at}: {err}");
+        assert!(err.contains("of a 2-of-N set"), "{at}: {err}");
+    }
+}
