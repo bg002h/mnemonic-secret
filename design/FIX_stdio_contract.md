@@ -90,8 +90,8 @@ D6. On encode, split, repair and hashlock, an `--out` that is the same file as t
     every ms path error does). It is a `CliError::Refused`, so under `--json` it is the usual envelope. Order: after D1-D4 and the existing stdout-alias refusal. On split, D6 goes immediately before
     `refuse_existing_out` (split.rs:116); the K/N checks keep their place after both, so nothing else moves. On hashlock, D6 goes right after
     `refuse_stdout_alias` (hashlock.rs:417), before `derive()`; `--method` with an ms1 source is then refused at 8 by D6 first (both are
-    refusals of a bad command; no row depends on it). `--in -` (stdin) is never compared: `-` is
-    never the same file as an output (R16, exit 0, the file is replaced and D7's line printed). R10-R15.
+    refusals of a bad command; no row depends on it). When the verb reads stdin (including `--in -`), compare the file on fd 0
+    with the output and refuse a match before reading (exit 8, R16). R10-R15.
 D7. Replace notice. When `--out FILE` names an existing regular file (the `look_before` `Before::Regular` case,
     following a symlink) and the write succeeds, ms prints one stderr line right after the write and before
     every other line it prints after that point: `ms: replaced <path>`, exit unchanged (R17, R18, R20-R25).
@@ -109,7 +109,7 @@ D7. Replace notice. When `--out FILE` names an existing regular file (the `look_
     existing `--out FILE` is refused (exit 8, after D6: `error: the --out file already exists; ms <verb> will not
     overwrite it (choose another file, or add --replace to overwrite it)`) unless `--replace` is given; D7's notice
     then prints as above. Without `--replace` the write is exclusive (`create_new`). decode and combine gain
-    `--out FILE` (A2). D6 extends to decode and combine, and for them only also to stdin: `error: the --out file and
+    `--out FILE` (A2). D6 extends to decode and combine, and for all six writers also to stdin: `error: the --out file and
     standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it
     reads its input from. Write to a new name.` `--replace` lifts neither D6 refusal nor the stdout-alias refusal
     (`SPEC_daybreak_ms1.md` §1.1 DP5). Rows R16-R18 and R20-R25 add `--replace`; R24 and R27 below.
@@ -284,7 +284,7 @@ still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqq
 | R13b | `ms split --in p.txt -k 1 -n 3 --out p.txt` | exit 8, "already exists" text, p.txt kept | exit 8, `error: ` + `<D>`, p.txt kept |
 | R14 | `ms repair --in m.txt --out m.txt` | exit 0, report on stdout, m.txt rewritten | exit 8, `error: ` + `<D>`, stdout only `m.txt: <ms1>` |
 | R15 | `ms hashlock --in h.txt --out h.txt >/dev/null` | exit 0, card | exit 8, stderr `error: ` + `<D>`, h.txt kept |
-| R16 | `ms encode --in - --out p.txt < p.txt` | exit 0, p.txt replaced | exit 0, p.txt replaced, stderr `ms: replaced p.txt` then today's 3 lines |
+| R16 | `ms encode --in - --out p.txt < p.txt` | exit 0, p.txt replaced | exit 8, standard input refusal, p.txt unchanged |
 | R17 | `printf old > r.txt; ms encode --phrase - --out r.txt < p.txt 2>&1 >/dev/null \| grep -c '^ms: replaced r.txt$'` (J8 test) | `0` | `1` |
 | R18 | the same without the grep | exit 0, 3 stderr lines | exit 0, stderr `ms: replaced r.txt` then the same 3 lines |
 | R19 | `--out new.txt` (absent) `\| grep -c replaced` (pin) | `0` | `0` |
@@ -298,7 +298,7 @@ still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqq
 | R27 | `printf old > o.txt; ms encode --phrase - --out o.txt < p.txt` (Daybreak, BRIAN-1) | exit 0, o.txt replaced | exit 8, stderr `error: the --out file already exists; ms encode will not overwrite it (choose another file, or add --replace to overwrite it)`, o.txt `old` |
 
 Daybreak 2026-12-13 (MS-01, BRIAN-1 and DP3): R16-R18 and R20-R25 run with `--replace` (their expected output is unchanged,
-except R24). R24 becomes `printf old > o.txt; <ms1> | ms repair --ms1 - --replace --out o.txt`: exit 0, stdout empty,
+except R16 and R24). R24 becomes `printf old > o.txt; <ms1> | ms repair --ms1 - --replace --out o.txt`: exit 0, stdout empty,
 stderr exactly `ms: replaced o.txt` then `repair: wrote the private file. Corrected symbols: 0`, o.txt the ms1.
 | R30 | BOM + `<ms1>` `\| ms decode` (architect row 19) | exit 2, `string length 53` | = O30 |
 | R31 | BOM + phrase in bp.txt; `ms encode --in bp.txt` (row 24) | exit 2, hex note + `unknown BIP-39 word at position 0` | = O31 |
@@ -353,7 +353,7 @@ New file `crates/ms-cli/tests/stdio_contract.rs`, one test per R row, named `std
 `stdio_r9_gen_man_out_dash_is_a_directory`, `stdio_r10_same_file_refused_encode`,
 `stdio_r11_same_file_refused_symlink`, `stdio_r12_same_file_refused_hard_link`,
 `stdio_r13_same_file_refused_split`, `stdio_r13b_same_file_before_k_n`, `stdio_r14_same_file_refused_repair`,
-`stdio_r15_same_file_refused_hashlock`, `stdio_r16_stdin_is_never_the_same_file`,
+`stdio_r15_same_file_refused_hashlock`, `stdio_r16_stdin_alias_refused`,
 `stdio_r17_replaced_line_spec_row`, `stdio_r18_replaced_line_first`, `stdio_r19_no_replaced_line_for_a_new_file`,
 `stdio_r20_replaced_path_single_quoted`, `stdio_r21_replaced_leading_dash_gets_dot_slash`,
 `stdio_r22_replaced_unprintable_path_named_by_flag`, `stdio_r23_replaced_symlink_named_as_given`,
@@ -404,7 +404,7 @@ matches once):
 - line 44, old "An existing FILE is overwritten." -> new "An existing FILE is overwritten, and `ms: replaced
   <path>` is printed on stderr. `--out -` writes to stdout, exactly as leaving out `--out` (with `--json` it is
   refused, exit 64; `hashlock --random` refuses it). An `--out` that is the same file as the `--in` file (the same
-  path, a symlink or a hard link) is refused before anything is read (exit 8); stdin (`--in -`) never counts."
+  path, a symlink or a hard link) is refused before anything is read (exit 8); the same applies when reading stdin (including `--in -`)."
 - line 44, old "`ms gen-man --out <DIR>` is unrelated: there it names a directory." -> new "`ms gen-man --out
   <DIR>` is unrelated: there it names a directory, and `-` is a directory named `-`. A file name that begins with
   `-` is given as `--out=-name` or `--out ./-name` (the same for `--in`); otherwise it is read as a flag, and the

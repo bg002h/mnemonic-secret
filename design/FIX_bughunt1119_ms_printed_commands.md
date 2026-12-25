@@ -72,7 +72,7 @@ generated `ms-gen-man.1` page carries the same line (clap_mangen).
 **R5 (bh-ms-R11).** When the share index of an `IsShareNotSingleString` is `s` (compared ASCII-case-insensitively;
 the codex32 parser already lowercases, so an uppercase string prints `'s'`), the message is the PROPOSED (architect
 confirms; WORDING_REVIEW) text below: it says the string is the secret itself, not a distributed share, and that `ms
-combine` does not take it, and it names no command to run. For every other index the text is unchanged, keeping the
+combine` refuses it, and it names no command to run. For every other index the text is unchanged, keeping the
 K-share advice. Both copies of the text change alike: the `Display` of `ms_codec::Error::IsShareNotSingleString`
 (library consumers) and the ms-cli `FormatViolation` message built from it (stderr `error: ...` and the `--json`
 envelope's `message`). Unchanged: the variant (no new error variant or kind), the `--json` `kind`
@@ -102,7 +102,7 @@ R5 texts (one stderr line, `error: ` + the message; `<T>` is the threshold digit
 
 | share index | message today | after the fix |
 |---|---|---|
-| `s` | ``this is one share of a K-of-N set (threshold '<T>', index 's'); use `ms combine` to recombine K shares`` | ``this is the secret share of a K-of-N set (threshold '<T>', index 's'); it is the secret itself, not a distributed share, and `ms combine` does not take it`` PROPOSED (architect confirms) |
+| `s` | ``this is one share of a K-of-N set (threshold '<T>', index 's'); use `ms combine` to recombine K shares`` | ``this is the secret share (threshold '<T>', index 's'); it is the secret itself, not a distributed share, and `ms combine` refuses it`` PROPOSED (architect confirms) |
 | any other | ``this is one share of a K-of-N set (threshold '<T>', index '<I>'); use `ms combine` to recombine K shares`` | unchanged |
 
 ## 3. Code delta (production; prose, no code)
@@ -140,7 +140,7 @@ by design`` becomes ``a share-threshold string may still carry index `s`, the se
   indices keep the K-share advice; exit 2 unchanged (bh-ms-R11).` Under `## ms-codec [Unreleased]` (on this branch's
   base there is none: add it above `## ms-cli [Unreleased]`; `origin/master` already has one at L7, so on a rebase the
   entry goes there): `- **\`Error::IsShareNotSingleString\`'s \`Display\` for index \`s\`** says the string is the
-  secret itself and that \`ms combine\` does not take it, instead of directing to \`ms combine\`. Text only; no API
+  secret itself and that \`ms combine\` refuses it, instead of directing to \`ms combine\`. Text only; no API
   change (bh-ms-R11).`
 
 ## 4. RED rows
@@ -189,7 +189,7 @@ checksum-valid share, as the rows show): `S2` = `ms12testsqqqqqqqqqqqqqqqqqqqqqq
 index s), `S9` = `ms19testsqqqqqqqqqqqqqqqqqqqqqqqqqqqqx7chst33fgtms` (9, s), `A2` =
 `ms12testaqqqqqqqqqqqqqqqqqqqqqqqqqqqqzfvk7urqpuwd0` (2, a), `A9` = `ms19testaqqqqqqqqqqqqqqqqqqqqqqqqqqqqjed4wg3sjsncz`
 (9, a). Each row feeds the string plus a newline on stdin and expects exit 2, stderr exactly the one line given,
-nothing on stdout. `NEW(T)` is the section 2 index-`s` text for threshold T; `OLD(T,I)` today's text.
+nothing on stdout, except the JSON row, which has only stdout and empty stderr. `NEW(T)` is the section 2 index-`s` text for threshold T; `OLD(T,I)` today's text.
 
     scripts/ms-printed-commands-fix-gate.sh red <ms built at 43a01ba7> /scratch/cache/amend-ms46-r11-red/gate-red
 
@@ -235,7 +235,7 @@ R5 control rows (hold before and after):
   2 controls pass before writing the code. (Measured on the scratch file: the 11 functions it held pass on the scratch
   build; 8 of them, the first version, were seen RED on the base; the hex-channel control is new here.) The R5 rows
   feed the string on stdin (`write_stdin`) and assert the exit code, the exact stderr (trimmed of its final newline)
-  and an empty stdout; the JSON row asserts the whole stdout-plus-stderr text as the table gives it. The builder sees
+  and an empty stdout; the JSON row asserts the whole stdout text and empty stderr as the table gives it. The builder sees
   the 5 R5 RED functions fail and the 4 R5 controls pass on the base before writing the R5 code.
 - **New integration test file (R5)** `crates/ms-codec/tests/bh1119_secret_share_display.rs`, two functions:
   `codec_display_secret_share_names_secret` (`ms_codec::decode(S2)` is `Err(IsShareNotSingleString { threshold: '2',

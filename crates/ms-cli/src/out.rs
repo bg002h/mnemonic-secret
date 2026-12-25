@@ -83,7 +83,11 @@ fn write_failure(path: &Path, err: &std::io::Error, before: &Before) -> CliError
 /// also prints on stdout, before anything is read, drawn or written.
 pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
     use mnemonic_io_lib::write::{same_file, Endpoint};
-    if same_file(Endpoint::Path(path), &[Endpoint::Stdout]).is_some() {
+    // On macOS stat of /dev/fd/N identifies the device, not the open file.
+    // Keep pipes and terminals out of this regular-file refusal.
+    if same_file(Endpoint::Path(path), &[Endpoint::Stdout]).is_some()
+        || (names_stdout_stream(path) && same_file(Endpoint::Stdout, &[Endpoint::Stdout]).is_some())
+    {
         return Err(CliError::StdoutIsOut(format!(
             "{} and standard output are the same file (the same path, a symlink or a hard link), so what ms prints on stdout would go into the file it writes. With >, the redirect empties that file before ms starts; with >>, the file is untouched. Check that it still holds what you expect. Write to a new name.",
             crate::argv_guard::flag_path("--out", path)
@@ -426,17 +430,19 @@ pub(crate) fn gate_out_before_input(
     if stdout_prints {
         refuse_stdout_alias(path)?;
     }
-    refuse_same_file(Some(path), in_path)?;
-    if reads_stdin {
-        refuse_stdin_alias(path)?;
-    }
+    refuse_same_file(Some(path), in_path, reads_stdin)?;
     refuse_existing_unless_replace(path, verb, replace)
 }
 
 /// D6 for standard input: `--out` is never the file the verb reads from stdin.
 fn refuse_stdin_alias(path: &Path) -> Result<()> {
     use mnemonic_io_lib::write::{same_file, Endpoint};
-    if same_file(Endpoint::Path(path), &[Endpoint::Stdin]).is_some() {
+    #[cfg(unix)]
+    let stream_alias = names_fd_stream_as(path, 0, crate::sink::fd_identity(0))
+        && same_file(Endpoint::Stdin, &[Endpoint::Stdin]).is_some();
+    #[cfg(not(unix))]
+    let stream_alias = false;
+    if stream_alias || same_file(Endpoint::Path(path), &[Endpoint::Stdin]).is_some() {
         return Err(CliError::Refused(format!(
             "{} and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.",
             crate::argv_guard::flag_path("--out", path)
@@ -494,14 +500,7 @@ pub(crate) fn write_artifact_create_new(
         // R4: remove the partial file this run created (the same file the handle
         // holds), so a retry is not refused as "already exists".
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if let (Ok(h), Ok(n)) = (f.metadata(), std::fs::symlink_metadata(path)) {
-                if (h.dev(), h.ino()) == (n.dev(), n.ino()) {
-                    let _ = std::fs::remove_file(path);
-                }
-            }
-        }
+        remove_partial(path, &f);
         return Err(write_failure(path, &e, &Before::Absent));
     }
     Ok(())
@@ -551,8 +550,12 @@ pub(crate) fn out_dash_means_no_out(
 }
 
 /// §6j J8 (D6): `--out` is never the file `--in` reads (the same path, a symlink or a hard link).
-/// `--in -` is stdin and is never compared. Called before anything is read.
-pub(crate) fn refuse_same_file(out: Option<&Path>, in_path: Option<&Path>) -> Result<()> {
+/// `--in -` is compared as stdin, not as a pathname. Called before anything is read.
+pub(crate) fn refuse_same_file(
+    out: Option<&Path>,
+    in_path: Option<&Path>,
+    reads_stdin: bool,
+) -> Result<()> {
     use mnemonic_io_lib::write::{same_file, Endpoint};
     if let (Some(o), Some(i)) = (out, in_path) {
         if i != Path::new("-") && same_file(Endpoint::Path(o), &[Endpoint::Path(i)]).is_some() {
@@ -562,6 +565,9 @@ pub(crate) fn refuse_same_file(out: Option<&Path>, in_path: Option<&Path>) -> Re
                 crate::argv_guard::flag_path("--in", i)
             )));
         }
+    }
+    if let (Some(path), true) = (out, reads_stdin) {
+        refuse_stdin_alias(path)?;
     }
     Ok(())
 }
@@ -1025,4 +1031,28 @@ mod stdout_name_tests {
         std::fs::write(&f, "x").unwrap();
         assert!(!names_stdout_stream_as(&f, Some((1, 2))));
     }
+}
+
+#[cfg(unix)]
+fn remove_partial(path: &Path, f: &std::fs::File) {
+    use std::os::unix::fs::MetadataExt;
+    if let (Ok(h), Ok(n)) = (f.metadata(), std::fs::symlink_metadata(path)) {
+        if (h.dev(), h.ino()) == (n.dev(), n.ino()) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn partial_cleanup_preserves_a_replaced_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out");
+    let f = std::fs::File::create(&path).unwrap();
+    std::fs::rename(&path, dir.path().join("old")).unwrap();
+    std::fs::write(&path, b"replacement").unwrap();
+    remove_partial(&path, &f);
+    assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
+    remove_partial(&dir.path().join("old"), &f);
+    assert!(!dir.path().join("old").try_exists().unwrap());
 }

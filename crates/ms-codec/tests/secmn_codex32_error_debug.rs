@@ -1,6 +1,6 @@
 //! ms-codex32-error-debug-full-string: the vendored `codex32::Error` Debug never
-//! echoes a String field (the input ms1, an HRP or an id); every other variant
-//! renders exactly as the upstream derived Debug did (ms_codec's Display prints
+//! echoes an input string or character. Remaining variants
+//! render exactly as the upstream derived Debug did (ms_codec's Display prints
 //! `codex32 parse error: {safe:?}` for those, so their text is pinned).
 
 use ms_codec::codex32::{Codex32String, Error, Fe};
@@ -37,8 +37,6 @@ fn ms_codex32_error_debug_safe_variants_unchanged() {
         (Error::IdNotLength4(3), "IdNotLength4(3)"),
         (Error::IncompleteGroup(5), "IncompleteGroup(5)"),
         (Error::InvalidLength(5), "InvalidLength(5)"),
-        (Error::InvalidChar('!'), "InvalidChar('!')"),
-        (Error::InvalidThreshold('1'), "InvalidThreshold('1')"),
         (Error::InvalidThresholdN(10), "InvalidThresholdN(10)"),
         (Error::InvalidShareIndex(Fe::Q), "InvalidShareIndex(Fe(0))"),
         (Error::MismatchedLength(48, 49), "MismatchedLength(48, 49)"),
@@ -61,15 +59,33 @@ fn ms_codex32_error_debug_safe_variants_unchanged() {
 }
 
 #[test]
-fn ms_codex32_error_debug_invalidcase_unchanged() {
+fn ms_codex32_error_debug_withholds_single_character() {
+    assert_eq!(
+        format!("{:?}", Error::InvalidChar('!')),
+        "InvalidChar([REDACTED])"
+    );
+    assert_eq!(
+        format!("{:?}", Error::InvalidThreshold('1')),
+        "InvalidThreshold([REDACTED])"
+    );
+}
+
+#[test]
+fn ms_codex32_error_debug_withholds_extra_char() {
+    let e = "qq".parse::<Fe>().unwrap_err();
+    assert_eq!(format!("{e:?}"), "Field(ExtraChar([REDACTED]))");
+}
+
+#[test]
+fn ms_codex32_error_debug_withholds_invalidcase() {
     use ms_codec::codex32::Case;
     assert_eq!(
         format!("{:?}", Error::InvalidCase(Case::Upper, 'a')),
-        "InvalidCase(Upper, 'a')"
+        "InvalidCase(Upper, [REDACTED])"
     );
     let e = Codex32String::from_string(
         "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7B".to_string(),
     )
     .unwrap_err();
-    assert_eq!(format!("{e:?}"), "InvalidCase(Lower, 'B')");
+    assert_eq!(format!("{e:?}"), "InvalidCase(Lower, [REDACTED])");
 }

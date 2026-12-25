@@ -32,7 +32,7 @@ fn spath() -> String {
 
 fn secret_text(t: char) -> String {
     format!(
-        "this is the secret share of a K-of-N set (threshold '{t}', index 's'); it is the secret itself, not a distributed share, and `ms combine` does not take it"
+        "this is the secret share (threshold '{t}', index 's'); it is the secret itself, not a distributed share, and `ms combine` refuses it"
     )
 }
 
@@ -401,16 +401,13 @@ fn printed_cmd_decode_secret_share_json_message() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
-    let both = format!(
-        "{}{}",
-        String::from_utf8(out.stdout).unwrap(),
-        String::from_utf8(out.stderr).unwrap()
-    );
+    assert!(out.stderr.is_empty());
+    let stdout = String::from_utf8(out.stdout).unwrap();
     let want = format!(
         "{{\"schema_version\":\"1\",\"error\":{{\"kind\":\"IsShareNotSingleString\",\"message\":\"{}\",\"exit_code\":2,\"details\":{{\"index\":\"s\",\"threshold\":\"2\"}}}}}}",
         secret_text('2')
     );
-    assert_eq!(both.trim_end_matches('\n'), want);
+    assert_eq!(stdout.trim_end_matches('\n'), want);
 }
 
 #[test]

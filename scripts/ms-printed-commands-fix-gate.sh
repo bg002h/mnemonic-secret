@@ -131,7 +131,7 @@ S2=ms12testsqqqqqqqqqqqqqqqqqqqqqqqqqqqqkwe5qlrp6ykwa
 S9=ms19testsqqqqqqqqqqqqqqqqqqqqqqqqqqqqx7chst33fgtms
 A2=ms12testaqqqqqqqqqqqqqqqqqqqqqqqqqqqqzfvk7urqpuwd0
 A9=ms19testaqqqqqqqqqqqqqqqqqqqqqqqqqqqqjed4wg3sjsncz
-secret_text() { echo "this is the secret share of a K-of-N set (threshold '$1', index 's'); it is the secret itself, not a distributed share, and \`ms combine\` does not take it"; }
+secret_text() { echo "this is the secret share (threshold '$1', index 's'); it is the secret itself, not a distributed share, and \`ms combine\` refuses it"; }
 share_text() { echo "this is one share of a K-of-N set (threshold '$1', index '$2'); use \`ms combine\` to recombine K shares"; }
 # share_row <row> <red|ctl> <expected stderr> <stdin line> <ms args...>: exit 2, stderr exactly as given.
 share_row() {

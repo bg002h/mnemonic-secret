@@ -145,6 +145,18 @@ impl Thing {
     }
 }
 
+/// Mirror encode and split's input choice, including argv values masked as a dash.
+pub(crate) fn seed_reads_stdin(
+    phrase: Option<&str>,
+    hex: Option<&str>,
+    path: Option<&Path>,
+) -> bool {
+    match hex {
+        Some(h) => Source::new(Some(h), None).on("--hex").reads_stdin(),
+        None => Source::new(phrase, path).on("--phrase").reads_stdin(),
+    }
+}
+
 impl<'a> Source<'a> {
     /// `arg` is the verb's own argv channel (`None` when omitted, `Some("-")`
     /// for explicit stdin, `Some(v)` for a value). `in_path` is `--in`.

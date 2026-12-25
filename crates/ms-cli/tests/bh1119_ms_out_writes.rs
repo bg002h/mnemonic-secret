@@ -449,6 +449,12 @@ fn o10_encode_json_stdout_is_out_refused() {
     let p = d.path();
     refused_same(p, &ENC_JSON, A, on_truncated(&p.join("F")), "F");
     assert_eq!(std::fs::metadata(p.join("F")).unwrap().len(), 0);
+    for name in ["/dev/stdout", "/dev/fd/1"] {
+        let mut args = ENC_JSON;
+        args[4] = name;
+        refused_same(p, &args, A, on_truncated(&p.join("F")), name);
+        assert_eq!(std::fs::metadata(p.join("F")).unwrap().len(), 0);
+    }
 }
 
 #[test]
