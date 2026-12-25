@@ -185,7 +185,7 @@ Test data: public BIP-39 words and random tokens only; no seed is derived.
 - `hashlock_outputs.rs`: `separator_is_refused_exactly_as_encode_refuses_it` (the reason is split after `(not echoed): `).
 - `hashlock_sources.rs`: `random_out_refuses_to_overwrite_but_other_sources_overwrite` (pins `the --out file already
   exists` and that the path is absent).
-- `in_flag_six_verbs.rs`: `a_missing_in_file_names_the_path_and_does_not_fall_back_to_stdin` (pins `failed to read the
+- `in_flag_six_verbs.rs`: `a_missing_in_file_names_the_flag_and_does_not_fall_back_to_stdin` (then `a_missing_in_file_names_the_path_and_does_not_fall_back_to_stdin`) (pins `failed to read the
   --in file: ` and that the path is absent; the name is kept, see §11).
 - `ms_argv_accept_warn.rs`: `argv_ms1_encode_not_taken`, `argv_ms1_second_positional_not_taken`,
   `argv_ms1_repair_positional_not_taken`, `argv_ms1_vectors_not_taken`, `argv_ms1_flag_value_not_taken`,
@@ -193,11 +193,11 @@ Test data: public BIP-39 words and random tokens only; no seed is derived.
   'gui-schema'\n\nUsage: ms <COMMAND>\n…`), `argv_ms1_mistyped_verb_not_taken` (position given on the unsubstituted run,
   none after substitution), `argv_ms1_out_value_hex_note_placeholder`, `ctl_plain_paths_keep_quoted_form` (`the --in
   file holds hex entropy, use the hex channel:`).
-- `secmn_ms_stops_1206.rs`: `r8_5_override_ordinary_in_path_shown` (pins `error: failed to read the --in file: ` and that
+- `secmn_ms_stops_1206.rs`: `r8_5_override_ordinary_in_path_named_by_flag` (then `r8_5_override_ordinary_in_path_shown`) (pins `error: failed to read the --in file: ` and that
   `nosuch` is absent; the name is kept, see §11).
 - `split_out_refuses_existing.rs`: helper `refusal` (the --out file), used by `assert_refused` (8 tests) and
   `json_mode_refusal_is_the_refused_envelope`; `a_missing_parent_directory_is_a_write_failure_32`,
-  `hashlock_random_refusal_text_is_unchanged` (literal texts).
+  `hashlock_random_refusal_text_names_the_flag` (then `hashlock_random_refusal_text_is_unchanged`) (literal texts).
 - Unit tests in src: `cmd/split.rs` `write_shares_refuses_a_file_that_appeared_after_the_check`; `out.rs`
   `second_look_tests::unchanged_is_claimed_for_an_untouched_file` (`. It is unchanged.`).
 - The build also applies `design/FIX_ms_argv_echo_class.I1.patch` after the architect patch (FIX review I1): `clap_text.rs` `argv_position` and one new test in `no_argv_echo.rs`.
