@@ -23,8 +23,7 @@
 // residue in lower case). It is not an encoding path: no ms-codec code calls it.
 //
 // (5) a hand-rolled redacting `Debug` on `Error` (ms-codex32-error-debug-full-string):
-// the String fields render `[REDACTED; N chars]`; every other variant renders as the
-// derive did. Not an encoding path.
+// String fields show length only and raw input characters are withheld.
 //
 // Rust Codex32 Library and Reference Implementation
 // Written in 2023 by
@@ -121,8 +120,7 @@ pub enum Error {
 /// Edit (5), ms-codex32-error-debug-full-string: a hand-rolled `Debug`. The
 /// upstream derive printed `InvalidChecksum.string` (the whole input ms1) and
 /// the `MismatchedHrp`/`MismatchedId` strings; each String field renders as
-/// `[REDACTED; N chars]` (the `Codex32String` form). Every other variant renders
-/// exactly as the derive did: ms_codec's `Display` prints them with `{:?}`.
+/// `[REDACTED; N chars]` (the `Codex32String` form). Raw characters are also withheld.
 impl fmt::Debug for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         struct Redacted(usize);
@@ -137,14 +135,14 @@ impl fmt::Debug for Error {
             Error::IdNotLength4(n) => f.debug_tuple("IdNotLength4").field(n).finish(),
             Error::IncompleteGroup(n) => f.debug_tuple("IncompleteGroup").field(n).finish(),
             Error::InvalidLength(n) => f.debug_tuple("InvalidLength").field(n).finish(),
-            Error::InvalidChar(c) => f.debug_tuple("InvalidChar").field(c).finish(),
-            Error::InvalidCase(k, c) => f.debug_tuple("InvalidCase").field(k).field(c).finish(),
+            Error::InvalidChar(_) => f.write_str("InvalidChar([REDACTED])"),
+            Error::InvalidCase(k, _) => write!(f, "InvalidCase({k:?}, [REDACTED])"),
             Error::InvalidChecksum { checksum, string } => f
                 .debug_struct("InvalidChecksum")
                 .field("checksum", checksum)
                 .field("string", &r(string))
                 .finish(),
-            Error::InvalidThreshold(c) => f.debug_tuple("InvalidThreshold").field(c).finish(),
+            Error::InvalidThreshold(_) => f.write_str("InvalidThreshold([REDACTED])"),
             Error::InvalidThresholdN(n) => f.debug_tuple("InvalidThresholdN").field(n).finish(),
             Error::InvalidShareIndex(x) => f.debug_tuple("InvalidShareIndex").field(x).finish(),
             Error::MismatchedLength(a, b) => {
