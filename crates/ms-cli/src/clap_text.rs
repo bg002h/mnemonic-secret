@@ -74,7 +74,8 @@ fn argv_position(cmd: &clap::Command, e: &clap::Error, argv: &[String]) -> Optio
     )
 }
 
-/// §6j J10 (D11): the remedy for a value that begins with `-` after a value option. `pos` is the
+/// §6j J10 (D11): the remedy for a value that begins with `-` after a value option (not a numeric
+/// one). `pos` is the
 /// rejected token's position; the token before it must be exactly the name (`--x` or `-x`, no `=`) of
 /// an option of that subcommand that takes a value. Prints a declared flag name only. `or ./VALUE`
 /// only where the option's value is a path (`FILE` or `DIR`): an ms positional is material, not a

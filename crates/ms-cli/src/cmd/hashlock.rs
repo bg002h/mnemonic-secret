@@ -12,7 +12,7 @@
 //! default to stdin, or a bare `ms hashlock` at a terminal blocks with no
 //! prompt and the phrase an operator then types lands in an ms1 parse error.
 //!
-//! `--random` REQUIRES `--out FILE` (`--json` is stdout, which `| jq` filters
+//! `--random` REQUIRES `--out FILE` (`--json` and `--out -` are stdout, which `| jq` filters
 //! away -- the constructed loss of R0 r0 adversarial C-1) and its `--out`
 //! never overwrites (a random preimage is a function of nothing, so a
 //! clobbered file cannot be re-made: adversarial C-2). `--random-phrase`

@@ -98,7 +98,7 @@ D7. Replace notice. When `--out FILE` names an existing regular file (the `look_
     <path> is the path as given, quoted as §6h quotes a path (me's `shell_word`): a path of letters, digits and
     `_./,:@+-` is printed as it is (R17: `ms: replaced r.txt`); a leading `-` gets `./` (R21: `ms: replaced
     ./-r.txt`); any other path is single-quoted with each `'` written `'\''` (R20: `ms: replaced 'a b.txt'`);
-    a path that is not UTF-8 or holds a control character or a backslash is not printed and the line is `ms:
+    a path that is not UTF-8 or holds a control character (Unicode category Cc: C0, DEL and C1, Rust `char::is_control`) or a backslash is not printed and the line is `ms:
     replaced the --out file` (R22); the value of a warned `--out` prints its warned name (`ms: replaced the
     --out value (argument N, L characters)`). A symlink is named as given, not its target (R23: `ms: replaced
     l.txt`). No line when FILE did not exist (R19), when the write fails (exit 32 as today), when repair does not
@@ -259,7 +259,7 @@ No new exit code. New texts: D2, D3 (widened), D6, D7, D9, D10, D11.
 ## 5. RED rows
 
 Each row runs under `bash -c` in a fresh empty directory with the base binary (`cargo build --locked --bins` at
-ef41480, `ms 0.24.0`) first on PATH. Runner: coordinator-side `ROWTMP=/scratch/cache/tmp/<your dir>/rows bash design/FIX_stdio_contract.run-rows.sh design/FIX_stdio_contract.rows.tsv "$PWD/target/debug" <OUT>` (a copy of the FIX_in_dash_stdin runner); rows: `design/FIX_stdio_contract.rows.tsv`
+ef41480, `ms 0.24.0`) first on PATH. Runner: `ROWTMP=/scratch/cache/tmp/<your dir>/rows bash design/FIX_stdio_contract.run-rows.sh design/FIX_stdio_contract.rows.tsv "$PWD/target/debug" <OUT>` (a copy of the FIX_in_dash_stdin runner); rows: `design/FIX_stdio_contract.rows.tsv`
 (committed here; id TAB command). R0 prints which binary ran. An `O` row is the oracle: today's output that its
 R row must equal after the fix (stdout, stderr and exit, byte for byte). A row marked pin passes today and must
 still pass. RED output is in the appendix. `<ms1>` is `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f`

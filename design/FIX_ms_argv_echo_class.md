@@ -55,6 +55,7 @@ Holder-visible texts that change (old -> new; `P` is the path as typed):
 |---|---|---|
 | clap, unknown verb | `error: unrecognized subcommand 'X'` | `error: unrecognized subcommand at position 1 (not echoed)` |
 | clap, unknown flag | `error: unexpected argument '--X' found` | `error: unexpected argument at position <i> (not echoed)` |
+| clap, a flag that another verb declares (`ms derive --out=x`) | (the same) | `error: unexpected argument '--out' found` (the declared name is kept; no position) |
 | clap, bad value | `error: invalid value 'X' for '--network <NETWORK>'` | `error: invalid value for '--network <NETWORK>' at position 3 (not echoed)` |
 | --separator | `… invalid separator "X"; expected …` | `… (not echoed): invalid separator; expected \`space\` (or the literal " ")` |
 | --kind | `… unknown hash kind "X": expected …` | `… (not echoed): unknown hash kind: expected sha256, hash256, ripemd160 or hash160 (lowercase; case is rejected, never folded)` |

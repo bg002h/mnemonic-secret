@@ -93,7 +93,7 @@ Daybreak ms-1 (MS-01..MS-18; `design/SPEC_daybreak_ms1.md`).
 
 ### Fixed
 
-- **The stdio contract (§6j J3, J4, J6, J8, J10).** `--out -` writes to stdout (it used to create a file named `-`); with `--json` it is refused (exit 64), and `hashlock --random` refuses it. An `--out` that is the `--in` file is refused (exit 8). Replacing an existing `--out` file prints `ms: replaced <path>`. One leading UTF-8 BOM is ignored in an ms1, phrase, hex or share input; stdin that held several lines says they were joined. A stdin read at a terminal prints one line saying what it reads and how to end it. A value beginning with `-` after `--in`/`--out` gets the `--in=VALUE or ./VALUE` remedy.
+- **The stdio contract (§6j J3, J4, J6, J8, J10).** `--out -` writes to stdout (it used to create a file named `-`); with `--json` it is refused (exit 64), and `hashlock --random` refuses it. An `--out` that is the `--in` file is refused (exit 8). Replacing an existing `--out` file prints `ms: replaced <path>`. One leading UTF-8 BOM is ignored in an ms1, phrase, hex or share input; stdin that held several lines says they were joined. A stdin read at a terminal prints one line saying what it reads and how to end it. A value beginning with `-` after an option that takes a value gets the `--flag=VALUE` remedy (`or ./VALUE` where the value is a path).
 - **`--in -` reads stdin** on every verb that takes `--in` (§6j J1). It used to open a file named `-` and exit 32. A file named `-` is `--in ./-`. `ms derive --in - --passphrase-stdin` and `ms verify --in - --phrase -` are refused as two readers on one stdin (exit 64), as the positional `-` already is.
 
 ## ms-codec [0.10.3] — 2026-12-07

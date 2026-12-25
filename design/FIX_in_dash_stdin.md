@@ -1,5 +1,7 @@
 # FIX_in_dash_stdin: `ms <verb> --in -` reads stdin (§6j J1)
 
+> Superseded note (2026-12-24): what this document says about turning terminal echo off for seed reads is replaced by `design/FIX_seed_visible.md`.
+
 Small-fix track. Repo mnemonic-secret, branch `fix/in-dash-stdin-1208` from master `a0590f5`. Crate `ms-cli`
 only. No new flag, verb or exit code; no wire change.
 Author: Claude Opus 5.5 (claude-opus-5-5), 2026-12-08.
