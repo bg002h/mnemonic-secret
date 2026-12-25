@@ -197,7 +197,15 @@ fn ms_verify_entr_card_other_language_ok() {
     std::fs::write(&card, ZERO_CARD).unwrap();
     let card = card.to_str().unwrap();
     let o = ms(
-        &["verify", "--in", card, "--language", "french", "--phrase", "-"],
+        &[
+            "verify",
+            "--in",
+            card,
+            "--language",
+            "french",
+            "--phrase",
+            "-",
+        ],
         &french,
     );
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
@@ -207,7 +215,11 @@ fn ms_verify_entr_card_other_language_ok() {
         err_s(&o)
     );
     let en = ms(&["verify", "--in", card, "--phrase", "-"], ENGLISH_12);
-    assert!(!err_s(&en).contains("records no language"), "{}", err_s(&en));
+    assert!(
+        !err_s(&en).contains("records no language"),
+        "{}",
+        err_s(&en)
+    );
 }
 
 #[cfg(unix)]
@@ -238,9 +250,15 @@ fn ms82_s1_m1_alias_regular_stdout() {
         let e = err_s(&o);
         assert_eq!(o.status.code(), Some(0), "{spelling}: {e}");
         assert!(!e.contains("replaced"), "{spelling}: {e}");
-        let plain = ms(&["encode", "--hex", "-", "--no-engraving-card", "--out", "-"], ZERO_HEX);
+        let plain = ms(
+            &["encode", "--hex", "-", "--no-engraving-card", "--out", "-"],
+            ZERO_HEX,
+        );
         assert_eq!(e, err_s(&plain), "{spelling}");
-        assert!(std::fs::read_to_string(&f).unwrap().contains(ZERO_CARD), "{spelling}");
+        assert!(
+            std::fs::read_to_string(&f).unwrap().contains(ZERO_CARD),
+            "{spelling}"
+        );
     }
 }
 
@@ -271,7 +289,17 @@ fn ms_out_devtty_adv_1220() {
 #[test]
 fn ms_bh1125_review_fable_nits() {
     let shares = out_s(&ms(
-        &["split", "--hex", "-", "-k", "2", "-n", "2", "--group-size", "0"],
+        &[
+            "split",
+            "--hex",
+            "-",
+            "-k",
+            "2",
+            "-n",
+            "2",
+            "--group-size",
+            "0",
+        ],
         ZERO_HEX,
     ));
     let mut lines: Vec<String> = shares

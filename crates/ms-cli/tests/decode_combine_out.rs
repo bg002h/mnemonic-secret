@@ -631,7 +631,11 @@ fn ms77_replace_through_a_symlink_writes_the_target() {
         args.extend(["--out", "l", "--replace"]);
         let o = ms_in(d.path(), &args, &input);
         assert_eq!(o.status.code(), Some(0), "{verb}: {}", err_s(&o));
-        assert!(err_s(&o).starts_with("ms: replaced l\n"), "{verb}: {}", err_s(&o));
+        assert!(
+            err_s(&o).starts_with("ms: replaced l\n"),
+            "{verb}: {}",
+            err_s(&o)
+        );
         assert!(d.path().join("l").is_symlink(), "{verb}");
         let want = match verb {
             "hashlock" => format!("{PLATE_ZERO}\n"),
@@ -667,7 +671,11 @@ fn ms77_late_create_new_refusal_on_decode_and_combine() {
         let o = child.wait_with_output().unwrap();
         assert_eq!(o.status.code(), Some(8), "{verb}: {}", err_s(&o));
         assert_eq!(out_s(&o), "", "{verb}");
-        assert!(err_s(&o).ends_with(&exists_text(verb)), "{verb}: {}", err_s(&o));
+        assert!(
+            err_s(&o).ends_with(&exists_text(verb)),
+            "{verb}: {}",
+            err_s(&o)
+        );
         assert_eq!(read(d.path(), "f"), "old", "{verb}");
     }
 }

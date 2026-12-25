@@ -109,7 +109,9 @@ pub fn run(args: InspectArgs) -> Result<u8> {
 /// knows? A payload that is not read is never printed, only its length.
 fn payload_is_read(report: &InspectReport) -> bool {
     let tag = *report.tag.as_bytes();
-    report.hrp == "ms" && (tag == TAG_ENTR || tag == TAG_HASH) && report.kind != InspectKind::Unknown
+    report.hrp == "ms"
+        && (tag == TAG_ENTR || tag == TAG_HASH)
+        && report.kind != InspectKind::Unknown
 }
 
 /// True iff the inspected string is one share of a K-of-N set: the codex32
@@ -399,8 +401,7 @@ fn emit_json(report: &InspectReport, would_decode: bool, reasons: &[&'static str
                 .to_string(),
             share_index: report.share_index,
             prefix_byte: report.prefix_byte,
-            payload_bytes_hex: payload_is_read(report)
-                .then(|| hex::encode(&report.payload_bytes)),
+            payload_bytes_hex: payload_is_read(report).then(|| hex::encode(&report.payload_bytes)),
             payload_length: (!payload_is_read(report)).then_some(report.payload_bytes.len()),
             checksum_valid: report.checksum_valid,
             kind: report.kind.as_str().to_string(),

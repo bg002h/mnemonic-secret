@@ -218,7 +218,11 @@ fn ms_bh1125_correct_checksum_length() {
     let s = Codex32String::from_seed("ms", 0, "entr", Fe::S, &[0u8; 19])
         .unwrap()
         .to_string();
-    assert!(![50, 51, 56, 58, 62, 64, 69, 70, 75, 77].contains(&s.len()), "{}", s.len());
+    assert!(
+        ![50, 51, 56, 58, 62, 64, 69, 70, 75, 77].contains(&s.len()),
+        "{}",
+        s.len()
+    );
     let mut damaged = s.clone();
     damaged.replace_range(20..21, "p");
     for input in [&s, &damaged] {

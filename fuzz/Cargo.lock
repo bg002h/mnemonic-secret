@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "ms-codec"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "getrandom",
  "pbkdf2",

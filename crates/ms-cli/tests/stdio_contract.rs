@@ -547,7 +547,10 @@ fn ms_stdio_split_in_dash_rows() {
         &["encode", "--in", "-"][..],
     ] {
         let s = on_tty(args);
-        assert!(s.contains(&(hint("the phrase", true) + "\r\n")), "{args:?}: {s}");
+        assert!(
+            s.contains(&(hint("the phrase", true) + "\r\n")),
+            "{args:?}: {s}"
+        );
     }
 }
 

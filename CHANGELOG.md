@@ -4,8 +4,11 @@ All notable changes to `ms-codec` and `ms-cli` are documented in this file. Each
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [SemVer](https://semver.org/spec/v2.0.0.html) with the pre-1.0 convention that the second component (`0.X`) is the breaking-change axis.
 
-## ms-codec [Unreleased]
+## ms-codec [0.12.1] — 2026-12-24
 
+Corpus `crates/ms-codec/tests/vectors/v0.1.json` is unchanged, SHA-256 `6348e00e800f605bb9739b17a27b112620b07abffe008616b0670fe48912d455`. No wire-format change.
+
+- `correct_checksum` returns `Ok` only for a string of a card length (`decode::ALL_CARD_LENGTHS`); a valid codeword of another length is now `Err(Error::NoCardLength)`. `decode_with_correction` answers as before.
 - `decode::ALL_CARD_LENGTHS` is public. `UnexpectedStringLength` from `decode` carries it as `allowed`, and displays "outside allowed lengths" (was "outside v0.1 set").
 
 ## ms-codec [0.12.0] — 2026-12-23
@@ -15,7 +18,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The first content byte is `version:5, kind:3`** (one version rule for the whole card family). Every `ms1` card and share set made by an earlier release is version 0: keep it. This release reads it as before, and writes cards byte for byte as before. A card with the id `entr` or `hash` whose version or kind this release does not read is refused by name by `decode`, at any codex32 length (48 to 93, or 125 to 127 characters): `ms1 version <N> is not one this release reads (it reads 0)`, `ms1 kind <K> is not one this release reads (it reads 0, 2, 3)`.
 - `Error::ReservedPrefixViolation` is replaced by `Error::UnknownVersion { got }` (`got` is the version number) and `Error::UnknownKind { got }` (`got` is the kind number); neither carries the whole byte. A string of a card length with another id is refused for its id (`UnknownTag`, `ReservedTagNotEmittedInV01`) before its content is read.
 
-## ms-cli [Unreleased]
+## ms-cli [0.28.0] — 2026-12-24
+
+### Changed
+
+- **Every spelling of standard output given to `--out` is standard output** (`/dev/stdout`, `/dev/fd/1`, `/proc/self/fd/1` and links to them), whatever kind of file it is: the stdout advisory is printed, as for `--out -`, and no `replaced` line. `--out /dev/tty` now warns that the secret stays on the screen and in the scrollback.
+- **`ms verify --in /dev/stdin --phrase -` is refused (exit 64)**, as `--in - --phrase -` is: both would read standard input. It was exit 2.
+- **`ms inspect` does not print a payload this release does not read** (unknown tag or kind): it gives the length in bytes. In `--json` such an object has `payload_length` and no `payload_bytes_hex`.
+- **`ms verify` of an entropy card with `--phrase` and `--language` other than english** says that only the entropy was compared, since the card records no language. The exit code is unchanged.
+- A usage error on a numeric option no longer offers the `--flag=VALUE` tip; a leading-dash value that clap reports as missing now gets it; a lone `-` in the verb position gets no tip.
+- A second byte-order mark in an input is named in a note; `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
+- The `--replace` help says the old contents stay under any other name (hard link) the file has; the exit-status help lines name `--out` naming the `--in` file.
+
+### Fixed
+
+- The preimage written by `decode --out`, and the strings of `hashlock --json`, are wiped from memory after use.
+
+### Also
 
 - When `encode`, `repair` or `hashlock` replaces a regular file by renaming a temporary file over it, other hard links still refer to the old contents.
 - A wrong-length error lists every card length, in the message ("not in allowed lengths [...]") and in the JSON `details.allowed`.

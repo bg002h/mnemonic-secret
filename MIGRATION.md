@@ -247,3 +247,9 @@ byte of `0x01` was `ReservedPrefixViolation { got: 1 }` and is
 
 **API + byte-identity.** `ms-cli`'s `ms-codec` requirement moves from `=0.11.0`
 to `=0.12.0` (the pin is exact, so the bump is not optional).
+
+## ms-codec 0.12.0 -> 0.12.1 and ms-cli 0.27.0 -> 0.28.0
+
+No wire-format change. `correct_checksum` no longer returns `Ok` for a string that no card has the length of
+(`Err(Error::NoCardLength)`); `ms-cli`'s requirement moves to `=0.12.1`. In `ms inspect --json`, an object for a
+payload this release does not read has `payload_length` and no `payload_bytes_hex`.
