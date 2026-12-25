@@ -169,7 +169,7 @@ architect-daybreak-ms1-stops-1213 R1 and R3).
   - the same with `--to entropy` or `--to ms1`: `{"schema_version":"1","kind":"entr"}`
 - Same-file refusals, exit 8, checked before anything is read. With `--in FILE`, the J8 D6 text
   unchanged: `error: the --out file and the --in file are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.`
-  When ms reads stdin and stdin is the same file as `--out`:
+  On encode, split, repair, hashlock, decode and combine, when ms reads stdin and stdin is the same file as `--out`:
   `error: the --out file and standard input are the same file (the same path, a symlink or a hard link), and ms does not write into a file it reads its input from. Write to a new name.`
   (each side named by `argv_guard::flag_path`, as D6).
 - Stdout alias (`refuse_stdout_alias`, its base text): always for decode (a regular file that stdout is on); for combine only under

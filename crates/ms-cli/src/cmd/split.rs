@@ -121,7 +121,12 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
 
     // §6j J8: `--out` is not the `--in` file (before the "already exists" refusal, which would not
     // say why).
-    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    let reads_stdin = crate::parse::seed_reads_stdin(
+        phrase_arg.as_ref().map(|p| p.as_str()),
+        hex_arg.as_ref().map(|h| h.as_str()),
+        args.in_path.as_deref(),
+    );
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref(), reads_stdin)?;
 
     // An existing --out is refused before the secret is read or a share drawn.
     if let Some(path) = args.out.as_deref() {

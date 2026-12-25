@@ -146,7 +146,10 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
         crate::out::refuse_stdout_alias(path)?;
     }
     // §6j J8: `--out` is not the `--in` file.
-    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    let reads_stdin = Source::new(args.ms1.as_deref(), args.in_path.as_deref())
+        .on("--ms1")
+        .reads_stdin();
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref(), reads_stdin)?;
     // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`.
     if let Some(path) = args.out.as_deref() {
         crate::out::refuse_existing_unless_replace(path, "repair", args.replace)?;

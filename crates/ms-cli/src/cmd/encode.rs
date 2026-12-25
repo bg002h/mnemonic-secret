@@ -274,7 +274,12 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
         }
     }
     // §6j J8: `--out` is not the `--in` file.
-    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    let reads_stdin = crate::parse::seed_reads_stdin(
+        phrase_arg.as_ref().map(|p| p.as_str()),
+        hex_arg.as_ref().map(|h| h.as_str()),
+        args.in_path.as_deref(),
+    );
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref(), reads_stdin)?;
     // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`.
     if let Some(path) = args.out.as_deref() {
         crate::out::refuse_existing_unless_replace(path, "encode", args.replace)?;

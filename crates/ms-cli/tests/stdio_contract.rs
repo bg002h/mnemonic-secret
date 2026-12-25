@@ -191,11 +191,48 @@ fn stdio_r15_same_file_refused_hashlock() {
 }
 
 #[test]
-fn stdio_r16_stdin_is_never_the_same_file() {
+fn stdio_r16_stdin_alias_refused() {
     let r = row("R16");
-    assert_eq!(r.code, 0, "{r:?}");
-    assert_eq!(r.stderr, format!("ms: replaced p.txt\n{CARD3}"));
-    assert_eq!(r.stdout, format!("p.txt: {MS1}\n"));
+    assert_eq!(r.code, 8, "{r:?}");
+    assert_eq!(
+        r.stderr,
+        format!("error: {}\n", D.replace("the --in file", "standard input"))
+    );
+    assert_eq!(r.stdout, format!("p.txt: {PH}\n"));
+}
+
+#[test]
+fn stdin_alias_refused_before_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("in");
+    std::fs::write(&p, b"unread").unwrap();
+    for args in [
+        "encode --hex - --replace",
+        "encode --phrase - --replace",
+        "split --in - -k 2 -n 3",
+        "repair --ms1 - --replace",
+        "hashlock --hashlock-phrase-stdin --replace",
+        "hashlock --hex - --replace",
+        "hashlock --in - --replace",
+    ] {
+        let input = std::fs::File::open(&p).unwrap();
+        let mut observer = input.try_clone().unwrap();
+        let o = Command::new(assert_cmd::cargo::cargo_bin("ms"))
+            .args(args.split_whitespace())
+            .arg("--out")
+            .arg(&p)
+            .stdin(input)
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(8), "{args}: {o:?}");
+        assert_eq!(
+            String::from_utf8(o.stderr).unwrap(),
+            format!("error: {}\n", D.replace("the --in file", "standard input")),
+            "{args}"
+        );
+        assert_eq!(std::io::Seek::stream_position(&mut observer).unwrap(), 0);
+        assert_eq!(std::fs::read(&p).unwrap(), b"unread");
+    }
 }
 
 // ---- J8 replace notice ----

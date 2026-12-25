@@ -426,10 +426,7 @@ pub(crate) fn gate_out_before_input(
     if stdout_prints {
         refuse_stdout_alias(path)?;
     }
-    refuse_same_file(Some(path), in_path)?;
-    if reads_stdin {
-        refuse_stdin_alias(path)?;
-    }
+    refuse_same_file(Some(path), in_path, reads_stdin)?;
     refuse_existing_unless_replace(path, verb, replace)
 }
 
@@ -544,8 +541,12 @@ pub(crate) fn out_dash_means_no_out(
 }
 
 /// §6j J8 (D6): `--out` is never the file `--in` reads (the same path, a symlink or a hard link).
-/// `--in -` is stdin and is never compared. Called before anything is read.
-pub(crate) fn refuse_same_file(out: Option<&Path>, in_path: Option<&Path>) -> Result<()> {
+/// `--in -` is compared as stdin, not as a pathname. Called before anything is read.
+pub(crate) fn refuse_same_file(
+    out: Option<&Path>,
+    in_path: Option<&Path>,
+    reads_stdin: bool,
+) -> Result<()> {
     use mnemonic_io_lib::write::{same_file, Endpoint};
     if let (Some(o), Some(i)) = (out, in_path) {
         if i != Path::new("-") && same_file(Endpoint::Path(o), &[Endpoint::Path(i)]).is_some() {
@@ -555,6 +556,9 @@ pub(crate) fn refuse_same_file(out: Option<&Path>, in_path: Option<&Path>) -> Re
                 crate::argv_guard::flag_path("--in", i)
             )));
         }
+    }
+    if let (Some(path), true) = (out, reads_stdin) {
+        refuse_stdin_alias(path)?;
     }
     Ok(())
 }

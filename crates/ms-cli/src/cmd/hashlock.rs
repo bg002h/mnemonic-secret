@@ -523,7 +523,20 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         crate::out::refuse_stdout_alias(path)?;
     }
     // §6j J8: `--out` is not the `--in` file.
-    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref())?;
+    let reads_stdin = match source {
+        SourceKind::Random | SourceKind::RandomPhrase => false,
+        SourceKind::Phrase { argv: false } => true,
+        SourceKind::Phrase { argv: true } => Source::new(args.hashlock_phrase.as_deref(), None)
+            .on("--hashlock-phrase")
+            .reads_stdin(),
+        SourceKind::Hex => Source::new(args.hex.as_deref(), None)
+            .on("--hex")
+            .reads_stdin(),
+        SourceKind::Ms1 => Source::new(args.ms1.as_deref(), args.in_path.as_deref())
+            .on(crate::argv_guard::CH_POSITIONAL)
+            .reads_stdin(),
+    };
+    crate::out::refuse_same_file(args.out.as_deref(), args.in_path.as_deref(), reads_stdin)?;
     // BRIAN-1: an existing FILE is refused before anything is read, unless `--replace`. `--random`
     // keeps its base check (the exclusive create at the write).
     if let (Some(path), false) = (args.out.as_deref(), args.random || args.random_phrase) {
