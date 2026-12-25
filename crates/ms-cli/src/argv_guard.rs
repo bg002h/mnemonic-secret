@@ -1117,14 +1117,10 @@ fn flag_class(flag: &str) -> &'static str {
 /// printing the value back would put the material in a SECOND public place,
 /// which is the defect this message exists to name.
 ///
-/// **The `/proc` sentence is `ms`'s, not `me`'s, and the difference is
-/// measured.** `ms` already calls `prctl(PR_SET_DUMPABLE, 0)`
-/// (`process_hardening::set_non_dumpable`), which makes `/proc/$PID/` unreadable
-/// to other non-root UIDs and disables core dumps — so the shipped advisory's
-/// unqualified *"to avoid /proc/$PID/cmdline exposure"* overstates what is open
-/// here. Copying `me`'s wording would inherit that overstatement into a tool
-/// that partly closed the hole. The live reasons on `ms` are shell history and
-/// the same-UID process table, and those are what this says.
+/// `prctl(PR_SET_DUMPABLE, 0)` (`process_hardening::set_non_dumpable`) does not
+/// close `/proc/$PID/cmdline`: the file stays mode 0444, so every user of the
+/// machine can read it while `ms` runs, and the text says so
+/// (tests/argv_open_to_every_user.rs).
 fn refusal(argv: &[String], index: usize, class: &str) -> String {
     refusal_with(
         argv,
@@ -1173,10 +1169,10 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
         "{subject}.\n      \
          Refused BEFORE the command line was parsed; nothing was read and nothing \
          was written.\n      \
-         `ms` already sets PR_SET_DUMPABLE to 0, so /proc/$PID/ is closed to OTHER \
-         UIDs and core dumps are off -- but that is not the whole hole. Your own \
-         UID and root can still read it, `ps` shows it, and your shell has ALREADY \
-         written the line to its history.\n      \
+         While a command runs, every user of this machine can read its arguments \
+         (`ps`, /proc/$PID/cmdline), and `ms` cannot prevent that. Your shell has \
+         ALREADY written the line to its history. If other people have accounts \
+         here, treat the secret as seen.\n      \
          Use a private channel instead:\n      \
          {channels}\n\n      \
          {purge}\n      \

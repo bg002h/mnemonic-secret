@@ -1,10 +1,12 @@
 //! Process-level secret-exposure hardening.
 //!
 //! `set_non_dumpable()` calls `prctl(PR_SET_DUMPABLE, 0)` (Linux), which:
-//!   - makes `/proc/$PID/` owned by root + unreadable to OTHER non-root UIDs
-//!     (so other users cannot read `/proc/$PID/cmdline` to harvest a secret
-//!     passed inline on argv), and
+//!   - makes the files of `/proc/$PID/` owned by root, which closes the 0400
+//!     ones (`environ`, `mem`, ...) to every non-root user, and
 //!   - disables core dumps (so a secret on argv/heap won't land in a core file).
+//!
+//! It does NOT close `/proc/$PID/cmdline`: that file is mode 0444, so EVERY user
+//! can read a secret passed inline on argv while the process runs.
 //!
 //! On the BSDs (FreeBSD/OpenBSD/NetBSD) `prctl` does not exist; the function
 //! gets parity via a second cfg arm:
@@ -16,12 +18,10 @@
 //!
 //! macOS and Windows remain a documented no-op (no equivalent primitive wired).
 //!
-//! It does NOT hide cmdline from the SAME UID (a same-UID attacker already has
-//! ptrace / `/proc/$PID/mem` access to the live process) — that residual is
-//! accepted; this is the reliable, non-fragile companion to the `--*-stdin`
-//! argv-leakage advisories. Best-effort: a `prctl` failure is ignored.
+//! This is the companion to the `--*-stdin` argv-leakage advisories. Best-effort: a `prctl` failure is ignored.
 
-/// Deny other-UID `/proc/$PID` reads + core dumps for this process.
+/// Deny other-UID reads of the 0400 files of `/proc/$PID` (not `cmdline`) + core
+/// dumps for this process.
 /// Linux + the three BSDs; a documented no-op on macOS/Windows.
 pub fn set_non_dumpable() {
     #[cfg(target_os = "linux")]

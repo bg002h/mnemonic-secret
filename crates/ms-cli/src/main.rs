@@ -217,7 +217,7 @@ enum Command {
 static ALLOC: zero_free::ZeroFree<std::alloc::System> = zero_free::ZeroFree(std::alloc::System);
 
 fn main() -> ExitCode {
-    // argv-hardening: deny other-UID /proc/$PID/cmdline reads + core dumps.
+    // Deny other-UID reads of /proc/$PID/{mem,environ,...} + core dumps (not cmdline).
     process_hardening::set_non_dumpable();
 
     // §6d, AND THE ORDERING IS THE FIX. This must decide before
