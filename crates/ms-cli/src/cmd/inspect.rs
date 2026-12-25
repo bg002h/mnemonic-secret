@@ -129,11 +129,15 @@ fn is_secret_share(report: &InspectReport) -> bool {
 }
 
 /// Failure reasons for a lone K-of-N share, in the order `ms combine` checks
-/// them: the index-`s` refusal first, then the string length (a share's data
-/// length equals the secret's, so a length outside the union of every ms1
-/// secret length cannot be recombined into a valid payload).
+/// them: the prefix (as [`analyze`] rule 2), the index-`s` refusal, then the
+/// string length (a share's data length equals the secret's, so a length
+/// outside the union of every ms1 secret length cannot be recombined into a
+/// valid payload).
 fn share_reasons(report: &InspectReport, str_len: usize) -> Vec<&'static str> {
     let mut reasons: Vec<&'static str> = Vec::new();
+    if report.hrp != "ms" {
+        reasons.push("wrong-hrp");
+    }
     if is_secret_share(report) {
         reasons.push("share-index-secret");
     }
@@ -147,8 +151,9 @@ fn share_reasons(report: &InspectReport, str_len: usize) -> Vec<&'static str> {
 }
 
 /// Text report for a lone K-of-N share. Reports kind/threshold/id/index +
-/// "would combine (needs k)", or `FAIL: would NOT combine` when the share is
-/// at index `s` or its string length is not that of any ms1 secret. Suppresses
+/// "would combine (needs k)", or `FAIL: would NOT combine` when the share's
+/// prefix is not `ms`, it is at index `s`, or its string length is not that of
+/// any ms1 secret. Suppresses
 /// prefix_byte / payload_bytes / the entr/mnem kind — a distributed share's
 /// data()[0] is interpolated, not a payload-kind prefix.
 fn emit_share_text(report: &InspectReport, str_len: usize) {
@@ -177,9 +182,10 @@ fn emit_share_text(report: &InspectReport, str_len: usize) {
 }
 
 /// JSON report for a lone K-of-N share. `would_decode` carries the "would
-/// combine" semantics: true for a distributed share, false for the secret at
-/// index `s` (reason `share-index-secret`) or a share whose string length is
-/// not that of any ms1 secret (reason `unexpected-string-length`). The garbage
+/// combine" semantics: true for a distributed share, false for a share of
+/// another prefix (reason `wrong-hrp`), the secret at index `s` (reason
+/// `share-index-secret`) or a share whose string length is not that of any ms1
+/// secret (reason `unexpected-string-length`). The garbage
 /// prefix_byte / payload_bytes_hex / entr-mnem kind are omitted.
 fn emit_share_json(report: &InspectReport, str_len: usize) -> Result<()> {
     let reasons = share_reasons(report, str_len);
