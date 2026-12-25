@@ -12,8 +12,7 @@
 //! ## An ms1 string on argv is ACCEPTED, with a warning (Brian 2026-11-29)
 //!
 //! Everything below describes the guard as it refuses. One kind of token no
-//! longer is refused: an ms1 string or share (`looks_like_ms1`, over the same
-//! four normalisations). It is replaced by `-` for clap, its bytes go to the
+//! longer is refused: a token that holds an ms1 string or share (`holds_ms1`). It is replaced by `-` for clap, its bytes go to the
 //! admitted side channel, and once clap has said whether a verb's ms1 argument
 //! took it, [`announce`] prints one warning per token on stderr -- its position
 //! and length, never its value -- then the private channel and the history purge
@@ -189,9 +188,8 @@ fn first_word_run(argv: &[String]) -> Option<(usize, usize)> {
 /// What a token looks like, or `None`. The returned string NAMES A CLASS and
 /// never reproduces any of the value.
 fn material_class(candidate: &str) -> Option<&'static str> {
-    // ONE predicate for the ms1 shape, shared with the phrase channels: the
-    // normalisation is inside it (SPEC_ms_hashlock §4.3; R0 r0 tests C-1).
-    if looks_like_ms1(candidate) {
+    // An argument that holds an ms1 string is one (`holds_ms1`), whatever else it holds.
+    if holds_ms1(candidate) {
         return Some("an ms1 string (or one share of an ms1 share-set)");
     }
     if is_phrase_shaped(candidate) {
@@ -203,43 +201,34 @@ fn material_class(candidate: &str) -> Option<&'static str> {
     None
 }
 
-/// An `ms1` string or a share of one: the HRP, then the bech32 charset alone.
+/// Does `raw` hold an ms1 string anywhere: alone, several in one argument joined by anything, or
+/// among other text? `ms1`, then data-alphabet characters, 48 or more in all, with display
+/// separators dropped (`ms` strips them on intake) and in either case. So a grouped or an
+/// upper-case string off a plate counts, and a filename such as `ms1-2026-08-23-backup.txt` does
+/// not. It streams and copies nothing: the argument is secret.
 ///
-/// **The charset half is what makes the near-miss control pass.**
-/// `ms1-2026-08-23-backup.txt` is a FILENAME beginning with the HRP; it carries
-/// `-` and `.`, neither of which is in the charset, so it is not material, gets
-/// no warning, and `ms verify --in ms1-2026-08-23-backup.txt` is accepted as
-/// ever. A token that IS ms1-shaped is accepted too, with a warning.
-/// `is_ms1_shaped` over the NORMALISED token: trimmed, lowercased, display
-/// separators stripped. The one predicate both the argv guard and the phrase
-/// channels call, so the two cannot drift (SPEC_ms_hashlock §4.3). An
-/// uppercase plate string -- the BIP-173/QR spelling `ms decode` accepts --
-/// is caught here and only here.
-pub(crate) fn looks_like_ms1(raw: &str) -> bool {
-    // DELEGATED to ms_codec::hashlock::looks_like_ms1 since H6, so the argv
-    // guard, the phrase rule and `me sysw pack`'s `phrase:` record all read one
-    // predicate -- and since R0 round 0 (fidelity M-3) there is NO second
-    // spelling left in this crate, which is what §3.1's "there is still exactly
-    // one implementation" says.
-    //
-    // The crate-local `is_ms1_shaped` this file used to keep "for the unit
-    // tests" was not equal to the codec's, and the assertion its own comment
-    // CLAIMED to make did not exist. Written, it fails: the local copy stripped
-    // display separators without case-folding, so it answered FALSE for
-    // `MS10ENTRSQ...` -- the uppercase spelling this function's doc comment
-    // says is "caught here and only here". Production was always correct
-    // (production calls THIS function); four unit rows were driving a
-    // production-dead function that disagreed with it, and they now drive this
-    // one.
-    //
-    // **Display separators are stripped before the test, because `ms` strips
-    // them on INTAKE.** A share read off a plate arrives grouped --
-    // `ms12un98 qcjj5 3dhr9 ...` -- and `read_shares`/`read_input` both remove
-    // whitespace, `-` and `,` before decoding, so a guard that classified the
-    // RAW token would let the grouped spelling of the very same secret through
-    // while refusing the unbroken one. The codec's predicate does the same
-    // stripping, and its own doc comment says so.
-    ms_codec::hashlock::looks_like_ms1(raw)
+/// A superset of `ms_codec::hashlock::looks_like_ms1`, which asks whether a value IS one string
+/// and stays the phrase rule's test.
+fn holds_ms1(raw: &str) -> bool {
+    const DATA: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    // The two characters before this one, and the length of the run an `ms1` opened (0: none).
+    let (mut back2, mut back1, mut run) = ('\0', '\0', 0usize);
+    for c in raw
+        .chars()
+        .filter(|&c| !crate::format::is_display_separator(c))
+    {
+        let c = c.to_ascii_lowercase();
+        if (back2, back1, c) == ('m', 's', '1') {
+            run = 3;
+        } else if run > 0 {
+            run = if DATA.contains(c) { run + 1 } else { 0 };
+        }
+        if run >= 48 {
+            return true;
+        }
+        (back2, back1) = (back1, c);
+    }
+    false
 }
 
 /// A quoted BIP-39 mnemonic: a legal word count, every word in some supported
@@ -356,6 +345,8 @@ struct Ms1Tok {
     orig: usize,
     /// `chars().count()` of the whole argv token.
     len: usize,
+    /// The token holds a line break, so shell history keeps it on more than one line.
+    broken: bool,
     kind: Ms1Kind,
     /// Index of its placeholder in the argv clap parses, for a `Value`.
     sub: Option<usize>,
@@ -403,6 +394,7 @@ fn material_paths(argv: &[String]) -> Vec<Ms1Tok> {
                         v.push(Ms1Tok {
                             orig: i + 1,
                             len: next.chars().count(),
+                            broken: false,
                             kind: Ms1Kind::Path(flag),
                             sub: None,
                             value: next.clone(),
@@ -415,6 +407,7 @@ fn material_paths(argv: &[String]) -> Vec<Ms1Tok> {
                     v.push(Ms1Tok {
                         orig: i,
                         len: token.chars().count(),
+                        broken: false,
                         kind: Ms1Kind::Path(flag),
                         sub: None,
                         value: rest.to_string(),
@@ -429,9 +422,9 @@ fn material_paths(argv: &[String]) -> Vec<Ms1Tok> {
 
 static PLAN: std::sync::OnceLock<Plan> = std::sync::OnceLock::new();
 
-/// Is any candidate of this token ms1-shaped?
+/// Does this token hold an ms1 string?
 fn token_is_ms1(token: &str) -> bool {
-    argv_candidates(token).iter().any(|c| looks_like_ms1(c))
+    holds_ms1(token)
 }
 
 /// W1: the ms1 tokens of `argv`, in argv order. Never the value of `--phrase`,
@@ -463,6 +456,7 @@ fn ms1_tokens(argv: &[String]) -> Vec<Ms1Tok> {
                                 toks.push(Ms1Tok {
                                     orig: i + 1,
                                     len: next.chars().count(),
+                                    broken: next.contains('\n'),
                                     kind: Ms1Kind::Path(flag),
                                     sub: None,
                                     value: next.clone(),
@@ -479,6 +473,7 @@ fn ms1_tokens(argv: &[String]) -> Vec<Ms1Tok> {
                         toks.push(Ms1Tok {
                             orig: i,
                             len: token.chars().count(),
+                            broken: token.contains('\n'),
                             kind: Ms1Kind::Path(flag),
                             sub: None,
                             value: rest.to_string(),
@@ -506,6 +501,7 @@ fn ms1_tokens(argv: &[String]) -> Vec<Ms1Tok> {
                     toks.push(Ms1Tok {
                         orig: i + 1,
                         len: next.chars().count(),
+                        broken: next.contains('\n'),
                         kind: Ms1Kind::Value,
                         sub: None,
                         value: String::new(),
@@ -521,6 +517,7 @@ fn ms1_tokens(argv: &[String]) -> Vec<Ms1Tok> {
             toks.push(Ms1Tok {
                 orig: i,
                 len: token.chars().count(),
+                broken: token.contains('\n'),
                 kind: Ms1Kind::Value,
                 sub: None,
                 value: String::new(),
@@ -608,6 +605,14 @@ fn warning_line(t: &Ms1Tok, taken: bool) -> String {
     )
 }
 
+/// Said before the purge block for an argument with a line break (bash and zsh keep the entry on
+/// several lines of `$HISTFILE`; fish's recipe clears the session and needs nothing more).
+const BROKEN_ENTRY: &str =
+    "A line break was typed inside that argument: bash and zsh keep such an \
+     entry on more than one history line, and the `sed` in the purge steps removes only the line \
+     that names the command. In those steps, in place of the `sed`, open the file \"$HISTFILE\" in an \
+     editor, delete every line of that entry, and save.";
+
 /// The bare-`ms` breadth paragraph, shared with the refusal (its text).
 fn breadth_sentence(surface: &str) -> String {
     format!(
@@ -661,6 +666,13 @@ fn render_block(
         s.push('\n');
     }
     s.push('\n');
+    // The purge recipes drop the lines that name the command. The rest of a line-broken entry is
+    // on the lines after it, and no pattern can name them without typing the secret again.
+    if toks.iter().any(|t| t.broken) {
+        s.push_str("      ");
+        s.push_str(BROKEN_ENTRY);
+        s.push('\n');
+    }
     if purge {
         s.push_str("      ");
         s.push_str(&mnemonic_io_lib::remedy::history_purge_block(surface));
@@ -1148,7 +1160,7 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
         .get(index)
         .map(|s| {
             let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
-            looks_like_ms1(v.trim())
+            holds_ms1(v)
         })
         .unwrap_or(false);
     let channels = private_channels(&verb, class, value_is_ms1);
@@ -1232,32 +1244,31 @@ mod tests {
         assert_eq!(got, argv(&["encode", "--out", ALLOW_FLAG]));
     }
 
-    /// Driven through `looks_like_ms1` -- the ONE predicate, the one production
-    /// calls (H6 R0 round 0, fidelity M-3). These four rows used to drive a
-    /// crate-local copy that answered differently for the uppercase spelling.
+    /// Driven through `holds_ms1`, the predicate the guard calls.
     #[test]
     fn a_filename_that_merely_starts_with_the_hrp_is_not_material() {
         // The near-miss control, as a unit test so the reason is next to the
-        // rule: `-` and `.` are outside the bech32 charset.
-        assert!(!looks_like_ms1("ms1-2026-08-23-backup.txt"));
+        // rule: `.` ends the run long before 48 characters.
+        assert!(!holds_ms1("ms1-2026-08-23-backup.txt"));
         // ...and the grouped spelling of a real card IS material, because that
         // is what `ms` itself ingests.
-        assert!(looks_like_ms1(
+        assert!(holds_ms1(
             "ms10e ntrsq qqqqq qqqqq qqqqq qqqqq qqqqq qqcj9 sxraq 34v7f"
         ));
-        assert!(looks_like_ms1(
+        assert!(holds_ms1(
             "ms10e,ntrsq,qqqqq,qqqqq,qqqqq,qqqqq,qqqqq,qqcj9,sxraq,34v7f"
         ));
-        assert!(looks_like_ms1(
+        assert!(holds_ms1(
             "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f"
         ));
-        // THE UPPERCASE SPELLING, which the doc comment says is caught "here
-        // and only here" and which the deleted crate-local copy answered FALSE
-        // for. MUTATION: drop the codec's `to_ascii_lowercase` -> this row
-        // fails and the BIP-173/QR spelling of a plate walks onto argv.
-        assert!(looks_like_ms1(
+        // The BIP-173/QR spelling of a plate.
+        assert!(holds_ms1(
             "MS10ENTRSQQQQQQQQQQQQQQQQQQQQQQQQQQQQCJ9SXRAQ34V7F"
         ));
+        // 48 is the floor: one character less is no string.
+        let card = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
+        assert!(holds_ms1(&card[..48]));
+        assert!(!holds_ms1(&card[..47]));
     }
 
     #[test]

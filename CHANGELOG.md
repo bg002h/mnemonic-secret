@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### ms-cli
 
 - **Two ms1 strings in one argument or one line are refused as that** (exit 2, as before). `ms combine` used to join them and say that a share held a character outside the codex32 alphabet, or had a bad length. It now says that one argument (or one line of stdin or of the `--in` file) holds more than one ms1 string, and how to give them. `decode`, `inspect`, `verify`, `derive`, `hashlock` and `repair`, which read one string and join its lines, say so too. Nothing is taken apart, and no part of a string is shown. A damaged string with a stray `ms1` in it keeps its old message: a second string is counted only when each is at least 48 characters. Under `--json` the error kind is `BadInput`.
+- **An argument that holds ms1 strings is warned about.** Two strings in one argument (joined by a space, a comma, a line break, other text or nothing), or one string among other text, passed with no "secret on argv" warning and no history-purge block. They now get both, as a single string does, and `repair --ms1` takes such a value as it takes a single string instead of refusing it (exit 8). When the argument holds a line break, one line more says that the `sed` recipes remove only the first line of that history entry.
 
 ## ms-codec [0.12.1] — 2026-12-24
 
