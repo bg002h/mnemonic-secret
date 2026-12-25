@@ -78,6 +78,67 @@ fn combine(shares: &[String], extra: &[&str]) -> Output {
     ms(&args, &shares.join("\n"))
 }
 
+// --- ms-encode-capital-word-language-hint ---
+
+fn capital_line(word: usize) -> String {
+    format!(
+        "error: unknown BIP-39 word: word number {word} has a capital letter (counted from 1; type \
+         the words in lower case)\n"
+    )
+}
+
+#[test]
+fn encode_names_the_capital_in_a_word() {
+    let good = format!("{}about", "abandon ".repeat(11));
+    let split = &["split", "--phrase", "-", "-k", "2", "-n", "3"][..];
+    let encode = &["encode", "--phrase", "-"][..];
+    for (args, phrase, word) in [
+        (encode, good.replacen("abandon", "Abandon", 1), 1),
+        (encode, good.to_uppercase(), 1),
+        (encode, good.replacen("about", "About", 1), 12),
+        (split, good.replacen("abandon", "Abandon", 1), 1),
+    ] {
+        let o = ms(args, &phrase);
+        assert_eq!(o.status.code(), Some(2), "{phrase}: {}", err_s(&o));
+        assert_eq!(err_s(&o), capital_line(word), "{phrase}");
+        assert_eq!(out_s(&o), "", "{phrase}");
+    }
+    let o = ms(
+        &["encode", "--phrase", "-", "--json"],
+        &good.replacen("abandon", "Abandon", 1),
+    );
+    assert_eq!(o.status.code(), Some(2));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"]["kind"], "Bip39", "{v}");
+    assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
+fn encode_keeps_the_language_hint_when_the_capital_is_not_the_fault() {
+    let good = format!("{}about", "abandon ".repeat(11));
+    let old =
+        "is not in the selected wordlist (counted from 1; did you pick the right --language?)";
+    for (args, phrase) in [
+        (
+            &["encode", "--phrase", "-"][..],
+            good.replacen("abandon", "Abandn", 1),
+        ),
+        (
+            &["encode", "--phrase", "-", "--language", "japanese"][..],
+            good.replacen("abandon", "Abandon", 1),
+        ),
+        (
+            &["encode", "--phrase", "-"][..],
+            good.replacen("abandon", "abandn", 1)
+                .replacen("about", "About", 1),
+        ),
+    ] {
+        let o = ms(args, &phrase);
+        assert_eq!(o.status.code(), Some(2), "{phrase}: {}", err_s(&o));
+        assert!(err_s(&o).contains(old), "{phrase}: {}", err_s(&o));
+    }
+}
+
 // --- ms-env-name-echoed ---
 
 #[test]
