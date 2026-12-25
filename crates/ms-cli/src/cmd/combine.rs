@@ -343,7 +343,12 @@ fn note_failing_checksums(shares: &[String]) {
             {
                 continue;
             }
-            Err(ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }) => {
+            // Deep read 2026-12-25: name the length, in the words `ms repair` prints.
+            Err(e @ ms_codec::Error::NoCardLength { .. }) => {
+                eprintln!("note: share {} of {n}: {e}", i + 1);
+                continue;
+            }
+            Err(ms_codec::Error::TooManyErrors { .. }) => {
                 "does not pass its checksum, with more errors than `ms repair` can correct"
             }
             Err(ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChar(_))) => {

@@ -215,9 +215,18 @@ fn combine_note_for_a_wrong_length_share() {
         .unwrap();
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
     let first = err_s(&o).lines().next().unwrap_or("").to_string();
+    // The length is named as `ms repair` names it for the same share (deep read 2026-12-25).
     assert_eq!(
         first,
-        "note: share 1 of 2 does not pass its checksum, with more errors than `ms repair` can correct"
+        "note: share 1 of 2: 49 characters is not a length this card can have (50, 51, 56, 58, 62, 64, 69, 70, 75 or 77): a character is extra or missing (look for a correction mark)"
+    );
+    let repair = ms(&["repair", "--ms1", "-"], short);
+    assert_eq!(
+        err_s(&repair),
+        format!(
+            "error: {}\n",
+            first.strip_prefix("note: share 1 of 2: ").unwrap()
+        )
     );
     assert!(
         !err_s(&o).contains("is not an ms1 share string"),
