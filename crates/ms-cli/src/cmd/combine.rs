@@ -79,6 +79,42 @@ pub struct CombineArgs {
     pub replace: bool,
 }
 
+/// Where a share was read, for the two-strings refusal.
+enum From<'a> {
+    Argument,
+    StdinLine,
+    FileLine(&'a std::path::Path),
+}
+
+/// Keep one stripped argument or line as a share. One that holds two ms1 strings is refused as that:
+/// it is not taken apart, and it is not one damaged share.
+fn push_one(
+    out: &mut crate::parse::LockedInput<Vec<String>>,
+    share: String,
+    from: From<'_>,
+) -> Result<()> {
+    let n = crate::parse::ms1_strings_in(&share);
+    if n < 2 {
+        out.push_share(share);
+        return Ok(());
+    }
+    drop(Zeroizing::new(share));
+    Err(CliError::BadInput(match from {
+        From::Argument => format!(
+            "one argument holds {n} ms1 strings; give each in its own argument: \
+             `ms combine <share> <share>`"
+        ),
+        From::StdinLine => format!(
+            "one line of stdin holds {n} ms1 strings; put each on its own line: `ms combine -`"
+        ),
+        From::FileLine(p) => format!(
+            "one line of {} holds {n} ms1 strings; put each on its own line: \
+             `ms combine --in FILE`",
+            crate::argv_guard::flag_path("--in", p)
+        ),
+    }))
+}
+
 /// Read the share strings: positional `args` minus a leading `-`, which means
 /// "read one share per line from stdin" (parallel to `ms split | ms combine -`
 /// and mk-cli's `read_mk1_strings`). Each share (positional OR stdin line) is
@@ -110,7 +146,7 @@ fn read_shares(
         for line in buf.lines() {
             let s = crate::format::strip_display_separators(line);
             if !s.is_empty() {
-                out.push_share(s);
+                push_one(&mut out, s, From::FileLine(p))?;
             }
         }
         if out.is_empty() {
@@ -134,7 +170,7 @@ fn read_shares(
             if let Some(share) = admitted.next() {
                 let s = crate::format::strip_display_separators(share);
                 if !s.is_empty() {
-                    out.push_share(s);
+                    push_one(&mut out, s, From::Argument)?;
                 }
                 continue;
             }
@@ -147,11 +183,12 @@ fn read_shares(
             for line in buf.lines() {
                 let s = crate::format::strip_display_separators(line);
                 if !s.is_empty() {
-                    out.push_share(s);
+                    push_one(&mut out, s, From::StdinLine)?;
                 }
             }
         } else {
-            out.push_share(crate::format::strip_display_separators(a));
+            let s = crate::format::strip_display_separators(a);
+            push_one(&mut out, s, From::Argument)?;
         }
     }
     if out.is_empty() {

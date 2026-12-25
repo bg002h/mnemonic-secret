@@ -293,6 +293,29 @@ pub(crate) fn read_in_file(path: &Path) -> Result<LockedInput> {
     Ok(LockedInput::new(buf))
 }
 
+/// The shortest ms1 string (BIP-93's shortest code).
+const MIN_MS1_LEN: usize = 48;
+
+/// How many ms1 strings `s` (display separators already stripped) holds: the runs that begin `ms1`, in
+/// either case, each long enough to be a string of its own. `1` is not in the data alphabet, so a sound
+/// string holds one; and no card or share is long enough to hold two such runs, so a single damaged one
+/// is never counted twice. It copies nothing: `s` is secret.
+pub(crate) fn ms1_strings_in(s: &str) -> usize {
+    let mut starts = s
+        .as_bytes()
+        .windows(3)
+        .enumerate()
+        .filter(|(_, w)| w.eq_ignore_ascii_case(b"ms1"))
+        .map(|(at, _)| at)
+        .peekable();
+    let mut n = 0;
+    while let Some(at) = starts.next() {
+        let end = starts.peek().copied().unwrap_or(s.len());
+        n += usize::from(end - at >= MIN_MS1_LEN);
+    }
+    n
+}
+
 /// Read input from either the supplied arg (if `Some` and not `"-"`) or stdin.
 /// The returned String is whitespace-stripped (per `char::is_whitespace`).
 ///
@@ -320,6 +343,22 @@ pub fn read_input(src: Source) -> Result<LockedInput> {
     }
     if s.is_empty() {
         return Err(src.empty());
+    }
+    // Two strings joined by the strip above are not one damaged string: say so.
+    let n = ms1_strings_in(&s);
+    if thing == Thing::Ms1 && n >= 2 {
+        let from = match (src.in_path, src.arg) {
+            (Some(p), _) => crate::argv_guard::flag_path("--in", p),
+            (None, Some(a)) if a != "-" => "one argument".to_string(),
+            _ if crate::argv_guard::admitted(src.channel).is_some() => "one argument".to_string(),
+            _ => "stdin".to_string(),
+        };
+        let verb = src.verb;
+        return Err(CliError::BadInput(format!(
+            "{from} holds {n} ms1 strings; `ms {verb}` reads one at a time: put one alone in a \
+             file and run `ms {verb} --in FILE` (shares of one set are recombined with \
+             `ms combine --in FILE`, one per line)"
+        )));
     }
     Ok(LockedInput::new(s))
 }

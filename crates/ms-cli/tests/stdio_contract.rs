@@ -424,7 +424,9 @@ fn stdio_r41_joined_lines_on_failure() {
     assert_eq!(
         r.stderr,
         format!(
-            "{}error: string length 100 not in allowed lengths [50, 51, 56, 58, 62, 64, 69, 70, 75, 77]\n",
+            "{}error: stdin holds 2 ms1 strings; `ms decode` reads one at a time: put one alone in a \
+             file and run `ms decode --in FILE` (shares of one set are recombined with \
+             `ms combine --in FILE`, one per line)\n",
             held("decode", "ms1 string")
         )
     );
