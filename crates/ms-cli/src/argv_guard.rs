@@ -1039,6 +1039,51 @@ fn private_channels(verb: &str, class: &str, value_is_ms1: bool) -> String {
     private_channel_lines(verb, class, value_is_ms1).join(PAD)
 }
 
+/// The passphrase channel that works beside every printed line (stdin holds the seed there).
+const PASSPHRASE_CHANNEL: &str = "--passphrase @env:VAR";
+
+/// The options a way out leaves out although they decide the result or where it goes, each with
+/// what is printed for it. Only text from this list is printed, never a token of the command line.
+const LEFT_OUT_OPTIONS: [(&str, &str); 15] = [
+    ("--kind", "--kind"),
+    ("--method", "--method"),
+    ("--language", "--language"),
+    ("--origin-path", "--origin-path"),
+    // The hidden earlier name of the same option.
+    ("--template", "--origin-path"),
+    ("--account", "--account"),
+    ("--network", "--network"),
+    ("--passphrase", PASSPHRASE_CHANNEL),
+    ("--passphrase-stdin", PASSPHRASE_CHANNEL),
+    ("--passphrase-exact", "--passphrase-exact"),
+    ("--to", "--to"),
+    ("--group-size", "--group-size"),
+    ("--emit-record", "--emit-record"),
+    ("--out", "--out"),
+    ("--json", "--json"),
+];
+
+/// The line that names them: `ms hashlock --kind hash256 --hashlock-phrase P`, run again as the
+/// way out prints it, gives the sha256 record with exit 0. Empty when nothing is left out.
+fn left_out_line(argv: &[String]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for token in argv.iter().skip(1).take_while(|t| *t != "--") {
+        let name = token.split_once('=').map_or(token.as_str(), |(n, _)| n);
+        if let Some((_, printed)) = LEFT_OUT_OPTIONS.iter().find(|(k, _)| *k == name) {
+            if !names.contains(printed) {
+                names.push(printed);
+            }
+        }
+    }
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n      These lines leave out options of your command. Give them again: {}",
+        names.join(" ")
+    )
+}
+
 /// The lines of [`private_channels`], each with its four leading spaces.
 fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<String> {
     let hexish = class.contains("hex");
@@ -1160,6 +1205,12 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
         })
         .unwrap_or(false);
     let channels = private_channels(&verb, class, value_is_ms1);
+    // Nothing is left out where the verb has no channel for this material.
+    let left_out = if channels.contains("has no channel for") {
+        String::new()
+    } else {
+        left_out_line(argv)
+    };
     let breadth = if allowlisted {
         String::new()
     } else {
@@ -1174,7 +1225,7 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
          ALREADY written the line to its history. If other people have accounts \
          here, treat the secret as seen.\n      \
          Use a private channel instead:\n      \
-         {channels}\n\n      \
+         {channels}{left_out}\n\n      \
          {purge}\n      \
          {breadth}\
          If argv is safe where you are -- a single-user air-gapped box, an \

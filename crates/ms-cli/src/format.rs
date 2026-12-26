@@ -191,6 +191,9 @@ pub struct DeriveJson<'a> {
     pub script_type_defaulted: bool,
     pub language: &'a str,
     pub language_defaulted: bool,
+    /// Whether a BIP-39 passphrase went into the keys: false for none and for an empty one. Never
+    /// the passphrase or its length.
+    pub passphrase_used: bool,
 }
 
 /// Inspect's `report` field (SPEC §5.3).

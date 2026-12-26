@@ -203,10 +203,30 @@ impl From<bip39::Error> for CliError {
     }
 }
 
+/// What stands before the last `1` when `s` does not begin with `ms1`; at most 4 characters, as
+/// `ms_codec` bounds it for `ms repair`, so no more of a secret is shown.
+fn other_prefix(s: &str) -> Option<String> {
+    let lower = zeroize::Zeroizing::new(s.to_ascii_lowercase());
+    if lower.starts_with("ms1") {
+        return None;
+    }
+    let end = lower.rfind('1').unwrap_or(lower.len());
+    Some(lower[..end].chars().take(4).collect())
+}
+
 impl From<ms_codec::Error> for CliError {
     /// SPEC §6.1.1 dispatch table.
     fn from(e: ms_codec::Error) -> Self {
         match e {
+            // A checksum that fails on a string with another prefix (a valid md1 or mk1 card):
+            // the prefix is the fault. The checksum text would call the card damaged and send the
+            // holder to `ms repair`, which refuses such a string with this same error.
+            ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChecksum {
+                string, ..
+            }) if other_prefix(&string).is_some() => ms_codec::Error::WrongHrp {
+                got: other_prefix(&string).unwrap_or_default(),
+            }
+            .into(),
             ms_codec::Error::Codex32(c) => CliError::Codex32(c),
             ms_codec::Error::MnemUnknownLanguage(code) => CliError::FormatViolation {
                 underlying_kind: "MnemUnknownLanguage",

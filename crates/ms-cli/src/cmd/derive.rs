@@ -582,6 +582,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
             script_type_defaulted: args.origin_path.is_some_and(|t| t.script_type_defaulted()),
             language: effective_lang.as_str(),
             language_defaulted: effective_lang_defaulted,
+            passphrase_used: !passphrase.is_empty(),
         };
         let s = serde_json::to_string(&dj)
             .map_err(|e| CliError::Internal(format!("json serialization: {e}")))?;
@@ -626,6 +627,15 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
         } else {
             writeln!(stdout, "language:            {}", effective_lang.as_str()).ok();
         }
+    }
+    // Asked for once (ruled 2026-11-23), so a slip shows only in the fingerprint: say what to compare.
+    if !passphrase.is_empty() {
+        let _ = writeln!(
+            stderr,
+            "note: a BIP-39 passphrase was used. A mistyped one gives a valid wallet too, but \
+             another one: compare master_fingerprint with the fingerprint you recorded for this \
+             wallet."
+        );
     }
     // WatchOnly: ms derive emits only public key material (master fingerprint +
     // optional account xpub). Unconditional — covers --json AND text modes AND
