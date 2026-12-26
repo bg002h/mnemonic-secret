@@ -484,8 +484,8 @@ fn combine_json_language_defaulted_guards_the_phrase() {
     );
     let help = out_s(&ms(&["combine", "--help"], ""));
     assert!(
-        help.lines().any(|l| l
-            == "  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'"),
+        help.lines()
+            .any(|l| l == "  ms combine --in shares.txt --json | jq -r .phrase"),
         "{help}"
     );
 }
@@ -588,8 +588,8 @@ fn passphrase_note_places() {
     let lines: Vec<&str> = err.lines().collect();
     let at = lines
         .iter()
-        .position(|l| *l == "share 3 of 3:")
-        .expect("share 3 of 3 label");
+        .position(|l| l.starts_with("3 shares on stdout, "))
+        .expect("the count line");
     assert_eq!(lines[at + 1], PASSPHRASE_NOTE, "{err}");
     assert_eq!(err.matches(PASSPHRASE_NOTE).count(), 1);
 
@@ -1024,7 +1024,7 @@ fn hashlock_out_json_omits_the_preimage() {
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(
         out_s(&o),
-        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_operand\":\"sha256=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_record\":\"hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"kind\":\"sha256\",\"source\":\"preimage supplied (--hex)\"}\n"
+        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_operand\":\"sha256=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_record\":\"hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"kind\":\"sha256\",\"schema_version\":\"1\",\"source\":\"preimage supplied (--hex)\"}\n"
     );
     let err = err_s(&o);
     assert!(err.contains("preimage (ms1):  written to h.ms1\n"), "{err}");
@@ -1331,6 +1331,7 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
             "kind_specified",
             "method",
             "phrase_chars",
+            "schema_version",
             "source",
             "warnings"
         ]

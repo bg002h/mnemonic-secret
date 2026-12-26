@@ -317,7 +317,7 @@ fn every_argv_channel_refuses_with_the_guards_own_text_and_leaks_nothing() {
                     row.label
                 ));
             }
-            if !err.contains("looks like a secret (an ms1 share)") {
+            if !err.contains("looks like a secret (an ms1 card or share)") {
                 failures.push(format!(
                     "[{}] was not warned about. stderr:\n{err}",
                     row.label

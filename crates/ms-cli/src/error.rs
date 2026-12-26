@@ -49,6 +49,9 @@ pub enum CliError {
     /// A phrase word `encode` did not know only because of a capital letter: the
     /// word's number, counted from 1. Kind and exit code as `Bip39`.
     Bip39Capital(usize),
+    /// A phrase word that is not in the word list a mnem card names (`ms verify`): the word's
+    /// number, counted from 1, and that list. Kind and exit code as `Bip39`.
+    Bip39CardLanguage { word: usize, language: &'static str },
     /// codex32 parse / BCH-checksum failure (delegated from ms_codec).
     Codex32(ms_codec::codex32::Error),
     /// String length outside allowed lengths (delegated from ms_codec).
@@ -79,6 +82,7 @@ impl CliError {
             CliError::BadInput(_)
             | CliError::Bip39(_)
             | CliError::Bip39Capital(_)
+            | CliError::Bip39CardLanguage { .. }
             | CliError::Codex32(_)
             | CliError::UnexpectedStringLength { .. }
             | CliError::PayloadLengthMismatch { .. }
@@ -100,7 +104,9 @@ impl CliError {
             CliError::Refused(_) | CliError::StdoutIsOut(_) => "Refused",
             CliError::Io(_) | CliError::OutputWrite(_) => "Io",
             CliError::Internal(_) => "Internal",
-            CliError::Bip39(_) | CliError::Bip39Capital(_) => "Bip39",
+            CliError::Bip39(_) | CliError::Bip39Capital(_) | CliError::Bip39CardLanguage { .. } => {
+                "Bip39"
+            }
             CliError::Codex32(_) => "Codex32",
             CliError::UnexpectedStringLength { .. } => "UnexpectedStringLength",
             CliError::PayloadLengthMismatch { .. } => "PayloadLengthMismatch",
@@ -126,6 +132,11 @@ impl CliError {
             CliError::Bip39Capital(word) => format!(
                 "unknown BIP-39 word: word number {word} has a capital letter (counted from 1; \
                  type the words in lower case)"
+            ),
+            CliError::Bip39CardLanguage { word, language } => format!(
+                "word number {word} is not in the {language} word list. This card names \
+                 {language}, so --language does not change that; if the words are of another \
+                 language, they are not this card's."
             ),
             CliError::Codex32(e) => friendly_codex32(e),
             CliError::UnexpectedStringLength { got } => {
@@ -201,6 +212,37 @@ impl From<bip39::Error> for CliError {
     fn from(e: bip39::Error) -> Self {
         CliError::Bip39(e)
     }
+}
+
+/// `ms_codec::decode`, with [`foreign_codex32`]'s text where it applies.
+pub(crate) fn decode_card(s: &str) -> Result<(ms_codec::Tag, ms_codec::Payload)> {
+    ms_codec::decode(s).map_err(|e| foreign_codex32(s, &e).unwrap_or_else(|| e.into()))
+}
+
+/// The error for a sound codex32 string of a length that no ms1 card has, such as a BIP-32 master
+/// seed written as BIP-93 says: it is not damaged, and `ms` does not read it. Kind and details are
+/// those of `e`; `None` for every other string or error.
+pub(crate) fn foreign_codex32(s: &str, e: &ms_codec::Error) -> Option<CliError> {
+    let length = matches!(
+        e,
+        ms_codec::Error::UnexpectedStringLength { .. } | ms_codec::Error::NoCardLength { .. }
+    );
+    if !length
+        || ms_codec::decode::ALL_CARD_LENGTHS.contains(&s.len())
+        || ms_codec::codex32::Codex32String::from_string(s.to_string()).is_err()
+    {
+        return None;
+    }
+    Some(CliError::FormatViolation {
+        underlying_kind: "UnexpectedStringLength",
+        message: format!(
+            "this is a sound codex32 (BIP-93) string of {} characters, but not an ms1 card: ms1 \
+             cards have other lengths. It may be a BIP-32 master seed, written by another wallet \
+             program: ms does not read those, so use that program.",
+            s.len()
+        ),
+        details: CliError::UnexpectedStringLength { got: s.len() }.details(),
+    })
 }
 
 /// What stands before the last `1` when `s` does not begin with `ms1`; at most 4 characters, as
@@ -433,6 +475,13 @@ mod tests {
             (CliError::Bip39(bip39::Error::BadWordCount(0)), x::INVALID),
             (CliError::Bip39Capital(1), x::INVALID),
             (
+                CliError::Bip39CardLanguage {
+                    word: 1,
+                    language: "french",
+                },
+                x::INVALID,
+            ),
+            (
                 CliError::Codex32(ms_codec::codex32::Error::InvalidChar('!')),
                 x::INVALID,
             ),
@@ -494,6 +543,7 @@ mod tests {
             CliError::StdoutIsOut(_) => x::REFUSED,
             CliError::Bip39(_) => x::INVALID,
             CliError::Bip39Capital(_) => x::INVALID,
+            CliError::Bip39CardLanguage { .. } => x::INVALID,
             CliError::Codex32(_) => x::INVALID,
             CliError::UnexpectedStringLength { .. } => x::INVALID,
             CliError::PayloadLengthMismatch { .. } => x::INVALID,

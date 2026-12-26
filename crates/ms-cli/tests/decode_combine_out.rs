@@ -425,7 +425,7 @@ fn do9_preimage_json_out_omits_the_hex() {
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(
         out_s(&o),
-        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"digest_kind\":\"sha256\",\"digests_by_kind\":{\"hash160\":\"b8bcb07f6344b42ab04250c86a6e8b75d3fdbbc6\",\"hash256\":\"2b32db6c2c0a6235fb1397e8225ea85e0f0e6e8c7b126d0016ccbde0e667151e\",\"ripemd160\":\"d1a70126ff7a149ca6f9b638db084480440ff842\",\"sha256\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\"},\"kind\":\"preimage\"}\n"
+        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"digest_kind\":\"sha256\",\"digests_by_kind\":{\"hash160\":\"b8bcb07f6344b42ab04250c86a6e8b75d3fdbbc6\",\"hash256\":\"2b32db6c2c0a6235fb1397e8225ea85e0f0e6e8c7b126d0016ccbde0e667151e\",\"ripemd160\":\"d1a70126ff7a149ca6f9b638db084480440ff842\",\"sha256\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\"},\"kind\":\"preimage\",\"schema_version\":\"1\"}\n"
     );
     assert!(!out_s(&o).contains(ZERO_HEX64));
     assert!(!err_s(&o).contains(ZERO_HEX64), "{}", err_s(&o));

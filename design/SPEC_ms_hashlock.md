@@ -609,8 +609,9 @@ Two warnings, and neither refuses (L12):
 - **`--method sha256`, always, at every length**: *"This is the brainwallet
   construction: anyone holding the digest tests 10^10 phrases per second. A
   phrase a person chose is not safe here; use six diceware words or --random."*
-- **`--method hardened`, under 20 characters**: *"a 20-character phrase falls in
-  about 72 days on one GPU; choose it from a generator"*, and the tool proceeds.
+- **`--method hardened`, under 20 characters**: *"this phrase is shorter than 20
+  characters. Even a 20-character phrase falls in about 72 days on one GPU, and a
+  shorter one far sooner; choose it from a generator"*, and the tool proceeds.
 
 Neither floor can see a dictionary phrase, so **the copy is the defence**, and
 it names the remedy rather than gesturing at one.

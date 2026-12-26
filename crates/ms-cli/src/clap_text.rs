@@ -117,6 +117,9 @@ fn leading_dash_tip(cmd: &clap::Command, argv: &[String], pos: Option<usize>) ->
     ))
 }
 
+/// `ms derive --network`, as clap renders it.
+const NETWORK_ARG: &str = "--network <NETWORK>";
+
 /// clap's usage error as `ms` prints it (MSE-W1; the wording is `me`'s
 /// MBG-W7 and `mr`'s errata E47), built from the error's kind, the names
 /// `ms`'s grammar declares ([`grammar`] of `cmd`), numbers, and clap's
@@ -255,6 +258,10 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
         (K::SuggestedArg, "argument"),
         (K::SuggestedValue, "value"),
     ] {
+        // clap answers `signet` with 'mainnet': a key of another network.
+        if k == K::SuggestedValue && arg == Some(NETWORK_ARG) {
+            continue;
+        }
         let v = list(k);
         // `-` is no misspelling of any command: what clap finds "similar" to it is noise.
         if s(K::InvalidSubcommand) == Some("-") {
@@ -269,6 +276,11 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
             };
             let _ = write!(m, "\n\n  tip: {a} {what}{n} {b}: {}", q.join(", "));
         }
+    }
+    if arg == Some(NETWORK_ARG) {
+        m.push_str(
+            "\n\n  tip: a signet or regtest wallet uses testnet: its keys have the same form and paths",
+        );
     }
     let mut out = format!("error: {m}\n");
     if let Some(V::StyledStr(u)) = e.get(K::Usage) {

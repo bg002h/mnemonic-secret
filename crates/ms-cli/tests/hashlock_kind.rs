@@ -293,10 +293,8 @@ fn the_card_names_the_kinds_own_opcode() {
     }
 }
 
-/// The `for md compose:` line proposes a command fragment with full confidence,
-/// and `md compose` refuses a non-sha256 operand with "unknown option
-/// ripemd160" until phase 1 ships — which reads as a typo, not as "not wired up
-/// yet" (journey walk, I-2). Absent for sha256, which works today.
+/// The `for md compose:` line names the `md` that reads it, and the record on stdout
+/// says what an old `me` answers (journey walk, I-2).
 #[test]
 fn a_non_sha256_kind_warns_that_md_may_not_accept_the_operand() {
     for kind in ["hash256", "ripemd160", "hash160"] {
@@ -306,14 +304,9 @@ fn a_non_sha256_kind_warns_that_md_may_not_accept_the_operand() {
         // operand line, `me sysw pack` is about the record on stdout, which
         // ships whether or not the card does (R0 round 7 M-1, round 8 M-3).
         assert!(
-            se.contains(&format!("requires `{kind}=` support in `md compose`")),
-            "{kind}: the card proposes an operand with no hint that `md` may \
-             refuse it:\n{se}"
-        );
-        // Quoted as `md` actually prints it -- measured, backticks included.
-        assert!(
-            se.contains(&format!("unknown option `{kind}`")),
-            "{kind}: the caveat must quote md's real refusal:\n{se}"
+            se.contains("needs md 0.23.0 or newer"),
+            "{kind}: the card proposes an operand with no hint that an old `md` \
+             refuses it:\n{se}"
         );
         // The stdout half survives suppression, because that is the path it
         // describes.

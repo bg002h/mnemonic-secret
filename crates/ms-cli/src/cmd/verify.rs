@@ -17,15 +17,11 @@ use crate::parse::{read_input, read_phrase_input, Source};
 /// `ms verify` arguments.
 #[derive(Args, Debug)]
 pub struct VerifyArgs {
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -34,9 +30,8 @@ pub struct VerifyArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
-    /// history), and before P2 `-` was the only alternative, so two private
-    /// values could not be supplied in one invocation.
+    /// A named file leaves stdin free for a second private value. The command line is public
+    /// (/proc, `ps`, shell history).
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]
     pub in_path: Option<std::path::PathBuf>,
 
@@ -51,7 +46,7 @@ pub struct VerifyArgs {
     #[arg(long)]
     pub language: Option<CliLanguage>,
 
-    /// Emit success JSON on stdout (mirrors the §5 schema-versioned form).
+    /// Emit success JSON on stdout.
     #[arg(long)]
     pub json: bool,
 }
@@ -111,7 +106,7 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         Zeroizing<Vec<u8>>,
         CliLanguage,
         bool,
-    ) = match ms_codec::decode(&ms1) {
+    ) = match crate::error::decode_card(&ms1) {
         Ok((_tag, payload)) => {
             if phrase_arg.is_some()
                 && matches!(&payload, ms_codec::Payload::Entr(_))
@@ -135,7 +130,7 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         // A future format is an input this version cannot use: exit 2 like any
         // other, with the error line naming the tag (exit-code spec R5: the
         // message agrees with the code, so no "OK" line).
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(e),
     };
     crate::advisory::warn_card_bits(&mut stderr, ms_codec::leftover_bits(&ms1)?);
     drop(stderr);
@@ -164,7 +159,15 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         // different-language phrase fails `parse_in` (Bip39) or mismatches
         // (VerifyPhraseMismatch) — a true negative, never a false GREEN.
         let lang: Language = effective_lang.into();
-        let supplied_mnemonic = Mnemonic::parse_in(lang, supplied.as_str())?;
+        let supplied_mnemonic =
+            Mnemonic::parse_in(lang, supplied.as_str()).map_err(|e| match e {
+                // The card names the word list, so `--language` is no way out.
+                bip39::Error::UnknownWord(i) if is_mnem => CliError::Bip39CardLanguage {
+                    word: i + 1,
+                    language: effective_lang.as_str(),
+                },
+                e => CliError::Bip39(e),
+            })?;
         let derived_mnemonic = Mnemonic::from_entropy_in(lang, &entropy[..])
             .expect("ms-codec validates entropy length");
         // The success-log path wraps the derived phrase before passing to

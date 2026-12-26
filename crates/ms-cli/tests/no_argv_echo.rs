@@ -202,7 +202,7 @@ fn an_error_names_the_position_or_the_flag_and_never_the_text() {
         (
             args(&["derive", "--network", "zqhunter2"]),
             64,
-            format!("error: invalid value for '--network <NETWORK>' at position 3 (not echoed)\n  [possible values: mainnet, testnet]\n{FOOTER}"),
+            format!("error: invalid value for '--network <NETWORK>' at position 3 (not echoed)\n  [possible values: mainnet, testnet]\n\n  tip: a signet or regtest wallet uses testnet: its keys have the same form and paths\n{FOOTER}"),
         ),
         (
             args(&["encode", "--separator", phrase, "--hex", "-"]),

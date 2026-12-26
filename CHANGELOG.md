@@ -23,6 +23,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms derive` says when a BIP-39 passphrase was used**, and to compare `master_fingerprint` with the recorded one, because a mistyped passphrase gives another valid wallet. `--json` has a new field `passphrase_used` (true or false; false for an empty one). No key changes.
 - **The refusal of a secret on the command line names the options that its ways out leave out** (`--kind`, `--origin-path`, `--passphrase @env:VAR` and others), so that the line it prints, run with them, gives what was asked for.
 - **A secret written to a file that others have rights to is warned about.** When stdout is a regular file with any permission for group or others, every verb that prints a secret there says so with the mode it finds: `WARNING: stdout is a file of mode 0644 …`. The output is written and the exit code is the same; `ms` does not change the file's mode.
+- **JSON: every object has `schema_version`**, now also those of `ms hashlock` and of a decoded or recombined preimage.
+- **`ms derive`** answers an unknown `--network` with the values it takes and the one that signet and regtest wallets use (`testnet`), and suggests no other network. It says when `--account` or `--network` has no effect because `--origin-path` is missing, and when a passphrase on the command line is empty.
+- **`ms split`** says how many shares there are, where they are and how many recover the secret, in place of the labels `share 1 of 3:` after the shares.
+- **`ms combine`** says so when shares are of two different sets, and sends a single card to `ms decode`. The JSON example in its help prints the phrase of an English seed too.
+- **`ms repair`** counts the place of a corrected character from 1, the first one after `ms1`, and says so. `position` in `--json` still counts from 0; the help says that.
+- **`ms hashlock`** refuses a phrase of more than one line at the prompt, as it does from a file, and leaves nothing of a paste to the shell. The card says what a `keyless` path means, and its `for md compose:` line uses `--spend-path` (md 0.23.0 or newer). The card of `--random` speaks of no phrase.
+- **A sound BIP-93 seed card of another wallet program** is named as that; `ms` does not read it. It was called a wrong length, and `ms repair` said that a character was extra or missing.
+- **A letter that no card has** (b, i, o, or 1 after `ms1`) is answered with the one that is probably meant.
+- **`ms verify --phrase`** names the language that the card carries when a word is not in its list.
+- Help texts and messages name no inner documents.
 
 ### The format
 

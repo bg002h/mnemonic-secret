@@ -86,34 +86,28 @@ pub struct RepairArgs {
     )]
     pub replace: bool,
 
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
     /// ms1 string to attempt to repair. Use `-` to read the string from
-    /// stdin (a single line). Single-chunk per codex32 spec; non-repeating.
+    /// stdin (a single line). One string per run.
     #[arg(long, value_name = "MS1")]
     pub ms1: Option<String>,
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
-    /// history), and before P2 `-` was the only alternative, so two private
-    /// values could not be supplied in one invocation.
+    /// A named file leaves stdin free. The command line is public (/proc, `ps`, shell history).
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<std::path::PathBuf>,
 
-    /// Emit a single JSON envelope on stdout instead of the text-form
-    /// report. Schema byte-matches `mnemonic repair --json`'s
-    /// `RepairJson` shape (cross-CLI parser reuse).
+    /// Emit a single JSON object on stdout instead of the text report, in the form of
+    /// `mnemonic repair --json`. In it `position` counts from 0 (the first character after
+    /// `ms1`); the text report counts from 1.
     #[arg(long)]
     pub json: bool,
 }
@@ -185,7 +179,10 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
             }
             Err(
                 e @ (ms_codec::Error::TooManyErrors { .. } | ms_codec::Error::NoCardLength { .. }),
-            ) => return Err(uncorrected_error(&original, e)),
+            ) => {
+                return Err(crate::error::foreign_codex32(&original, &e)
+                    .unwrap_or_else(|| uncorrected_error(&original, e)))
+            }
             Err(e) => match (correct_only(&original), &e) {
                 (Some(c), ms_codec::Error::IsShareNotSingleString { threshold, index })
                     if !index.eq_ignore_ascii_case(&'s') =>
@@ -194,7 +191,11 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
                     (c, None)
                 }
                 (Some(c), _) if !c.is_empty() => (c, Some(CliError::from(e))),
-                _ => return Err(e.into()),
+                _ => {
+                    return Err(
+                        crate::error::foreign_codex32(&original, &e).unwrap_or_else(|| e.into())
+                    )
+                }
             },
         };
 
@@ -446,10 +447,12 @@ fn emit_text(corrected_chunks: &[String], reports: &[RepairDetail]) -> Result<()
                 if i > 0 {
                     line.push_str(", ");
                 }
-                line.push_str(&format!("position {pos}: '{was}' -> '{now}'"));
+                // From 1, as a person counts; `--json` keeps the shared schema's count from 0.
+                line.push_str(&format!("position {}: '{was}' -> '{now}'", pos + 1));
             }
             println!("{line}");
         }
+        println!("#   Position 1 is the first character after \"ms1\".");
     }
     for chunk in corrected_chunks {
         println!("{chunk}");

@@ -54,9 +54,8 @@ pub struct HashlockArgs {
     pub hashlock_phrase_stdin: bool,
     /// Which hash the SCRIPT commits to: sha256, hash256, ripemd160, hash160.
     /// Omit it and every kind's digest is listed on stderr (under --json, in
-    /// the object as `digests_by_kind`, with `kind_specified: false`) -- a
-    /// plate cut before this existed carries no kind, and a lookup beats an
-    /// impossible check. Case is rejected, never folded.
+    /// the object as `digests_by_kind`, with `kind_specified: false`), to be
+    /// compared with the one your wallet uses. Lower case only.
     #[arg(long, value_name = "KIND", value_parser = parse_kind)]
     pub kind: Option<HashKind>,
     /// An existing preimage: exactly 32 bytes (64 hex characters). `-` reads stdin.
@@ -103,24 +102,20 @@ pub struct HashlockArgs {
     )]
     pub emit_record: bool,
     /// In text mode without --out FILE (`--out -` counts as none), group the ms1 on the card every N characters (0 = no grouping).
-    /// `u16` and the same default as `ms split`, so the same
-    /// value is accepted by every verb that renders a grouped ms1 (review N-1).
+    // `u16` and the same default as `ms split`, so every verb that groups takes the same values.
     #[arg(long, default_value_t = 5)]
     pub group_size: u16,
-    /// Separator between groups: `space` (or the literal " "). SPEC §5.
-    /// `hyphen` and `comma` are no longer emitted (§6c); a card already
+    /// Separator between groups: `space` (or the literal " ").
+    /// `hyphen` and `comma` are no longer emitted; a card already
     /// grouped with them still decodes.
-    ///
-    /// BOUND TO THE SHARED PARSER, like `ms encode` and `ms split`. Unbound, a
-    /// separator inside the codex32 charset (`--separator q`) produced a card
-    /// whose "plate string" `strip_display_separators` cannot clean up, so the
-    /// engraved 90-character result is one `ms` itself refuses (review I-2).
+    // The shared parser, as in `ms encode` and `ms split`: a separator inside the codex32
+    // alphabet would give a plate string that `ms` itself refuses.
     #[arg(long, default_value = "space", value_parser = crate::format::SeparatorParser)]
     pub separator: char,
     /// Admit a secret on argv (see `ms encode --help`).
     #[arg(long)]
     pub allow_argv_secret: bool,
-    /// Confirm a phrase that LOOKS LIKE a digest in hex (F-539).
+    /// Confirm a phrase that LOOKS LIKE a digest in hex.
     ///
     /// A phrase of exactly 40 or 64 hex characters is very likely a digest
     /// someone means to commit to, not a phrase they mean to hash -- and
@@ -128,9 +123,7 @@ pub struct HashlockArgs {
     /// preimage they do not hold. Without this flag that case WARNS AND STOPS;
     /// with it, it proceeds.
     ///
-    /// It is not a refusal: an operator who really chose an all-hex phrase can
-    /// still use it (operator ruling 2026-09-16). What they cannot do is walk
-    /// into it silently.
+    /// If you really chose an all-hex phrase, this flag uses it.
     #[arg(long)]
     pub phrase_looks_like_digest_ok: bool,
 }
@@ -320,7 +313,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                      If you already hold a DIGEST, it is finished -- do not pass it to \
                      this command at all (--hex takes a 32-byte PREIMAGE and would hash \
                      your digest a second time). Use it directly:\n\
-                     \x20 md compose --path '...,<kind>=<digest>'\n\
+                     \x20 md compose --spend-path '...,<kind>=<digest>'\n\
                      \x20 me sysw pack 'hash:[<kind>:]<digest>'\n\
                      \n\
                      If you really meant this as a phrase, re-run with \
@@ -375,12 +368,12 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             // Parsed HERE, not by `parse_hex_entropy`: that helper speaks for
             // `ms encode` ("expected hex of length 32/40/48/56/64 chars"), a
             // set that is wrong for this verb, and it fails before any length
-            // check could name §8i (R0 r0 fidelity I-9). The predicate is the
+            // check could name the 32 bytes (R0 r0 fidelity I-9). The predicate is the
             // `hex` crate's, the same one the phrase rule's 64-hex guard uses.
             let s = raw.trim();
             let refuse = |got: usize| {
                 CliError::BadInput(format!(
-                    "--hex is {got} characters; a hashlock preimage is exactly 32 bytes (64 hex characters) -- see the composer spec's §8i"
+                    "--hex is {got} characters; a hashlock preimage is exactly 32 bytes (64 hex characters)"
                 ))
             };
             if s.len() != 64 {
@@ -388,7 +381,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             }
             let bytes = hex::decode(s).map_err(|_| {
                 CliError::BadInput(
-                    "--hex is not hex; a hashlock preimage is exactly 32 bytes (64 hex characters) -- see the composer spec's §8i".to_string(),
+                    "--hex is not hex; a hashlock preimage is exactly 32 bytes (64 hex characters)"
+                        .to_string(),
                 )
             })?;
             let mut x = Zeroizing::new([0u8; 32]);
@@ -410,7 +404,7 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     .on(crate::argv_guard::CH_POSITIONAL)
                     .verb("hashlock"),
             )?;
-            let (_tag, payload) = ms_codec::decode(&s)?;
+            let (_tag, payload) = crate::error::decode_card(&s)?;
             match payload.into_preimage() {
                 Some(x) => Ok(Derived { x, method: None, phrase_chars: None, unseen_space: false, source: "preimage supplied (ms1 plate)",
                     phrase: None, new_phrase: None }),
@@ -626,6 +620,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     let mut stdout = crate::sink::Out;
     if args.json {
         let mut o = serde_json::Map::new();
+        o.insert("schema_version".into(), "1".into());
         o.insert("digest".into(), hex(h).into());
         o.insert("hash_record".into(), record.clone().into());
         o.insert(
@@ -805,27 +800,23 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             // `sh`/`sh-wsh`; under `wsh` it needs `--experimental`, and then
             // `--md-only`, because every coordinator md knows refuses a path
             // with no key. Without all three the fragment cannot run.
-            "for md compose:  --wrapper wsh --path <your other paths> --path keyless,{}={} --experimental --md-only",
+            "for md compose:  --wrapper wsh --spend-path <your other paths> --spend-path keyless,{}={} --experimental --md-only",
             kind.token(),
             hex(h)
         )
         .ok();
-        if args.kind.is_some_and(|k| k != HashKind::Sha256) {
-            // The line above proposes a command fragment with full confidence.
-            // `md compose` refuses a non-sha256 operand until phase 1 ships, and
-            // its refusal says "unknown option ripemd160" -- which reads as a
-            // typo, not as "not wired up yet". Written as a CONDITIONAL so that
-            // phase 1 shipping does not make this sentence false.
-            writeln!(
-                stderr,
-                "                 requires `{0}=` support in `md compose`. If it answers \
-                 \"unknown option `{0}`\", that support has not shipped in your `md` yet -- \
-                 the preimage and digest above are still correct, and `md` is what has to \
-                 catch up.",
-                kind.token()
-            )
-            .ok();
-        }
+        // `--spend-path` came with md-cli 0.23.0; the four hash kinds with 0.15.0.
+        writeln!(stderr, "                 needs md 0.23.0 or newer.").ok();
+        writeln!(
+            stderr,
+            "                 WARNING: `keyless` means that no signature is asked for: once that \
+             path is open, whoever sees the preimage can take the coins, and a spend shows it to \
+             everyone before it confirms. To ask for a key too, write <k>of<n>,{}=... in place of \
+             keyless,{}=...",
+            kind.token(),
+            kind.token()
+        )
+        .ok();
         // Single-print ruling (Brian 2026-11-22): the preimage ms1 is printed
         // once. When the file or the JSON carries it, the card names where it
         // went instead of repeating it.
@@ -859,7 +850,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         // OP_SHA256 under every kind for one release -- a false statement about
         // the object in the operator's hand, in the line they would self-check
         // against.
-        writeln!(stderr, "The preimage must be exactly 32 bytes (64 hex characters) for every kind: the script checks OP_SIZE 32 before {} (composer spec §8i, F-132).", kind.opcode()).ok();
+        writeln!(stderr, "The preimage must be exactly 32 bytes (64 hex characters) for every kind: the script checks OP_SIZE 32 before {}.", kind.opcode()).ok();
         writeln!(stderr, "source:          {}", d.source).ok();
     }
     // ─── NOTICES THAT SURVIVE --no-engraving-card ──────────────────────────
@@ -896,7 +887,9 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
             .ok();
         }
     }
-    if !(args.json && args.no_engraving_card) {
+    if is_random && !(args.json && args.no_engraving_card) {
+        writeln!(stderr, "One preimage per policy. Spending any path of a wsh wallet publishes this digest, and spending the hash path publishes the preimage. Never use these 32 bytes as a secret anywhere else.").ok();
+    } else if !(args.json && args.no_engraving_card) {
         writeln!(stderr, "One phrase per policy. Spending any path of a wsh wallet publishes this digest. Never use this phrase as a passphrase or a password anywhere else -- a spend publishes the preimage, and anyone can then test guesses at the phrase itself.").ok();
     }
     if typed_phrase && !(args.json && args.no_engraving_card) {
@@ -912,7 +905,7 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         }
         Some(Method::Hardened) if !(args.json && args.no_engraving_card) => {
             if d.phrase_chars.unwrap_or(0) < 20 {
-                writeln!(stderr, "WARNING: a 20-character phrase falls in about 72 days on one GPU; choose it from a generator.").ok();
+                writeln!(stderr, "WARNING: this phrase is shorter than 20 characters. Even a 20-character phrase falls in about 72 days on one GPU, and a shorter one far sooner; choose it from a generator.").ok();
             }
         }
         _ => {}
@@ -997,10 +990,9 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
     if args.kind.is_some_and(|k| k != HashKind::Sha256) && !(args.json && args.no_engraving_card) {
         writeln!(
             stderr,
-            "the record on stdout needs `{0}` support in `me sysw pack`. If it asks for \
-             \"exactly 64 hex characters\", that support has not shipped in your `me` yet -- \
-             the record is correct and `me` is what has to catch up. Do not reshape the \
-             record to satisfy it.",
+            "the record on stdout is for `me sysw pack`. An old `me` does not know `{0}` records \
+             and asks for \"exactly 64 hex characters\": update `me`, and do not reshape the \
+             record.",
             kind.token()
         )
         .ok();

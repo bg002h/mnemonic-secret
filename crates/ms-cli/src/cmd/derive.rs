@@ -24,15 +24,11 @@ use crate::parse::{is_stdin_arg, read_input, read_phrase_input, Source};
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("entropy_src").args(["ms1", "hex", "phrase", "in_path"]))]
 pub struct DeriveArgs {
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -41,9 +37,8 @@ pub struct DeriveArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
-    /// history), and before P2 `-` was the only alternative, so two private
-    /// values could not be supplied in one invocation.
+    /// A named file leaves stdin free for a second private value. The command line is public
+    /// (/proc, `ps`, shell history).
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<std::path::PathBuf>,
 
@@ -495,7 +490,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
             (m, cli_lang, defaulted)
         } else {
             let ms1 = read_input(ms1_src)?;
-            let (_tag, payload) = ms_codec::decode(&ms1)?;
+            let (_tag, payload) = crate::error::decode_card(&ms1)?;
             // H4: the WIRE language byte is authoritative for Payload::Mnem; a
             // --language-default fix would derive the WRONG fingerprint for a
             // non-English seed. The helper carries the disagreement note + the
@@ -554,6 +549,21 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
             .map_err(|e| CliError::Internal(format!("master derive: {e}")))?,
     );
     let master_fp = master.fingerprint(&secp);
+
+    if args.origin_path.is_none() {
+        for (given, flag) in [
+            (args.account != 0, "--account"),
+            (args.network != Net::Mainnet, "--network"),
+        ] {
+            if given {
+                let _ = writeln!(
+                    stderr,
+                    "note: {flag} has no effect without --origin-path: only the master \
+                     fingerprint is printed, and it is the same for every account and network."
+                );
+            }
+        }
+    }
 
     let account: Option<(String, String)> = if let Some(t) = args.origin_path {
         // Derived and printed from ONE string, so the path shown can never

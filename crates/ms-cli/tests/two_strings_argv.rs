@@ -28,7 +28,7 @@ fn err(o: &Output) -> String {
 
 fn warning(position: usize, token: &str, taken: bool) -> String {
     format!(
-        "warning: argument {position} ({} characters) looks like a secret (an ms1 share); it is now \
+        "warning: argument {position} ({} characters) looks like a secret (an ms1 card or share); it is now \
          in your shell history. It was {}taken as ms1 input",
         token.chars().count(),
         if taken { "" } else { "not " }

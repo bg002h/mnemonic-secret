@@ -593,7 +593,7 @@ const WARN_TAIL_NOT_TAKEN: &str =
 
 fn warning_line(t: &Ms1Tok, taken: bool) -> String {
     format!(
-        "{WARN_HEAD} {} ({} characters) looks like a secret (an ms1 share); it is now in your \
+        "{WARN_HEAD} {} ({} characters) looks like a secret (an ms1 card or share); it is now in your \
          shell history. {}\n",
         t.orig,
         t.len,

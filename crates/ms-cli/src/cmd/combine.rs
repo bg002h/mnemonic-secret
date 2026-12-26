@@ -35,15 +35,11 @@ pub enum CombineTo {
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("combine_input").required(true).args(["shares", "in_path"]))]
 pub struct CombineArgs {
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -247,7 +243,7 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
             Ok(r) => r,
             Err(e) => {
                 note_failing_checksums(&shares);
-                return Err(e.into());
+                return Err(two_sets(&shares, e).into());
             }
         };
     crate::advisory::warn_shares_bits(&mut std::io::stderr().lock(), bits);
@@ -323,6 +319,25 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     Ok(0)
 }
 
+/// Two shares with one index and different ids are of two sets, not one share given twice.
+fn two_sets(shares: &[String], e: ms_codec::Error) -> ms_codec::Error {
+    use ms_codec::codex32::Error as Codex32Error;
+    // `ms1`, the threshold digit, four characters of id, the index.
+    let field = |s: &String, r: std::ops::Range<usize>| s.get(r).map(str::to_ascii_lowercase);
+    if matches!(e, ms_codec::Error::Codex32(Codex32Error::RepeatedIndex(_))) {
+        for (i, a) in shares.iter().enumerate() {
+            for b in &shares[i + 1..] {
+                if let (Some(x), Some(y)) = (field(a, 4..8), field(b, 4..8)) {
+                    if x != y && field(a, 8..9) == field(b, 8..9) {
+                        return ms_codec::Error::Codex32(Codex32Error::MismatchedId(x, y));
+                    }
+                }
+            }
+        }
+    }
+    e
+}
+
 /// Bug hunt 2026-11-25 ms#1: a set with one damaged share failed with a bare
 /// checksum error that named no share. Name each share (by its place in the
 /// input, never its text) whose checksum fails, and the verb that can propose
@@ -336,6 +351,14 @@ fn note_failing_checksums(shares: &[String]) {
             Ok((corrected, fixes)) => {
                 drop(Zeroizing::new(corrected));
                 if fixes.is_empty() {
+                    if share.as_bytes()[3] == b'0' {
+                        eprintln!(
+                            "note: share {} of {n} is a single card, not a share: `ms decode` \
+                             reads it",
+                            i + 1
+                        );
+                        noted.push(i + 1);
+                    }
                     continue;
                 }
                 "does not pass its checksum; `ms repair --in FILE` (that share alone, in \

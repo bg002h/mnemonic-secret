@@ -39,15 +39,11 @@ pub struct EncodeArgs {
     )]
     pub replace: bool,
 
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -61,12 +57,8 @@ pub struct EncodeArgs {
 
     /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`). `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// **`--in` means a phrase, and refuses to sniff.** A sniffing `--in` would
-    /// be safe today only because a phrase always contains whitespace, and that
-    /// restraint is invisible: a later maintainer being liberal with whitespace
-    /// turns a hex-alphabet BIP-39 phrase into valid entropy for a DIFFERENT
-    /// wallet — a valid, wrong plate. The phrase-only rule has no input that
-    /// both parses as BIP-39 and reads as entropy.
+    /// `--in` always means a phrase; `ms` does not guess what a file holds, because a wrong guess
+    /// would give a valid card of another wallet.
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<std::path::PathBuf>,
 
@@ -86,8 +78,8 @@ pub struct EncodeArgs {
     #[arg(long, default_value_t = 0)]
     pub group_size: u16,
 
-    /// Separator between groups: `space` (or the literal " "). SPEC §5.
-    /// `hyphen` and `comma` are no longer emitted (§6c); a card already
+    /// Separator between groups: `space` (or the literal " ").
+    /// `hyphen` and `comma` are no longer emitted; a card already
     /// grouped with them still decodes.
     #[arg(long, default_value = "space", value_parser = crate::format::SeparatorParser)]
     pub separator: char,

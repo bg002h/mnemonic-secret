@@ -27,7 +27,7 @@ use crate::language::CliLanguage;
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("split_input").required(true).args(["phrase", "hex", "in_path"]))]
 pub struct SplitArgs {
-    /// Write the canonical artifact to FILE, **owner-only (0600)**.
+    /// Write the shares to FILE, one per line, owner-only (0600).
     ///
     /// `-` writes to stdout, as if --out were not given (with --json it is
     /// refused, exit 64). An --out that is the same file as the --in file is
@@ -36,25 +36,15 @@ pub struct SplitArgs {
     /// FILE must not exist: each run draws a new share set, so a set it
     /// overwrote could not be re-made. Any existing FILE (a directory, a
     /// symlink, /dev/null) is refused with exit 8 before the secret is read,
-    /// and the file is created with O_CREAT|O_EXCL, so one that appears after
-    /// that check is refused too.
-    ///
-    /// **Not to be confused with `ms gen-man --out <DIR>`**, which is shipped,
-    /// exampled, driven by this repo's `man-release.yml` and by
-    /// `scripts/install.sh` in mnemonic-toolkit, and means a DIRECTORY. P2 does
-    /// not rename it; F-282 records that one binary now carries two meanings.
+    /// and one that appears after that check is refused too.
     #[arg(long, value_name = "FILE")]
     pub out: Option<std::path::PathBuf>,
 
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -68,7 +58,7 @@ pub struct SplitArgs {
 
     /// Read the BIP-39 PHRASE from FILE (never hex — use `--hex - < FILE`). `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// Same ruling as `ms encode --in`: one kind, no sniffing. See that flag.
+    /// As for `ms encode --in`: always a phrase; `ms` does not guess what a file holds.
     #[arg(long = "in", value_name = "FILE")]
     pub in_path: Option<std::path::PathBuf>,
 
@@ -86,12 +76,12 @@ pub struct SplitArgs {
     pub n: usize,
 
     /// Insert a separator every N characters in each emitted share string
-    /// (0 = unbroken). SPEC §3. Display only; --json stays unbroken.
+    /// (0 = unbroken). Display only; --json stays unbroken.
     #[arg(long, default_value_t = 5)]
     pub group_size: u16,
 
-    /// Separator between groups: `space` (or the literal " "). SPEC §5.
-    /// `hyphen` and `comma` are no longer emitted (§6c); a card already
+    /// Separator between groups: `space` (or the literal " ").
+    /// `hyphen` and `comma` are no longer emitted; a card already
     /// grouped with them still decodes.
     #[arg(long, default_value = "space", value_parser = crate::format::SeparatorParser)]
     pub separator: char,
@@ -202,9 +192,18 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
         )?;
     } else if args.out.is_none() {
         emit_text(&shares, args.group_size as usize, args.separator);
-    } else {
-        // The shares went to the file; the human labels still go to stderr.
-        emit_labels(&shares);
+    }
+    if !args.json {
+        let place = match args.out.as_deref() {
+            Some(p) => format!("in {}", crate::argv_guard::bare_path("--out", p)),
+            None => "on stdout".to_string(),
+        };
+        eprintln!(
+            "{} shares {}{place}, one per line; any {} of them recover the secret, fewer do not.",
+            args.n,
+            if args.out.is_some() { "are " } else { "" },
+            args.k
+        );
     }
 
     // The N-share SET is secret-equivalent (any K reconstruct the secret), so
@@ -213,7 +212,7 @@ pub fn run(mut args: SplitArgs) -> Result<u8> {
     // leaves stdout EMPTY, so "stdout carries private key material" would be
     // false; `--out FILE --json` still prints every share in the JSON report,
     // so keying on `--out` alone would silence a TRUE warning.
-    // After the share labels (spec 1.10): the shares carry no BIP-39 passphrase.
+    // After the count (spec 1.10): the shares carry no BIP-39 passphrase.
     eprintln!("{PASSPHRASE_NOTE}");
     if crate::out::stdout_carries_the_artifact(args.out.as_deref()) {
         if args.k > 0 {
@@ -295,28 +294,15 @@ fn emit_json(
 
 /// Text form (print-once, SPEC §6 + §15 C1/C2): stdout carries the N share
 /// strings one per line in the flag-controlled grouped form (machine-pipeable
-/// into `ms combine -`); all human labels ("share i of n") move to stderr
-/// (mirrors the engraving-card panel). Emit ALL stdout shares first, then the
-/// stderr labels.
+/// into `ms combine -`); `run` then says on stderr how many of them are needed.
 fn emit_text(shares: &[String], group_size: usize, separator: char) {
     let mut out = crate::sink::Out;
     for share in shares {
         let _ = writeln!(out, "{}", render_grouped(share, group_size, separator));
     }
-    emit_labels(shares);
 }
 
-/// The stderr "share i of n" panel, emitted whether or not the shares
-/// themselves went to stdout or to `--out`.
-fn emit_labels(shares: &[String]) {
-    let stderr = std::io::stderr();
-    let mut err = stderr.lock();
-    for (i, _share) in shares.iter().enumerate() {
-        let _ = writeln!(err, "share {} of {}:", i + 1, shares.len());
-    }
-}
-
-/// Printed by `split` after the share labels and by `combine` first (spec 1.10).
+/// Printed by `split` after the count and by `combine` first (spec 1.10).
 pub(super) const PASSPHRASE_NOTE: &str = "note: these shares do not contain a BIP-39 passphrase. If you used one, back it up separately and check the recovered wallet.";
 
 #[cfg(test)]
