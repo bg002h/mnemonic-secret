@@ -13,7 +13,7 @@ use ms_codec::{InspectKind, InspectReport};
 use serde_json::to_string;
 use zeroize::Zeroizing;
 
-use crate::advisory::{emit_output_class_advisory, OutputClass};
+use crate::advisory::{emit_output_class_advisory, warn_card_bits, OutputClass};
 use crate::error::Result;
 use crate::exit_code;
 use crate::format::{InspectJson, InspectReportJson};
@@ -83,6 +83,10 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     }
 
     let (would_decode, reasons) = analyze(&report, ms1.len());
+    // Only a card that this `ms` reads is judged by its left-over bits.
+    if would_decode {
+        warn_card_bits(&mut std::io::stderr().lock(), report.leftover_bits);
+    }
 
     if args.json {
         emit_json(&report, would_decode, &reasons)?;
@@ -412,6 +416,7 @@ fn emit_json(report: &InspectReport, would_decode: bool, reasons: &[&'static str
             checksum_valid: report.checksum_valid,
             kind: report.kind.as_str().to_string(),
             language: language_name,
+            leftover_bits_zero: would_decode.then_some(report.leftover_bits == 0),
         },
         would_decode,
         failure_reasons: reasons.to_vec(),

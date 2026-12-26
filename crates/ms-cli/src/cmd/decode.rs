@@ -102,6 +102,8 @@ pub fn run(mut args: DecodeArgs) -> Result<u8> {
     };
 
     let (_tag, payload) = ms_codec::decode(&ms1)?;
+    let bits = ms_codec::leftover_bits(&ms1)?;
+    crate::advisory::warn_card_bits(&mut std::io::stderr().lock(), bits);
     // SPEC v0.9.0 §1 item 2 — wrap the entropy Vec at the consumer
     // boundary per `payload.rs` caller-wrap contract.
     //

@@ -65,7 +65,7 @@ pub use decode::{
 };
 pub use encode::encode;
 pub use error::{Error, Result};
-pub use inspect::{inspect, InspectKind, InspectReport};
+pub use inspect::{inspect, leftover_bits, InspectKind, InspectReport};
 pub use payload::{Payload, PayloadKind};
-pub use shares::{combine_shares, encode_shares, Threshold};
+pub use shares::{combine_shares, combine_shares_with_leftover_bits, encode_shares, Threshold};
 pub use tag::Tag;

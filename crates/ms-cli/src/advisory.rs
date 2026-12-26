@@ -34,6 +34,26 @@ pub fn non_english_seed_advisory<W: Write>(stderr: &mut W, lang: CliLanguage, fo
     );
 }
 
+/// The bits after the last whole byte of a card are not 0 (design/SPEC_ms1_format.md, section 2):
+/// it is read, and this says so.
+const CARD_BITS_WARNING: &str = "WARNING: the left-over bits at the end of this card are not 0. ms writes 0 there, so another program made this card, or a correction went wrong. Before you use it, compare the wallet (for a preimage, the digest) with a record you trust.";
+/// The same for the secret that shares give; exactly K shares of two sets can cause it too.
+const SHARES_BITS_WARNING: &str = "WARNING: the left-over bits at the end of the recovered secret are not 0. ms writes 0 there, so another program made these shares, a correction went wrong, or shares of two sets were mixed and this secret belongs to neither. Before you use it, compare the wallet (for a preimage, the digest) with a record you trust.";
+
+/// Say that the left-over bits of a single card are not 0.
+pub fn warn_card_bits(stderr: &mut impl Write, bits: u8) {
+    if bits != 0 {
+        let _ = writeln!(stderr, "{CARD_BITS_WARNING}");
+    }
+}
+
+/// Say that the left-over bits of a recovered secret are not 0.
+pub fn warn_shares_bits(stderr: &mut impl Write, bits: u8) {
+    if bits != 0 {
+        let _ = writeln!(stderr, "{SHARES_BITS_WARNING}");
+    }
+}
+
 /// Emit a stderr advisory when a secret arrives inline on argv.
 pub fn secret_in_argv_warning<W: Write>(stderr: &mut W, flag: &str, alternative: &str) {
     let _ = writeln!(

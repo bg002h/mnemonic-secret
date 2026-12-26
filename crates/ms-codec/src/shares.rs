@@ -12,7 +12,9 @@
 
 use crate::codex32::{Codex32String, Fe};
 use crate::consts::{HRP, RESERVED_ID_BLOCKLIST, SHARE_INDEX_V01};
-use crate::envelope::{dispatch_payload, extract_wire_fields, payload_wire_bytes, wire_string};
+use crate::envelope::{
+    dispatch_payload, extract_wire_fields, leftover_bits, payload_wire_bytes, wire_string,
+};
 use crate::error::{Error, Result};
 use crate::payload::Payload;
 use crate::tag::Tag;
@@ -244,6 +246,18 @@ fn encode_shares_with(
 /// (via `dispatch_payload`), so the random id is discarded. (We do NOT route
 /// through `discriminate` — it would rebuild a `Tag` from the random id.)
 pub fn combine_shares(shares: &[String]) -> Result<(Tag, Payload)> {
+    combine_shares_with_leftover_bits(shares).map(|(tag, payload, _)| (tag, payload))
+}
+
+/// [`combine_shares`], and the value of the bits after the last whole byte of the recovered
+/// secret (`design/SPEC_ms1_format.md`, section 2). They are 0 in every set that this crate
+/// makes. Another value says that another program made the set, that a correction went wrong, or
+/// that exactly K shares of two sets with one identifier were combined to a secret of neither.
+/// 0 does not show the opposite.
+///
+/// # Errors
+/// As [`combine_shares`].
+pub fn combine_shares_with_leftover_bits(shares: &[String]) -> Result<(Tag, Payload, u8)> {
     // 1. Parse each share (map codex32 parse/checksum failure via Error::Codex32).
     let parsed: Vec<Codex32String> = shares
         .iter()
@@ -366,7 +380,7 @@ pub fn combine_shares(shares: &[String]) -> Result<(Tag, Payload)> {
     // scrubbed below via the `Zeroizing<Vec<u8>>` wrap (belt-and-suspenders).
     let data: Zeroizing<Vec<u8>> = Zeroizing::new(secret.parts().data());
     let payload = dispatch_payload(&data)?;
-    Ok((Tag::ENTR, payload))
+    Ok((Tag::ENTR, payload, leftover_bits(&secret)))
 }
 
 #[cfg(test)]

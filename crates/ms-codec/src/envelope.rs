@@ -105,6 +105,25 @@ pub(crate) fn wire_string(c: &Codex32String) -> String {
     c.to_string().to_ascii_lowercase()
 }
 
+/// The value of the bits after the last whole byte of the content (0 to 4 of them). A writer
+/// writes 0 in a single and in the secret of a set; on a share they are random.
+pub(crate) fn leftover_bits(c: &Codex32String) -> u8 {
+    let s = Zeroizing::new(wire_string(c));
+    let checksum_len = if s.len() > 93 { 15 } else { CHECKSUM_LEN_SHORT };
+    let Some(sep) = s.rfind(SEPARATOR) else {
+        return 0;
+    };
+    let content = s
+        .as_bytes()
+        .get(sep + PAYLOAD_START_OFFSET..s.len() - checksum_len);
+    let Some((last, before)) = content.and_then(<[u8]>::split_last) else {
+        return 0;
+    };
+    let left = (before.len() + 1) * 5 % 8;
+    let value = Fe::from_char(char::from(*last)).map_or(0, |fe| fe.to_u8());
+    value & ((1u8 << left) - 1)
+}
+
 /// The version and then the kind of a first content byte: version:5, kind:3.
 fn check_header(first: u8) -> Result<()> {
     let (version, kind) = (first >> 3, first & 0x07);

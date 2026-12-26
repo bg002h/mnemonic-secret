@@ -22,7 +22,9 @@ A string is all lower case or all upper case, never both. Spaces, hyphens and co
 
 ## 2. The content
 
-Write each content character as its value in 5 bits, highest bit first, and cut the row of bits into bytes. Up to 4 bits are left over at the end. The program writes them as 0 in a single; on a share they are random. A reader does not look at them.
+Write each content character as its value in 5 bits, highest bit first, and cut the row of bits into bytes. Up to 4 bits are left over at the end.
+
+A writer MUST write the left-over bits as 0 in a single, and in the secret of a share set. On a share they are random. A reader reads the plate whatever they are, and says so when they are not 0 in a single or in the recovered secret: another program made the plate, a correction went wrong, or shares of two sets were mixed. `ms decode`, `ms inspect`, `ms verify` and `ms combine` say it on standard error, and `ms inspect --json` has the field `leftover_bits_zero`.
 
 The top 5 bits of the first byte are the version, the low 3 bits are the kind. This text is version 0. A reader refuses every other version, and every kind that is not in this table.
 
@@ -73,11 +75,11 @@ The shares are those of BIP-93. Each character of a share, the checksum included
 - The recovered string must have a right checksum. Its content is read by section 2.
 - A plate with a threshold of `2` to `9` and the index `s` is the secret itself. It is not a share and is refused among shares.
 
-With exactly as many shares as the threshold says, a share of another set with the same identifier is not always found. Of 10000 such mixtures of 50 characters 36 were read as a secret that neither set holds, of 10000 of 75 characters 69. The identifier is 20 random bits, so two sets seldom have the same one; keep them apart all the same.
+With exactly as many shares as the threshold says, a share of another set with the same identifier is not always found. Of 10000 such mixtures of 50 characters 36 were read as a secret that neither set holds, of 10000 of 75 characters 69. The left-over bits show most of these, not all: they were not 0 in 35 of the 36 and in 39 of the 69. The identifier is 20 random bits, so two sets seldom have the same one; keep them apart all the same.
 
 ## 5. A reader
 
-This program reads plates, with nothing but Python. Save it as `reader.py`, start `python3 reader.py`, type one plate on each line and end with Ctrl-D. It prints the kind, the language number or `-`, and the value in hex. Use a computer that is not on a network, and do not put a plate on the command line: the shell keeps it.
+This program reads plates, with nothing but Python. Save it as `reader.py`, start `python3 reader.py`, type one plate on each line and end with Ctrl-D. It prints the kind, the language number or `-`, and the value in hex, and a note when the left-over bits are not 0. Use a computer that is not on a network, and do not put a plate on the command line: the shell keeps it.
 
 ```python
 import sys
@@ -168,6 +170,8 @@ def read(plates):
         sys.exit("refused: threshold")
     bits = "".join(format(v, "05b") for v in data[6:-13])
     content = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits) - 7, 8))
+    if "1" in bits[len(bits) // 8 * 8:]:
+        print("note: the left-over bits are not 0", file=sys.stderr)
     first, language, value = content[0], "-", content[1:]
     if first >> 3 != 0:
         sys.exit("refused: version %d" % (first >> 3))
@@ -222,6 +226,15 @@ Read each row and compare.
 | `ms1387vdqld6d3xn8h4xxd336x33jhq9p2p8c3cn2gmcych5p6hq49f2egdngg0ye0672pqqtel` `ms1387vdpuhktrj60gtjcl3ltueq7xldn3mreks4xw2zwdmacran34m8vh4q4yx35c2v6fgcu0s` `ms1387vdzm7uhdh9zql8kznw4daw4lfn3spxxx3e4vs6nnact56nykc23d2kn4p4mksuq9f64f9` | entr | - | `5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c` |
 | `ms123gs3qr3tdd6dckqv9tjw50evdw80amf5mukr2233pwfwzh2` `ms123gs3psjva7rr4rf5phln8en5awhyvxze9c9neda9fe4d0lc` | mnem | japanese | `77777777777777777777777777777777` |
 | `ms127k3mapvfpjgp89c6ncs6229v97endw3ac9zvsj702tt9nhtqu3n7kmhjwhj2lhrenrceqjm` `ms127k3mckuvyhuwdl5cpv9v33lqtpa9czty5d85g0jkgl2aedsasr9gusdpqln2hdqy84j3jqp` | preimage | - | `c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1` |
+
+These read as the row says, and their left-over bits are not 0, which a reader says.
+
+| plates with other left-over bits | kind | language | value (hex) |
+|---|---|---|---|
+| `ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqq0jxvnxfh2spfc0` | entr | - | `00000000000000000000000000000000` |
+| `ms10entrsqgrqjyqhrcjjcve6g9yy74jav34hy7vqs789uryk4fy7uunvj` | mnem | french | `0910171e252c333a41484f565d646b727980878e` |
+| `ms10hashsqw46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46hmhmmcarkr964g` | preimage | - | `abababababababababababababababababababababababababababababababab` |
+| `ms12wrlrqfp7r55g28st4zp7l39aqhhtfyngfgsxdcr0sn2kp4` `ms12wrlrptjeq8w4ur23clxd5mzfsh79vn6pg0ujyz2nyn70s5` | entr | - | `abababababababababababababababab` |
 
 Each of these must be refused.
 

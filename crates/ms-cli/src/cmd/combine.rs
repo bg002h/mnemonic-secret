@@ -242,13 +242,15 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     // (SecretShareSuppliedToCombine / Codex32(ThresholdNotPassed/Mismatched*/
     // RepeatedIndex)) which the From<ms_codec::Error> mapping + codex32_friendly
     // render into clean messages.
-    let (_tag, payload): (Tag, Payload) = match ms_codec::combine_shares(&shares) {
-        Ok(r) => r,
-        Err(e) => {
-            note_failing_checksums(&shares);
-            return Err(e.into());
-        }
-    };
+    let (_tag, payload, bits): (Tag, Payload, u8) =
+        match ms_codec::combine_shares_with_leftover_bits(&shares) {
+            Ok(r) => r,
+            Err(e) => {
+                note_failing_checksums(&shares);
+                return Err(e.into());
+            }
+        };
+    crate::advisory::warn_shares_bits(&mut std::io::stderr().lock(), bits);
 
     // Extract the entropy + language for rendering. The on-wire language byte is
     // authoritative for mnem; entr renders as English.

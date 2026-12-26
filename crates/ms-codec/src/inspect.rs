@@ -68,6 +68,9 @@ pub struct InspectReport {
     /// For `kind == Mnem`: the language byte (index into `MNEM_LANGUAGE_NAMES`).
     /// `None` for all other kinds.
     pub language: Option<u8>,
+    /// The value of the bits after the last whole byte of the content. 0 in every single that
+    /// this crate writes. Random on a share, and no fault there.
+    pub leftover_bits: u8,
 }
 
 impl fmt::Debug for InspectReport {
@@ -89,6 +92,7 @@ impl fmt::Debug for InspectReport {
             .field("checksum_valid", &self.checksum_valid)
             .field("kind", &self.kind)
             .field("language", &self.language)
+            .field("leftover_bits", &self.leftover_bits)
             .finish()
     }
 }
@@ -143,7 +147,21 @@ pub fn inspect(s: &str) -> Result<InspectReport> {
         checksum_valid: true, // if from_string accepted, BCH was valid
         kind,
         language,
+        leftover_bits: envelope::leftover_bits(&c),
     })
+}
+
+/// The value of the bits after the last whole byte of the content of `s` (`design/SPEC_ms1_format.md`,
+/// section 2). [`crate::decode`] reads a card whatever they are. A value other than 0 in a single
+/// says that another program made the card, or that a correction went wrong. On a share of a K-of-N
+/// set they are random; for the secret of a set use [`crate::combine_shares_with_leftover_bits`].
+///
+/// # Errors
+/// [`crate::Error::Codex32`] when `s` is not a codex32 string with a right checksum.
+pub fn leftover_bits(s: &str) -> Result<u8> {
+    Ok(envelope::leftover_bits(&Codex32String::from_string(
+        s.to_string(),
+    )?))
 }
 
 #[cfg(test)]

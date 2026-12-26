@@ -6,7 +6,9 @@ use ms_codec::consts::{
     MNEM_LANGUAGE_NAMES, VALID_ENTR_LENGTHS, VALID_MNEM_STR_LENGTHS, VALID_PREIMAGE_STR_LENGTHS,
     VALID_STR_LENGTHS,
 };
-use ms_codec::{combine_shares, decode, Payload, Result, Tag};
+use ms_codec::{
+    combine_shares, combine_shares_with_leftover_bits, decode, leftover_bits, Payload, Result, Tag,
+};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -56,6 +58,18 @@ fn read(plates: &[String]) -> Result<(Tag, Payload)> {
         many => combine_shares(many),
     }
 }
+
+/// The left-over bits of a single, or of the secret that shares give.
+fn left_over(plates: &[String]) -> u8 {
+    match plates {
+        [one] => leftover_bits(one).unwrap(),
+        many => combine_shares_with_leftover_bits(many).unwrap().2,
+    }
+}
+
+/// Example rows whose left-over bits are 0, and whose are not.
+const EXAMPLES: &str = "| plates | kind |";
+const OTHER_BITS: &str = "| plates with other left-over bits | kind |";
 
 fn hex(b: &[u8]) -> String {
     b.iter().fold(String::new(), |s, x| s + &format!("{x:02x}"))
@@ -135,16 +149,24 @@ fn the_tables_are_those_of_the_program() {
 
 #[test]
 fn the_examples_read_as_they_say() {
-    let rows = table("| plates | kind |");
+    let rows = table(EXAMPLES);
     let mut seen = std::collections::BTreeSet::new();
     for row in &rows {
         let p = plates(&row[0]);
         let (_, got) = read(&p).unwrap_or_else(|e| panic!("{}: {e}", row[0]));
         assert_eq!(shown(&got), wanted(row), "{}", row[0]);
+        assert_eq!(left_over(&p), 0, "{}", row[0]);
         seen.insert((row[1].clone(), row[2].clone(), p.len() > 1));
     }
     // entr and preimage, as a single and as shares; mnem in ten languages; mnem as shares
     assert_eq!(seen.len(), 2 * 2 + MNEM_LANGUAGE_NAMES.len() + 1);
+    let others = table(OTHER_BITS);
+    assert_eq!(others.len(), 4);
+    for row in &others {
+        let p = plates(&row[0]);
+        assert_eq!(shown(&read(&p).unwrap().1), wanted(row), "{}", row[0]);
+        assert_ne!(left_over(&p), 0, "{}", row[0]);
+    }
     let refused = table("| plates | refused");
     assert_eq!(refused.len(), 10);
     for row in &refused {
@@ -179,10 +201,16 @@ fn the_reader_in_the_text_reads_the_examples() {
             String::from_utf8(out.stderr).unwrap(),
         )
     };
-    for row in table("| plates | kind |") {
-        let (ok, said, wrong) = run(&row[0]);
-        assert!(ok, "{}: {wrong}", row[0]);
-        assert_eq!(said, wanted(&row).join(" "), "{}", row[0]);
+    for (rows, note) in [
+        (EXAMPLES, ""),
+        (OTHER_BITS, "note: the left-over bits are not 0\n"),
+    ] {
+        for row in table(rows) {
+            let (ok, said, stderr) = run(&row[0]);
+            assert!(ok, "{}: {stderr}", row[0]);
+            assert_eq!(said, wanted(&row).join(" "), "{}", row[0]);
+            assert_eq!(stderr, note, "{}", row[0]);
+        }
     }
     for row in table("| plates | refused") {
         let (ok, _, wrong) = run(&row[0]);
@@ -190,11 +218,23 @@ fn the_reader_in_the_text_reads_the_examples() {
     }
 }
 
+/// The rule for the left-over bits, for writers and for readers.
+#[test]
+fn the_text_binds_a_writer_and_a_reader_of_the_left_over_bits() {
+    let spec = text(NAME);
+    for rule in [
+        "A writer MUST write the left-over bits as 0 in a single, and in the secret of a share set.",
+        "A reader reads the plate whatever they are, and says so when they are not 0",
+    ] {
+        assert!(spec.contains(rule), "{NAME} does not say: {rule}");
+    }
+}
+
 /// BIP-93 before August 2026 took any 16 to 64 bytes as a master seed. The vendored
 /// codex32 module still reads by that text.
 #[test]
 fn an_earlier_bip93_reader_takes_every_example_as_a_master_seed_and_the_readmes_say_so() {
-    for row in table("| plates | kind |") {
+    for row in table(EXAMPLES) {
         let all: Vec<Codex32String> = plates(&row[0])
             .into_iter()
             .map(|p| Codex32String::from_string(p).unwrap())

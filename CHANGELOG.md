@@ -17,6 +17,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms encode` and `ms split` name a capital in a phrase word** (a phone keyboard adds one) instead of asking about `--language`: "word number 1 has a capital letter … type the words in lower case". The phrase is refused as before.
 - **Two ms1 strings in one argument or one line are refused as that** (exit 2, as before). `ms combine` used to join them and say that a share held a character outside the codex32 alphabet, or had a bad length. It now says that one argument (or one line of stdin or of the `--in` file) holds more than one ms1 string, and how to give them. `decode`, `inspect`, `verify`, `derive`, `hashlock` and `repair`, which read one string and join its lines, say so too. Nothing is taken apart, and no part of a string is shown. A damaged string with a stray `ms1` in it keeps its old message: a second string is counted only when each is at least 48 characters. Under `--json` the error kind is `BadInput`.
 - **An argument that holds ms1 strings is warned about.** Two strings in one argument (joined by a space, a comma, a line break, other text or nothing), or one string among other text, passed with no "secret on argv" warning and no history-purge block. They now get both, as a single string does, and `repair --ms1` takes such a value as it takes a single string instead of refusing it (exit 8). When the argument holds a line break, one line more says that the `sed` recipes remove only the first line of that history entry.
+- **`ms decode`, `ms inspect`, `ms verify` and `ms combine` say when the left-over bits of a card are not 0** (see "The format" below), on stderr. The card is read as before, and stdout and the exit code are the same. `ms inspect --json` has a new field `report.leftover_bits_zero` for a card that would decode.
+
+### The format
+
+- [`design/SPEC_ms1_format.md`](design/SPEC_ms1_format.md) is the one text of the format, with a small reader and example plates. The older `design/SPEC_ms_*.md` files are history.
+- **A writer must write 0 in the left-over bits**: the 1 to 4 bits after the last whole byte of the content, in a single and in the secret of a share set. `ms` has always written 0. A reader still reads every other value, and says so. For the secret of a set they also show most mixtures of two sets with one identifier.
+- Both READMEs say that a program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error.
+
+### ms-codec
+
+- New: `leftover_bits(&str)`, `InspectReport::leftover_bits` and `combine_shares_with_leftover_bits`. No card, share set or existing result changes.
 
 ## ms-codec [0.12.1] — 2026-12-24
 

@@ -210,6 +210,10 @@ pub struct InspectReportJson {
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Given for a card that would decode: whether the bits after its last whole byte are 0, as
+    /// every writer must leave them (design/SPEC_ms1_format.md, section 2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leftover_bits_zero: Option<bool>,
 }
 
 /// Structured output for `ms inspect --json` (SPEC §5.3).

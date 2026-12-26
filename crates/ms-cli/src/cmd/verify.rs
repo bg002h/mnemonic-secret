@@ -137,6 +137,7 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         // message agrees with the code, so no "OK" line).
         Err(e) => return Err(e.into()),
     };
+    crate::advisory::warn_card_bits(&mut stderr, ms_codec::leftover_bits(&ms1)?);
     drop(stderr);
     // Typed rebind = the `lint_zeroize_discipline` evidence anchor for verify's
     // entropy local (every_canonical_zeroize_row_has_evidence_anchor).
