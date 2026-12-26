@@ -316,7 +316,16 @@ fn no_text_for_a_holder_names_an_inner_document() {
                 || ["F-", "P", "D", "I-", "N-", "C"]
                     .iter()
                     .any(|h| numbered(h))
-                || ["SPEC", "RESERVED_TAG_TABLE", "ruling", "sniff"].contains(&w)
+                || [
+                    "SPEC",
+                    "RESERVED_TAG_TABLE",
+                    "ruling",
+                    "sniff",
+                    "constellation's",
+                    "composer's",
+                    "doc",
+                ]
+                .contains(&w)
             {
                 found.push(w.to_string());
             }

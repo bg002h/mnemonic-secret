@@ -144,12 +144,11 @@ pub enum OriginPathName {
     /// BIP-48 with no script type named: assumes `2'` (p2wsh) and says so.
     #[value(name = "bip48")]
     Bip48,
-    /// BIP-48-shaped taproot multisig (script_type 3'): the composer's origin
-    /// for seed-derived taproot slots. A convention shared with Coldcard and
-    /// Liana, not a BIP-48 registration -- see the type doc.
+    /// Taproot multisig in the form of BIP-48 (script_type 3'). BIP-48 does not
+    /// register 3'; Coldcard and Liana use it too.
     #[value(name = "bip48-p2tr")]
     Bip48P2tr,
-    /// The constellation's own path for TAPROOT keys:
+    /// The own path of ms, mk and md for TAPROOT keys:
     /// `m/270028'/coin'/account'/0'`.
     ///
     /// This is the answer to the gap the type doc above describes. BIP-48
@@ -166,7 +165,7 @@ pub enum OriginPathName {
     /// `0'` = tr, `1'` = wsh. Ruled 2026-08-18.
     #[value(name = "bg002h-tr")]
     Bg002hTr,
-    /// The constellation's own path for WSH keys:
+    /// The own path of ms, mk and md for WSH keys:
     /// `m/270028'/coin'/account'/1'`. See `bg002h-tr`.
     ///
     /// Deliberately does NOT reuse BIP-48's `1'`/`2'` script values, so nothing
