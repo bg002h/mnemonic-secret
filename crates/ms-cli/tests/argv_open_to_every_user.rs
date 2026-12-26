@@ -40,6 +40,35 @@ fn cmdline_of_a_running_ms_is_readable_by_every_user() {
     assert!(line.windows(6).any(|w| w == b"decode"));
 }
 
+/// A running `ms` has closed the other files of `/proc/$PID/` and its core dumps: goes red when
+/// `main` does not call `process_hardening::set_non_dumpable`.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_running_ms_closes_its_environ() {
+    use std::os::unix::fs::MetadataExt;
+    let me = std::fs::metadata("/proc/self/environ").unwrap().uid();
+    if me == 0 {
+        return; // root owns the files either way
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ms"))
+        .args(["decode", "--in", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let environ = format!("/proc/{}/environ", child.id());
+    let closed = (0..500).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::fs::metadata(&environ).unwrap().uid() != me
+    });
+    let read = std::fs::read(&environ);
+    drop(child.stdin.take());
+    let _ = child.wait();
+    assert!(closed, "{environ} still belongs to user {me}");
+    assert!(read.is_err(), "{environ} can be read");
+}
+
 #[test]
 fn refusal_says_every_user_can_read_the_arguments() {
     let o = Command::new(env!("CARGO_BIN_EXE_ms"))

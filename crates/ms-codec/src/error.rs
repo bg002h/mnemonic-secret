@@ -206,6 +206,9 @@ impl fmt::Display for Error {
             Error::MnemUnknownLanguage(code) => {
                 write!(f, "unknown mnem wordlist-language code: {0}", code)
             }
+            Error::WrongHrp { got } if got.is_empty() => {
+                write!(f, "wrong HRP: the string does not begin with \"ms1\"")
+            }
             Error::WrongHrp { got } => write!(f, "wrong HRP: got {:?}, expected \"ms\"", got),
             Error::ThresholdNotZero { got } => {
                 write!(

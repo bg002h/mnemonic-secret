@@ -230,10 +230,9 @@ fn parse_ms1_symbols(s: &str) -> Result<Vec<u8>> {
         // Report the observed HRP (everything before the last '1' separator)
         // so the error is actionable. '1' is ASCII, so `rfind('1')` always
         // returns a char boundary — slicing there is safe regardless of any
-        // multi-byte content elsewhere. When there is NO separator, the whole
-        // (malformed) string is the observed HRP; never slice at `len-1`,
-        // which can land inside a multi-byte char and panic (found by
-        // stress-Cycle-C fuzzing on a no-`'1'` lossy-UTF8 input).
+        // multi-byte content elsewhere. When there is NO separator, there is
+        // no HRP and `got` is empty: the first letters may be those of a seed
+        // phrase, and four of them name its first word.
         //
         // SECRET-LEAK BOUND (ms-codec-error-display-echoes-input, 0.4.4): a
         // data-char→`'1'` mutation can stretch the "observed HRP" into a long
@@ -244,7 +243,7 @@ fn parse_ms1_symbols(s: &str) -> Result<Vec<u8>> {
         // downstream re-echoers (ms-cli, toolkit) inherit it for free.
         let observed = match lower.rfind('1') {
             Some(i) => &lower[..i],
-            None => &lower,
+            None => "",
         };
         let got = observed.chars().take(4).collect::<String>();
         return Err(Error::WrongHrp { got });
@@ -622,16 +621,9 @@ mod tests {
         ];
         for s in &cases {
             // Must return cleanly, never panic. No `'1'` ⇒ WrongHrp, with the
-            // observed HRP CAPPED to the first 4 chars (the 0.4.4
-            // secret-leak bound; char-counted so multibyte cases don't panic).
+            // observed HRP empty: nothing of the input is shown.
             match decode_with_correction(s) {
-                Err(Error::WrongHrp { got }) => {
-                    assert_eq!(
-                        got,
-                        s.chars().take(4).collect::<String>().to_ascii_lowercase(),
-                        "got is the first 4 chars of the no-separator input (capped)"
-                    );
-                }
+                Err(Error::WrongHrp { got }) => assert_eq!(got, ""),
                 other => panic!("expected WrongHrp for {s:?}, got {other:?}"),
             }
         }

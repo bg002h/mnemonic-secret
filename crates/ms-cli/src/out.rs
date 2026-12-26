@@ -503,6 +503,7 @@ pub(crate) fn write_artifact_create_new(
         remove_partial(path, &f);
         return Err(write_failure(path, &e, &Before::Absent));
     }
+    folder_rights_notice(path);
     Ok(())
 }
 
@@ -605,6 +606,18 @@ fn is_controlling_terminal(path: &Path) -> bool {
     }
 }
 
+/// Printed after a write where `ms` cannot give a file owner-only rights (Windows).
+fn folder_rights_notice(path: &Path) {
+    use std::io::Write;
+    if cfg!(not(unix)) {
+        let name = shell_word(path).unwrap_or_else(|| "the --out file".to_string());
+        let _ = writeln!(
+            std::io::stderr(),
+            "note: on Windows, {name} has the rights of its folder, not owner-only ones: keep it in a folder that only you can open."
+        );
+    }
+}
+
 /// §6j J8 (D7): the line printed after a successful write over an existing file.
 fn replaced_notice(path: &Path) {
     use std::io::Write;
@@ -635,6 +648,9 @@ pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let replaced = classify(path) == Exists::Present && matches!(before, Before::Regular(_));
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
         .map_err(|e| write_failure(path, &e, &before))?;
+    if classify(path) != Exists::Stream {
+        folder_rights_notice(path);
+    }
     if replaced {
         replaced_notice(path);
     }

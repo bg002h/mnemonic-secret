@@ -61,10 +61,8 @@ pub(crate) struct WireFields<'s> {
 /// passed BIP-93 parsing).
 pub(crate) fn extract_wire_fields(s: &str) -> Result<WireFields<'_>> {
     let sep = s.rfind(SEPARATOR).ok_or_else(|| Error::WrongHrp {
-        // Cap to 4 chars at construction (ms-codec-error-display-echoes-input,
-        // 0.4.4): a separator-less secret string would otherwise ride whole in
-        // `got`. char-counted (multibyte-safe); 4 < the 8-char leak window.
-        got: s.chars().take(4).collect::<String>(),
+        // No separator, so no HRP; the string may be a secret and is not shown.
+        got: String::new(),
     })?;
     // The fixed wire prefix after the separator is 7 chars (threshold + 4-char
     // id + share-index) + 13-char short checksum = 20. Any v0.1-shaped string

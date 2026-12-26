@@ -233,6 +233,10 @@ pub(crate) fn clap_error_text(cmd: &clap::Command, e: &clap::Error, argv: &[Stri
     if e.kind() == ErrorKind::UnknownArgument {
         if let Some(t) = leading_dash_tip(cmd, argv, pos) {
             let _ = write!(m, "\n\n  tip: {t}");
+        } else if argv.get(1).is_some_and(|v| v == "hashlock")
+            && s(K::InvalidArg).is_some_and(|a| !a.starts_with('-'))
+        {
+            let _ = write!(m, "\n\n  tip: {}", crate::cmd::hashlock::BARE_ARGUMENT);
         }
     }
     // The same remedy when clap read the dashed value as flags and so found no value

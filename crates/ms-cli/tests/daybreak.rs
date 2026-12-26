@@ -812,10 +812,9 @@ fn nine_erasures_or_wrong_length_is_uncorrectable() {
         "ms?0entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
     );
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
-    assert!(
-        err_s(&o).starts_with("error: wrong HRP: got \""),
-        "{}",
-        err_s(&o)
+    assert_eq!(
+        err_s(&o),
+        "error: wrong HRP: the string does not begin with \"ms1\"\n"
     );
 }
 
@@ -1649,7 +1648,7 @@ fn help_of(args: &[&str]) -> String {
 }
 
 const REPLACE_HELP: &str = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has.";
-const ENCODE_OUT_HELP: &str = "--out <FILE> Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.";
+const ENCODE_OUT_HELP: &str = "--out <FILE> Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.";
 
 /// Plan row P5-19 (spec 1.1 help texts). Mutants: the patch's flag text; `--replace` missing from a
 /// verb's help; the encode and repair `--out` text on split.
@@ -1662,7 +1661,7 @@ fn out_and_replace_help_texts_are_exact() {
     }
     let h = help_of(&["hashlock", "--help"]);
     assert!(
-        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."),
+        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."),
         "{h}"
     );
     assert!(h.contains(REPLACE_HELP), "{h}");

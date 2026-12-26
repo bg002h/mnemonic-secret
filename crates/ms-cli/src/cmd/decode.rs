@@ -50,7 +50,7 @@ pub struct DecodeArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
+        help = "Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
     )]
     pub out: Option<std::path::PathBuf>,
 

@@ -337,6 +337,7 @@ fn main() -> ExitCode {
     // when failure_count == 0. Runs on both Ok and Err paths.
     mlock::report_at_exit();
 
+    process_hardening::wipe_stack();
     ExitCode::from(sink::exit_code(code))
 }
 

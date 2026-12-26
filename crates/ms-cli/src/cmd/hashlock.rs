@@ -80,7 +80,7 @@ pub struct HashlockArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."
+        help = "Write the preimage ms1 string to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."
     )]
     pub out: Option<PathBuf>,
     #[arg(
@@ -404,7 +404,11 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     .on(crate::argv_guard::CH_POSITIONAL)
                     .verb("hashlock"),
             )?;
-            let (_tag, payload) = crate::error::decode_card(&s)?;
+            let (_tag, payload) = crate::error::decode_card(&s).inspect_err(|_| {
+                if args.ms1.as_deref().is_some_and(|a| a != "-") {
+                    eprintln!("note: {BARE_ARGUMENT}");
+                }
+            })?;
             match payload.into_preimage() {
                 Some(x) => Ok(Derived { x, method: None, phrase_chars: None, unseen_space: false, source: "preimage supplied (ms1 plate)",
                     phrase: None, new_phrase: None }),
@@ -467,6 +471,13 @@ fn method_line(d: &Derived) -> String {
         None => "preimage supplied".to_string(),
     }
 }
+
+/// For a bare argument that is no card: `clap_text` prints it too, for more than one.
+pub(crate) const BARE_ARGUMENT: &str =
+    "a bare argument of `ms hashlock` is an ms1 card. If it is a hashlock phrase, your shell's \
+     history now holds it, and every user of this machine could read it while ms ran. If other \
+     people have accounts here, treat it as seen. A phrase goes on stdin, with \
+     --hashlock-phrase-stdin; a file goes after --in.";
 
 pub fn run(mut args: HashlockArgs) -> Result<u8> {
     // §6j J6: `--out -` is stdout; refused with `--json` (under `--random` and `--random-phrase`

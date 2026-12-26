@@ -289,14 +289,14 @@ pub(crate) fn foreign_shares(shares: &[String], e: &ms_codec::Error) -> Option<C
     })
 }
 
-/// What stands before the last `1` when `s` does not begin with `ms1`; at most 4 characters, as
-/// `ms_codec` bounds it for `ms repair`, so no more of a secret is shown.
+/// What stands before the last `1` when `s` does not begin with `ms1`; at most 4 characters, and
+/// none when there is no `1`, as in `ms_codec`: the string may be a secret.
 fn other_prefix(s: &str) -> Option<String> {
     let lower = zeroize::Zeroizing::new(s.to_ascii_lowercase());
     if lower.starts_with("ms1") {
         return None;
     }
-    let end = lower.rfind('1').unwrap_or(lower.len());
+    let end = lower.rfind('1').unwrap_or(0);
     Some(lower[..end].chars().take(4).collect())
 }
 
@@ -323,7 +323,11 @@ impl From<ms_codec::Error> for CliError {
             },
             ms_codec::Error::WrongHrp { got } => CliError::FormatViolation {
                 underlying_kind: "WrongHrp",
-                message: format!("wrong HRP: got {:?}, expected \"ms\"", got),
+                message: if got.is_empty() {
+                    "wrong HRP: the string does not begin with \"ms1\"".to_string()
+                } else {
+                    format!("wrong HRP: got {:?}, expected \"ms\"", got)
+                },
                 details: Some(json!({ "got": got })),
             },
             ms_codec::Error::ThresholdNotZero { got } => CliError::FormatViolation {

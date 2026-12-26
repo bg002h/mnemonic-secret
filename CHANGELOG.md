@@ -34,6 +34,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms verify --phrase`** names the language that the card carries when a word is not in its list.
 - Help texts and messages name no inner documents.
 - **A card of a later version is to be kept.** When the checksum holds and `ms` does not know the version, kind, word list or identifier, it adds: `note: this card may be sound and come from a newer version of ms: keep it.`
+- **A hashlock phrase as a bare argument** of `ms hashlock` is still refused, and `ms` now says that the shell history holds it and where a phrase goes.
+- **A string without a `1` has no prefix**, so none is shown: `ms repair` printed the first four letters of a seed phrase. The line is `wrong HRP: the string does not begin with "ms1"`.
+- **`--out` on Windows**: the help and a note after the write say that the file gets the rights of its folder.
+- On macOS core dumps are off while `ms` runs, as on Linux and the BSDs.
+- Before it ends, `ms` zeroes the stack its calls used, where copies of the entropy, a hashlock phrase or a preimage could stay.
 - **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
 
 ### The format

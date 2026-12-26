@@ -27,7 +27,8 @@ use crate::language::CliLanguage;
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("split_input").required(true).args(["phrase", "hex", "in_path"]))]
 pub struct SplitArgs {
-    /// Write the shares to FILE, one per line, owner-only (0600).
+    /// Write the shares to FILE, one per line, owner-only (0600). On Windows the file gets the
+    /// rights of its folder instead.
     ///
     /// `-` writes to stdout, as if --out were not given (with --json it is
     /// refused, exit 64). An --out that is the same file as the --in file is
