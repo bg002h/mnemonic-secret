@@ -16,13 +16,16 @@
 //!   - all three BSDs — `setrlimit(RLIMIT_CORE, {0, 0})` hard-zeros the core-dump
 //!     size so a secret on heap/argv cannot land in a core file.
 //!
-//! macOS and Windows remain a documented no-op (no equivalent primitive wired).
+//! On macOS the same `setrlimit(RLIMIT_CORE, {0, 0})` runs. Windows remains a
+//! documented no-op (no equivalent primitive wired).
+//!
+//! `wipe_stack()` runs last in `main`: see there.
 //!
 //! This is the companion to the `--*-stdin` argv-leakage advisories. Best-effort: a `prctl` failure is ignored.
 
 /// Deny other-UID reads of the 0400 files of `/proc/$PID` (not `cmdline`) + core
 /// dumps for this process.
-/// Linux + the three BSDs; a documented no-op on macOS/Windows.
+/// Linux + the three BSDs; core dumps alone on macOS; a documented no-op on Windows.
 pub fn set_non_dumpable() {
     #[cfg(target_os = "linux")]
     unsafe {
@@ -36,10 +39,15 @@ pub fn set_non_dumpable() {
     //        disables ptrace/ktrace/debugging-sysctl/hwpmc/dtrace introspection
     //        AND core dumping for THIS process (re-enabled on execve, which we
     //        never call). OpenBSD/NetBSD have no procctl — they get parity via:
-    //   (ii) ALL three BSDs — setrlimit(RLIMIT_CORE, {0,0}): hard-zeros the
+    //   (ii) ALL three BSDs and macOS — setrlimit(RLIMIT_CORE, {0,0}): hard-zeros the
     //        core-dump size regardless of the kern.corefile / kern.coredump
     //        sysctl, so a secret on heap/argv cannot land in a core file.
-    #[cfg(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    #[cfg(any(
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "macos"
+    ))]
     unsafe {
         // (i) FreeBSD trace-disable (best-effort; ignored on failure).
         #[cfg(target_os = "freebsd")]
@@ -55,7 +63,7 @@ pub fn set_non_dumpable() {
                 &mut ctl as *mut libc::c_int as *mut libc::c_void,
             );
         }
-        // (ii) Portable core-dump hard-zero on all three BSDs.
+        // (ii) Portable core-dump hard-zero on all three BSDs and macOS.
         // SAFETY: setrlimit reads sizeof(rlimit) at the pointer; `lim` is a
         // fully-initialized stack value that outlives the call. The `0` field
         // literals coerce to whichever signedness `rlim_t` has on the target
@@ -68,6 +76,52 @@ pub fn set_non_dumpable() {
     }
 }
 
+/// How far below `main`'s frame [`wipe_stack`] reaches.
+const WIPED: usize = 256 * 1024;
+/// The same under a stack limit of less than two times [`WIPED`] (`ulimit -s`): the arguments and
+/// the environment take up to a quarter of the limit, and a wipe past its end would kill `ms`
+/// after its work, with another exit code.
+const WIPED_SMALL: usize = 32 * 1024;
+
+/// Zero the stack below the caller: what finished calls left there (entropy, a phrase, a preimage)
+/// is gone before the process ends. The caller's own frame and those above it are not touched, and
+/// a deeper call than [`WIPED`] bytes ([`WIPED_SMALL`] under a small stack limit) keeps its end.
+#[inline(never)]
+pub fn wipe_stack() {
+    if stack_limit() >= 2 * WIPED as u64 {
+        wipe::<WIPED>();
+    } else {
+        wipe::<WIPED_SMALL>();
+    }
+}
+
+/// The frame of this function is what is zeroed: nothing outside it is written.
+#[inline(never)]
+fn wipe<const N: usize>() {
+    let mut below = [std::mem::MaybeUninit::<u8>::uninit(); N];
+    zeroize::Zeroize::zeroize(&mut below[..]);
+    std::hint::black_box(&below);
+}
+
+/// The stack limit of the process in bytes; `u64::MAX` when there is none to ask for.
+#[cfg_attr(unix, allow(clippy::unnecessary_cast))]
+fn stack_limit() -> u64 {
+    #[cfg(unix)]
+    {
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit to the live local.
+        if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut lim) } == 0 {
+            return lim.rlim_cur as u64;
+        }
+        0
+    }
+    #[cfg(not(unix))]
+    u64::MAX
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(target_os = "linux")]
@@ -77,6 +131,51 @@ mod tests {
         // SAFETY: PR_GET_DUMPABLE takes no pointers.
         let d = unsafe { libc::prctl(libc::PR_GET_DUMPABLE) };
         assert_eq!(d, 0, "PR_SET_DUMPABLE(0) should leave dumpable == 0");
+    }
+
+    /// What a finished call leaves on the stack is gone after [`super::wipe_stack`]. Read through
+    /// the kernel (`process_vm_readv` on this process), not by a Rust read of a dead frame.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn wipe_stack_clears_what_a_finished_call_left() {
+        #[inline(never)]
+        fn leave() -> usize {
+            let mut a = [0u8; 4096];
+            for b in &mut a {
+                // SAFETY: a plain write to a live local.
+                unsafe { std::ptr::write_volatile(b, 0xA5) };
+            }
+            std::hint::black_box(&a).as_ptr() as usize
+        }
+        fn marks(at: usize) -> usize {
+            let mut buf = vec![0u8; 4096];
+            let local = libc::iovec {
+                iov_base: buf.as_mut_ptr().cast(),
+                iov_len: 4096,
+            };
+            let remote = libc::iovec {
+                iov_base: at as *mut libc::c_void,
+                iov_len: 4096,
+            };
+            // SAFETY: `buf` is live and 4096 bytes long; the kernel checks `at`.
+            let n = unsafe { libc::process_vm_readv(libc::getpid(), &local, 1, &remote, 1, 0) };
+            assert_eq!(n, 4096, "{}", std::io::Error::last_os_error());
+            buf.iter().filter(|b| **b == 0xA5).count()
+        }
+        let at = leave();
+        assert!(marks(at) > 1000, "control: the call left its bytes");
+        super::wipe_stack();
+        assert_eq!(marks(at), 0);
+    }
+
+    /// `main` calls it last.
+    #[test]
+    fn main_wipes_the_stack_before_it_ends() {
+        let main = include_str!("main.rs");
+        assert!(main.contains(concat!(
+            "    process_hardening::wipe_",
+            "stack();\n    ExitCode::from(sink::exit_code(code))\n}"
+        )));
     }
 
     // BSD tests below are COMPILE-GATED ONLY and are NEVER executed by the CI
@@ -107,7 +206,12 @@ mod tests {
         assert_eq!(status, -1); // -1 == tracing disabled (per procctl(2) man page)
     }
 
-    #[cfg(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    #[cfg(any(
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "macos"
+    ))]
     #[test]
     fn set_non_dumpable_zeros_core_limit_on_bsd() {
         super::set_non_dumpable();

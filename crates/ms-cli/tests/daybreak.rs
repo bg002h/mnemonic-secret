@@ -484,8 +484,8 @@ fn combine_json_language_defaulted_guards_the_phrase() {
     );
     let help = out_s(&ms(&["combine", "--help"], ""));
     assert!(
-        help.lines().any(|l| l
-            == "  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'"),
+        help.lines()
+            .any(|l| l == "  ms combine --in shares.txt --json | jq -r .phrase"),
         "{help}"
     );
 }
@@ -588,8 +588,8 @@ fn passphrase_note_places() {
     let lines: Vec<&str> = err.lines().collect();
     let at = lines
         .iter()
-        .position(|l| *l == "share 3 of 3:")
-        .expect("share 3 of 3 label");
+        .position(|l| l.starts_with("3 shares on stdout, "))
+        .expect("the count line");
     assert_eq!(lines[at + 1], PASSPHRASE_NOTE, "{err}");
     assert_eq!(err.matches(PASSPHRASE_NOTE).count(), 1);
 
@@ -812,10 +812,9 @@ fn nine_erasures_or_wrong_length_is_uncorrectable() {
         "ms?0entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f",
     );
     assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
-    assert!(
-        err_s(&o).starts_with("error: wrong HRP: got \""),
-        "{}",
-        err_s(&o)
+    assert_eq!(
+        err_s(&o),
+        "error: wrong HRP: the string does not begin with \"ms1\"\n"
     );
 }
 
@@ -1024,7 +1023,7 @@ fn hashlock_out_json_omits_the_preimage() {
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(
         out_s(&o),
-        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_operand\":\"sha256=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_record\":\"hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"kind\":\"sha256\",\"source\":\"preimage supplied (--hex)\"}\n"
+        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_operand\":\"sha256=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"hash_record\":\"hash:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"kind\":\"sha256\",\"schema_version\":\"1\",\"source\":\"preimage supplied (--hex)\"}\n"
     );
     let err = err_s(&o);
     assert!(err.contains("preimage (ms1):  written to h.ms1\n"), "{err}");
@@ -1331,6 +1330,7 @@ fn hashlock_emit_record_out_json_keeps_the_record_on_the_card() {
             "kind_specified",
             "method",
             "phrase_chars",
+            "schema_version",
             "source",
             "warnings"
         ]
@@ -1648,7 +1648,7 @@ fn help_of(args: &[&str]) -> String {
 }
 
 const REPLACE_HELP: &str = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has.";
-const ENCODE_OUT_HELP: &str = "--out <FILE> Write a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.";
+const ENCODE_OUT_HELP: &str = "--out <FILE> Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json.";
 
 /// Plan row P5-19 (spec 1.1 help texts). Mutants: the patch's flag text; `--replace` missing from a
 /// verb's help; the encode and repair `--out` text on split.
@@ -1661,7 +1661,7 @@ fn out_and_replace_help_texts_are_exact() {
     }
     let h = help_of(&["hashlock", "--help"]);
     assert!(
-        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."),
+        h.contains("--out <FILE> Write the preimage ms1 string to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."),
         "{h}"
     );
     assert!(h.contains(REPLACE_HELP), "{h}");

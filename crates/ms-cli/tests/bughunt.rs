@@ -268,7 +268,7 @@ fn bughunt_ms_07_string_length_error_contradicts_itself() {
     let (code, kind, msg, details) = repair_error(bad);
     assert_eq!(code, Some(2));
     assert_eq!(kind, "Codex32");
-    assert_eq!(msg, "invalid character 'b' (not in codex32 alphabet)");
+    assert_eq!(msg, "invalid character 'b' (not in codex32 alphabet). A card has no b, i or o, and no 1 after \"ms1\". Look at the plate again: this is probably 8");
     assert_eq!(details, Value::Null);
 }
 
@@ -277,7 +277,7 @@ fn bughunt_ms_07b_repair_names_char_as_typed() {
     for (input, want) in [
         (
             "MS10ENTRSQZ4B42424242424242424242424Q8LURDRZJNYN08",
-            "invalid character 'B' (not in codex32 alphabet)",
+            "invalid character 'B' (not in codex32 alphabet). A card has no b, i or o, and no 1 after \"ms1\". Look at the plate again: this is probably 8",
         ),
         (
             "ms10entrsqz4!42424242424242424242424q8lurdrzjnyn08",

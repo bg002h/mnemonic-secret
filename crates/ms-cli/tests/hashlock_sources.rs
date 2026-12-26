@@ -370,7 +370,7 @@ fn random_out_refuses_to_overwrite_but_other_sources_overwrite() {
 
 /// §11: `--hex` at 63, 64 and 65 characters, upper and lower case. MUTATION:
 /// parse with encode's helper -> the 63-char refusal names entropy lengths,
-/// not "32 bytes (64 hex characters)" and §8i (R0 r0 fidelity I-6, I-9).
+/// not "32 bytes (64 hex characters)" (R0 r0 fidelity I-6, I-9).
 #[test]
 fn hex_at_63_64_65_chars_both_cases() {
     for (n, ok) in [(63usize, false), (64, true), (65, false)] {
@@ -394,7 +394,7 @@ fn hex_at_63_64_65_chars_both_cases() {
                 assert_eq!(out.status.code(), Some(2), "{n} {upper}");
                 let err = String::from_utf8_lossy(&out.stderr);
                 assert!(
-                    err.contains("32 bytes (64 hex characters)") && err.contains("§8i"),
+                    err.contains("32 bytes (64 hex characters)"),
                     "{n} {upper}:\n{err}"
                 );
                 assert!(!err.contains(&s), "echoed the value:\n{err}");

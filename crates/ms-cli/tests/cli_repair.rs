@@ -133,8 +133,8 @@ fn repair_one_substitution_exits_20_candidate() {
         "expected `# Repair report` header; got {stdout:?}"
     );
     assert!(
-        stdout.contains("ms1 chunk 0: 1 correction at position 9"),
-        "expected per-chunk correction line at position 9; got {stdout:?}"
+        stdout.contains("ms1 chunk 0: 1 correction at position 10:"),
+        "expected per-chunk correction line at position 10, counted from 1; got {stdout:?}"
     );
     // Corrected chunk is the original abandon ms1 (restored) — presented,
     // not withheld, per the demotion design (the operator must verify it).

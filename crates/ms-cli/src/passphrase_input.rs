@@ -203,6 +203,11 @@ mod echo_signal {
         }
     }
 
+    /// Is a prompt's mode, with its handlers, in force?
+    pub(super) fn armed() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+    }
+
     /// Install the handlers; returns the previous actions.
     ///
     /// # Safety
@@ -328,35 +333,39 @@ impl Drop for EchoOff {
 
 /// F-687c (operator ruling 2026-09-25: "Yes to the paste question but print
 /// what was dropped on stderr"). On the TERMINAL path only, after the
-/// prompted line is read and while the prompt's mode (echo off, signal
-/// handlers armed) is still in force: read whatever input is already
+/// prompted line is read and, at a prompt with the echo off, while its mode
+/// and signal handlers are still in force: read whatever input is already
 /// pending, so a multi-line paste or type-ahead is not left for the shell to
-/// run (and record in its history). What is read is printed on stderr under a
-/// clear label, then the input queue is flushed. Nothing pending → no output.
+/// run (and record in its history), and flush the input queue. What was read is
+/// returned; empty when nothing was pending.
 ///
 /// The queue is read in non-canonical mode (`VMIN = 0`, `VTIME = 1`: each
 /// read waits at most 0.1 s), so a partial last line and input still arriving
 /// from a paste are both caught, and the read ends 0.1 s after input stops.
-/// `ISIG` stays on, so Ctrl-C during the drain is still handled by the armed
-/// handler, which restores the ORIGINAL mode. The prompt's mode is restored
-/// before returning; `EchoOff`'s drop then restores the original.
+/// `ISIG` stays on, so Ctrl-C during the drain is handled by the prompt's
+/// handler, which restores the ORIGINAL mode; where the prompt armed none (a
+/// phrase read with the echo on), the drain arms it for itself. The prompt's
+/// mode is restored before returning; `EchoOff`'s drop then restores the original.
 #[cfg(unix)]
-fn drain_pending_input(noun: &str) {
-    use std::io::Write as _;
+pub(crate) fn drain_pending_input() -> Zeroizing<Vec<u8>> {
+    let mut got: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::new());
     // SAFETY: tcgetattr/tcsetattr/read/tcflush on fd 0 with buffers we own.
     unsafe {
         let mut prompt_mode: libc::termios = std::mem::zeroed();
         if libc::tcgetattr(0, &mut prompt_mode) != 0 {
-            return;
+            return got;
         }
         let mut raw = prompt_mode;
         raw.c_lflag &= !libc::ICANON;
         raw.c_cc[libc::VMIN] = 0;
         raw.c_cc[libc::VTIME] = 1;
+        let own = (!echo_signal::armed()).then(|| echo_signal::arm(0, &prompt_mode));
         if libc::tcsetattr(0, libc::TCSANOW, &raw) != 0 {
-            return;
+            if let Some(old) = &own {
+                echo_signal::disarm(old);
+            }
+            return got;
         }
-        let mut got: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::new());
         let mut chunk = [0u8; 256];
         loop {
             let n = libc::read(0, chunk.as_mut_ptr().cast(), chunk.len());
@@ -376,12 +385,22 @@ fn drain_pending_input(noun: &str) {
         libc::tcflush(0, libc::TCIFLUSH);
         chunk.iter_mut().for_each(|b| *b = 0);
         libc::tcsetattr(0, libc::TCSANOW, &prompt_mode);
-        if got.is_empty() {
-            return;
+        if let Some(old) = &own {
+            echo_signal::disarm(old);
         }
-        // F-687d / pp-s2-4: the line count only, none of the text.
-        let _ = write!(std::io::stderr(), "{}", drain_note(noun, &got));
     }
+    got
+}
+
+#[cfg(not(unix))]
+pub(crate) fn drain_pending_input() -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(Vec::new())
+}
+
+/// How many lines `got` holds; a last one without its line end counts.
+pub(crate) fn line_count(got: &[u8]) -> usize {
+    let body = got.strip_suffix(b"\n").unwrap_or(got);
+    body.split(|&b| b == b'\n').count()
 }
 
 /// F-687d, as changed by pp-s2-4 (architect-secret-mn-decisions-1124 T6): the
@@ -390,9 +409,7 @@ fn drain_pending_input(noun: &str) {
 /// head, not a word or character count. Pinned by `drain_preview.json` (the same
 /// golden mnemonic-toolkit carries).
 pub(crate) fn drain_note(noun: &str, got: &[u8]) -> String {
-    let text = String::from_utf8_lossy(got);
-    let body = text.strip_suffix('\n').unwrap_or(&text);
-    let n = body.split('\n').count();
+    let n = line_count(got);
     // FIX_seed_visible D7: an ms1 is read visibly (Q-tk1), so its note does not say "not shown".
     let shown = if noun == "ms1" { "" } else { "; not shown" };
     format!("note: discarded {n} line(s) typed after the {noun} (not run, not used{shown})\n")
@@ -437,8 +454,11 @@ pub(crate) fn read_stdin_passphrase() -> Result<crate::parse::LockedInput> {
             let _ = writeln!(e);
         }
         drop(stdin);
-        #[cfg(unix)]
-        drain_pending_input("passphrase");
+        // F-687d / pp-s2-4: the line count only, none of the text.
+        let more = drain_pending_input();
+        if !more.is_empty() {
+            let _ = write!(std::io::stderr(), "{}", drain_note("passphrase", &more));
+        }
         Zeroizing::new(
             String::from_utf8(bytes.to_vec())
                 .map_err(|_| CliError::BadInput("--passphrase: stdin is not valid UTF-8".into()))?,
@@ -550,10 +570,20 @@ pub(crate) fn resolve_or_empty(
                 format!("environment variable {var}"),
             )
         }
-        PassphraseSource::Argv => (
-            LockedInput::new(Zeroizing::new(admitted.or(value).unwrap_or("").to_string())),
-            "argv".to_string(),
-        ),
+        PassphraseSource::Argv => {
+            let v = admitted.or(value).unwrap_or("");
+            // Its own line: the shared vectors keep `empty_warning` for the private channels.
+            if v.is_empty() {
+                eprintln!(
+                    "warning: the passphrase on the command line is empty; proceeding with the \
+                     EMPTY passphrase"
+                );
+            }
+            (
+                LockedInput::new(Zeroizing::new(v.to_string())),
+                "argv".to_string(),
+            )
+        }
     };
     if has_control_char(&pp) {
         eprintln!("{}", control_char_warning(&origin));

@@ -8,7 +8,7 @@
 //! (descriptors). Every wire-format decision is judged against "does this make
 //! a steel-plate backup more correct, or less?"
 //!
-//! See `design/SPEC_ms_v0_1.md` for the wire-format specification and
+//! See `design/SPEC_ms1_format.md` for the wire-format specification and
 //! `MIGRATION.md` for the per-release wire and API changes (K-of-N shares,
 //! the `mnem` kind, the hashlock preimage kind).
 //!
@@ -65,7 +65,7 @@ pub use decode::{
 };
 pub use encode::encode;
 pub use error::{Error, Result};
-pub use inspect::{inspect, InspectKind, InspectReport};
+pub use inspect::{inspect, leftover_bits, InspectKind, InspectReport};
 pub use payload::{Payload, PayloadKind};
-pub use shares::{combine_shares, encode_shares, Threshold};
+pub use shares::{combine_shares, combine_shares_with_leftover_bits, encode_shares, Threshold};
 pub use tag::Tag;

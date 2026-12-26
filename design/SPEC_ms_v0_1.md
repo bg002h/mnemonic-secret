@@ -1,5 +1,7 @@
 # `ms1` v0.1 Design Spec — Mnemonic Secret card
 
+> This is history. The format as it is now stands in [`SPEC_ms1_format.md`](./SPEC_ms1_format.md).
+
 **Status:** v0.1 wire format locked (entr-only after r6 amendment). Reference implementation: `crates/ms-codec/`.
 **Companion documents:**
 
@@ -109,7 +111,7 @@ v0.1 ms1 strings ride only the BIP-93 **short code** bracket. With the wire-form
 
 All five lengths sit well inside the BIP-93 short bracket (codex32 reference accepts data part 45-93 chars, total 48-96; `rust-codex32 v0.1.0` accepts total 48-93). v0.1 decoders MUST reject any total-length outside this set (§4 rule 9).
 
-**Padding bits.** When the payload's total bit-length is not a multiple of 5, the final 5-bit codex32 symbol carries 1-4 padding bits at the low end. Per BIP-93 §"Unshared Secret" line 155 ("we do NOT require that the incomplete group be all zeros"), encoders MAY emit any pad-bit value and decoders MUST ignore them. Concretely, the entr lengths above produce final-symbol pad bits of {4, 2, 0, 3, 1} for 16/20/24/28/32-B entropy respectively.
+**Padding bits.** When the payload's total bit-length is not a multiple of 5, the final 5-bit codex32 symbol carries 1-4 padding bits at the low end. BIP-93 (§"Master seed format") does not require them to be zero. `design/SPEC_ms1_format.md` decides for ms1 (ruled 2026-12-25): a writer MUST write 0; a reader reads every value alike and says so when it is not 0. Concretely, the entr lengths above produce final-symbol pad bits of {4, 2, 0, 3, 1} for 16/20/24/28/32-B entropy respectively.
 
 ### 2.5 Wire field assignments
 
@@ -215,7 +217,7 @@ A v0.1 ms-codec decoder MUST reject input that:
 9. Has a total string length outside the v0.1-emittable set `{50, 56, 62, 69, 75}` (`Error::UnexpectedStringLength { got, allowed: [50, 56, 62, 69, 75] }`). This rule rejects, in particular, any long-checksum string (length ≥ 125).
 10. After extracting the payload bytes following the `0x00` prefix, has a payload length not matching the entr length set `{16, 20, 24, 28, 32}` (`Error::PayloadLengthMismatch { tag: Tag::ENTR, expected: [16, 20, 24, 28, 32], got }`). This rule is reachable in principle if rule 9 is somehow bypassed — defensive only.
 
-Note: BIP-93's §"Unshared Secret" explicitly says (line 155) "we do NOT require that the incomplete group be all zeros." `ms-codec` follows this — the trailing pad bits of the final 5-bit codex32 symbol may be any value; the decoder ignores them. (The upstream `rust-codex32 v0.1.0`'s `Parts::data()` discards them per BIP-93.)
+Note: BIP-93 (§"Master seed format") does not require the incomplete group at the end to be zero. `ms-codec` reads the trailing pad bits of the final 5-bit codex32 symbol with any value, writes 0, and reports the value (`leftover_bits`). (The upstream `rust-codex32 v0.1.0`'s `Parts::data()` discards them per BIP-93.)
 
 ---
 

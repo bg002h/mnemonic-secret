@@ -135,7 +135,11 @@ fn ms_inspect_unknown_id_prints_no_payload() {
         let t = ms(args, &card);
         assert_eq!(t.status.code(), Some(2), "{}", err_s(&t));
         assert!(!out_s(&t).contains("abab"), "{}", out_s(&t));
-        assert_eq!(err_s(&t), "", "nothing secret was printed: no advisory");
+        assert_eq!(
+            err_s(&t),
+            "note: this card may be sound and come from a newer version of ms: keep it.\n",
+            "nothing secret was printed: no advisory"
+        );
     }
 }
 
@@ -155,7 +159,11 @@ fn ms_inspect_unread_version_prints_payload() {
             "{}",
             out_s(&t)
         );
-        assert_eq!(err_s(&t), "", "nothing secret was printed: no advisory");
+        assert_eq!(
+            err_s(&t),
+            "note: this card may be sound and come from a newer version of ms: keep it.\n",
+            "nothing secret was printed: no advisory"
+        );
 
         let j = ms(&["inspect", "--json", "-"], &card);
         assert!(!out_s(&j).contains(&secret), "{}", out_s(&j));

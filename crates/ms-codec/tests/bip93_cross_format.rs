@@ -1,7 +1,8 @@
 //! BIP-93 cross-format conformance pin.
 //!
-//! Verifies ms-codec is a proper sub-format of upstream codex32 at the byte
-//! level for the entr length bucket: take BIP-93 §Test Vector 93.4 (256-bit
+//! Verifies that ms-codec writes codex32 strings that upstream reads, for the
+//! entr length bucket (ms1 is not a sub-format of BIP-93 as it stands since
+//! 2026-08-26, which gives `ms` to master seeds alone): take BIP-93 §Test Vector 93.4 (256-bit
 //! `leet`), extract its raw 32-byte payload via upstream `rust-codex32`,
 //! re-encode those bytes as ms-codec entr, and confirm round-trip + that the
 //! resulting ms1 string is itself parseable by upstream `rust-codex32`.

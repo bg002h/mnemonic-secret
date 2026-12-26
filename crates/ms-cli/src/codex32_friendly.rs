@@ -19,7 +19,19 @@ pub fn friendly_codex32(e: &Error) -> String {
             "string length {} not a valid codex32 length (need 48-93 short or 125-127 long)",
             n
         ),
-        Error::InvalidChar(c) => format!("invalid character '{}' (not in codex32 alphabet)", c),
+        Error::InvalidChar(c) => {
+            // The alphabet leaves out four characters because they are taken for others.
+            let meant = match c.to_ascii_lowercase() {
+                'o' => "0",
+                'b' => "8",
+                'i' | '1' => "l",
+                _ => return format!("invalid character '{c}' (not in codex32 alphabet)"),
+            };
+            format!(
+                "invalid character '{c}' (not in codex32 alphabet). A card has no b, i or o, and \
+                 no 1 after \"ms1\". Look at the plate again: this is probably {meant}"
+            )
+        }
         Error::InvalidCase(_, c) => format!(
             "mixed case at character '{}' (codex32 strings must be all-lower or all-upper)",
             c
@@ -51,7 +63,10 @@ pub fn friendly_codex32(e: &Error) -> String {
         Error::MismatchedThreshold(a, b) => {
             format!("threshold mismatch among shares: {} vs {}", a, b)
         }
-        Error::MismatchedId(a, b) => format!("id mismatch among shares: {:?} vs {:?}", a, b),
+        Error::MismatchedId(a, b) => format!(
+            "the shares are of two different sets (ids {a:?} and {b:?}): combine the shares of one \
+             set"
+        ),
         Error::RepeatedIndex(fe) => format!(
             "share index '{}' repeated (each share in a set must have a distinct index)",
             fe.to_char()

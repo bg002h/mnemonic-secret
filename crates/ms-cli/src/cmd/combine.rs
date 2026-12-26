@@ -35,15 +35,11 @@ pub enum CombineTo {
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("combine_input").required(true).args(["shares", "in_path"]))]
 pub struct CombineArgs {
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -69,7 +65,7 @@ pub struct CombineArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
+        help = "Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."
     )]
     pub out: Option<std::path::PathBuf>,
 
@@ -242,13 +238,16 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     // (SecretShareSuppliedToCombine / Codex32(ThresholdNotPassed/Mismatched*/
     // RepeatedIndex)) which the From<ms_codec::Error> mapping + codex32_friendly
     // render into clean messages.
-    let (_tag, payload): (Tag, Payload) = match ms_codec::combine_shares(&shares) {
-        Ok(r) => r,
-        Err(e) => {
-            note_failing_checksums(&shares);
-            return Err(e.into());
-        }
-    };
+    let (_tag, payload, bits): (Tag, Payload, u8) =
+        match ms_codec::combine_shares_with_leftover_bits(&shares) {
+            Ok(r) => r,
+            Err(e) => {
+                note_failing_checksums(&shares);
+                return Err(crate::error::foreign_shares(&shares, &e)
+                    .unwrap_or_else(|| two_sets(&shares, e).into()));
+            }
+        };
+    crate::advisory::warn_shares_bits(&mut std::io::stderr().lock(), bits);
 
     // Extract the entropy + language for rendering. The on-wire language byte is
     // authoritative for mnem; entr renders as English.
@@ -321,6 +320,25 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
     Ok(0)
 }
 
+/// Two shares with one index and different ids are of two sets, not one share given twice.
+fn two_sets(shares: &[String], e: ms_codec::Error) -> ms_codec::Error {
+    use ms_codec::codex32::Error as Codex32Error;
+    // `ms1`, the threshold digit, four characters of id, the index.
+    let field = |s: &String, r: std::ops::Range<usize>| s.get(r).map(str::to_ascii_lowercase);
+    if matches!(e, ms_codec::Error::Codex32(Codex32Error::RepeatedIndex(_))) {
+        for (i, a) in shares.iter().enumerate() {
+            for b in &shares[i + 1..] {
+                if let (Some(x), Some(y)) = (field(a, 4..8), field(b, 4..8)) {
+                    if x != y && field(a, 8..9) == field(b, 8..9) {
+                        return ms_codec::Error::Codex32(Codex32Error::MismatchedId(x, y));
+                    }
+                }
+            }
+        }
+    }
+    e
+}
+
 /// Bug hunt 2026-11-25 ms#1: a set with one damaged share failed with a bare
 /// checksum error that named no share. Name each share (by its place in the
 /// input, never its text) whose checksum fails, and the verb that can propose
@@ -334,6 +352,15 @@ fn note_failing_checksums(shares: &[String]) {
             Ok((corrected, fixes)) => {
                 drop(Zeroizing::new(corrected));
                 if fixes.is_empty() {
+                    if share.as_bytes()[3] == b'0' {
+                        // `ms decode` refuses a sound string without a card length.
+                        let what = match ms_codec::correct_checksum(share) {
+                            Ok(_) => "a single card, not a share: `ms decode` reads it",
+                            Err(_) => "a single string, not a share",
+                        };
+                        eprintln!("note: share {} of {n} is {what}", i + 1);
+                        noted.push(i + 1);
+                    }
                     continue;
                 }
                 "does not pass its checksum; `ms repair --in FILE` (that share alone, in \

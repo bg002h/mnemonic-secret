@@ -96,11 +96,11 @@ fn split_grouped_default_labels_on_stderr() {
         );
     }
     assert!(
-        !stdout.contains("share "),
-        "labels must NOT be on stdout; got {stdout:?}"
+        !stdout.contains("share"),
+        "the count must NOT be on stdout; got {stdout:?}"
     );
     assert!(
-        stderr.contains("share 1 of 3"),
-        "label on stderr; got {stderr:?}"
+        stderr.contains("3 shares on stdout, one per line; any 2 of them"),
+        "count on stderr; got {stderr:?}"
     );
 }

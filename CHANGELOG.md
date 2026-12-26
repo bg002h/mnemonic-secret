@@ -17,6 +17,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms encode` and `ms split` name a capital in a phrase word** (a phone keyboard adds one) instead of asking about `--language`: "word number 1 has a capital letter … type the words in lower case". The phrase is refused as before.
 - **Two ms1 strings in one argument or one line are refused as that** (exit 2, as before). `ms combine` used to join them and say that a share held a character outside the codex32 alphabet, or had a bad length. It now says that one argument (or one line of stdin or of the `--in` file) holds more than one ms1 string, and how to give them. `decode`, `inspect`, `verify`, `derive`, `hashlock` and `repair`, which read one string and join its lines, say so too. Nothing is taken apart, and no part of a string is shown. A damaged string with a stray `ms1` in it keeps its old message: a second string is counted only when each is at least 48 characters. Under `--json` the error kind is `BadInput`.
 - **An argument that holds ms1 strings is warned about.** Two strings in one argument (joined by a space, a comma, a line break, other text or nothing), or one string among other text, passed with no "secret on argv" warning and no history-purge block. They now get both, as a single string does, and `repair --ms1` takes such a value as it takes a single string instead of refusing it (exit 8). When the argument holds a line break, one line more says that the `sed` recipes remove only the first line of that history entry.
+- **`ms decode`, `ms inspect`, `ms verify`, `ms repair`, `ms derive`, `ms hashlock` and `ms combine` say when the left-over bits of a card are not 0** (see "The format" below), on stderr. The card is read as before, and stdout and the exit code are the same. `ms inspect --json` has a new field `report.leftover_bits_zero` for a card that would decode.
+- **`ms inspect` and `ms combine` name the prefix of a card of another kind.** For an `md1` or `mk1` card they say `wrong HRP: got "md", expected "ms"`, as `ms repair` does. They said that its checksum was invalid and sent the holder to `ms repair`.
+- **`ms hashlock` names a space nobody can see.** For a typed phrase with a space at an end, or two in a row, it prints a warning (under `--json --no-engraving-card` it is a second entry of `warnings`). Every byte of the phrase still counts, and the digest is the same as before.
+- **`ms derive` says when a BIP-39 passphrase was used**, and to compare `master_fingerprint` with the recorded one, because a mistyped passphrase gives another valid wallet. `--json` has a new field `passphrase_used` (true or false; false for an empty one). No key changes.
+- **The refusal of a secret on the command line names the options that its ways out leave out** (`--kind`, `--origin-path`, `--passphrase @env:VAR` and others), so that the line it prints, run with them, gives what was asked for.
+- **A secret written to a file that others have rights to is warned about.** When stdout is a regular file with any permission for group or others, every verb that prints a secret there says so with the mode it finds: `WARNING: stdout is a file of mode 0644 …`. The output is written and the exit code is the same; `ms` does not change the file's mode.
+- **JSON: every object has `schema_version`**, now also those of `ms hashlock` and of a decoded or recombined preimage.
+- **`ms derive`** answers an unknown `--network` with the values it takes and the one that signet and regtest wallets use (`testnet`), and suggests no other network. It says when `--account` or `--network` has no effect because `--origin-path` is missing, and when a passphrase on the command line is empty.
+- **`ms split`** says how many shares there are, where they are and how many recover the secret, in place of the labels `share 1 of 3:` after the shares.
+- **`ms combine`** says so when shares are of two different sets, and sends a single card to `ms decode`. The JSON example in its help prints the phrase of an English seed too.
+- **`ms repair`** counts the place of a corrected character from 1, the first one after `ms1`, and says so. `position` in `--json` still counts from 0; the help says that.
+- **`ms hashlock`** refuses a phrase of more than one line at the prompt, as it does from a file, and reads the rest of the paste, so that the shell does not run it. Empty lines after the phrase are no second line. The card says what a `keyless` path means, and its `for md compose:` line uses `--spend-path` (md 0.23.0 or newer). The card of `--random` speaks of no phrase.
+- **A sound BIP-93 seed card of another wallet program** is named as that; `ms` does not read it. It was called a wrong length, and `ms repair` said that a character was extra or missing.
+- **A letter that no card has** (b, i, o, or 1 after `ms1`) is answered with the one that is probably meant.
+- **`ms verify --phrase`** names the language that the card carries when a word is not in its list.
+- Help texts and messages name no inner documents.
+- **A card of a later version is to be kept.** When the checksum holds and `ms` does not know the version, kind, word list or identifier, it adds: `note: this card may be sound and come from a newer version of ms: keep it.`
+- **A hashlock phrase as a bare argument** of `ms hashlock` is still refused, and `ms` now says that the shell history holds it and where a phrase goes.
+- **A string without a `1` has no prefix**, so none is shown: `ms repair` printed the first four letters of a seed phrase. The line is `wrong HRP: the string does not begin with "ms1"`.
+- **`--out` on Windows**: the help and a note after the write say that the file gets the rights of its folder.
+- On macOS core dumps are off while `ms` runs, as on Linux and the BSDs.
+- Before it ends, `ms` zeroes the stack its calls used, where copies of the entropy, a hashlock phrase or a preimage could stay.
+- **`@env:VAR` on an option that reads no variable is refused as that** (exit 64, was 8): `--phrase`, `--hex`, `--ms1` and `--hashlock-phrase`. The refusal said that a secret stood on the command line. With `--allow-argv-secret`, `ms hashlock --hashlock-phrase @env:VAR` hashed the text `@env:VAR` itself and gave a record of that; a record made so has this text as its phrase. Only `--passphrase` reads a variable.
+- **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
+
+### The format
+
+- [`design/SPEC_ms1_format.md`](design/SPEC_ms1_format.md) is the one text of the format, with a small reader and example plates. The older `design/SPEC_ms_*.md` files are history.
+- **A writer must write 0 in the left-over bits**: the 1 to 4 bits after the last whole byte of the content, in a single and in the secret of a share set. `ms` has always written 0. A reader still reads every other value, and says so. For the secret of a set they also show most mixtures of two sets with one identifier.
+- Both READMEs say that a program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error.
+
+### ms-codec
+
+- New: `leftover_bits(&str)`, `InspectReport::leftover_bits` and `combine_shares_with_leftover_bits`. No card, share set or existing result changes.
 
 ## ms-codec [0.12.1] — 2026-12-24
 

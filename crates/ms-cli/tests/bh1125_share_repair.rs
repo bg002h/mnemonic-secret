@@ -56,7 +56,7 @@ fn repair_corrects_a_damaged_share_as_an_unverified_candidate() {
     assert_eq!(o.status.code(), Some(20), "candidate, not recovered: {o:?}");
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(out.starts_with("# Repair report\n"), "{out}");
-    assert!(out.contains("1 correction at position 17"), "{out}");
+    assert!(out.contains("1 correction at position 18"), "{out}");
     assert_eq!(out.lines().last().unwrap(), s[0], "{out}");
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("correction UNVERIFIED"), "{err}");

@@ -258,13 +258,14 @@ fn the_guard_admits_the_env_channel_without_the_override() {
             String::from_utf8_lossy(&out.stderr)
         );
     }
-    // ...but only on `--passphrase`: `--hex @env:X` is still refused as material.
+    // ...but only on `--passphrase`: `--hex @env:X` is still refused, as a usage error since no
+    // secret stands there (tests/env_on_other_options.rs).
     let out = Command::cargo_bin("ms")
         .unwrap()
         .args(["derive", "--hex", "@env:F687_GUARD"])
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(8));
+    assert_eq!(out.status.code(), Some(64));
 }
 
 // ---------------------------------------------------------------------------

@@ -114,7 +114,7 @@ enum Command {
     /// Derive a hashlock preimage from a phrase (or take one), print the `hash:` record, and back the preimage up as an ms1 plate string.
     #[command(
         after_help = EXIT_HASHLOCK,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms hashlock --kind sha256 --hashlock-phrase-stdin < phrase.txt\n  ms hashlock --kind ripemd160 --hashlock-phrase-stdin < phrase.txt\n  ms hashlock --kind sha256 --hashlock-phrase-stdin --method sha256 < phrase.txt\n  ms hashlock --kind sha256 --random --out preimage.txt\n  ms hashlock --kind sha256 --random-phrase --out preimage.txt\n\nTHE --kind IS IN EVERY LINE ON PURPOSE (F-553). Omitting it is legal and\nlists all four digests on stderr -- but STDOUT carries the sha256 record,\nand stdout is what a pipe consumes. An operator whose wallet is ripemd160\nfollowing a taught one-liner without --kind packs a sha256 payload.", EXIT_HASHLOCK)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms hashlock --kind sha256 --hashlock-phrase-stdin < phrase.txt\n  ms hashlock --kind ripemd160 --hashlock-phrase-stdin < phrase.txt\n  ms hashlock --kind sha256 --hashlock-phrase-stdin --method sha256 < phrase.txt\n  ms hashlock --kind sha256 --random --out preimage.txt\n  ms hashlock --kind sha256 --random-phrase --out preimage.txt\n\nGive --kind, the hash your wallet uses. Without it stderr lists all four\ndigests, but stdout carries the sha256 record, and a pipe takes stdout.", EXIT_HASHLOCK)
     )]
     Hashlock(cmd::hashlock::HashlockArgs),
 
@@ -139,13 +139,9 @@ enum Command {
     )]
     Vectors(cmd::vectors::VectorsArgs),
 
-    /// Emit a SPEC §7 JSON description of this CLI's flag surface (for `mnemonic-gui`).
-    ///
-    /// Consumed by the `mnemonic-gui` schema-mirror CI gate (v0.2+).
-    /// Intentionally lossy: complex GUI `FlagKind` variants map to
-    /// `"text"` upstream and are hand-overridden in the GUI schema
-    /// file after JSON-bootstrap import. See `bg002h/mnemonic-gui`
-    /// `FOLLOWUPS.md` entry `mnemonic-gui-schema-mirror`.
+    /// Emit a JSON description of this program's flags (for `mnemonic-gui`).
+    // Read by the `mnemonic-gui` schema-mirror CI gate. Lossy on purpose: complex GUI kinds map to
+    // `"text"` here and are overridden by hand there.
     #[command(
         name = "gui-schema",
         after_help = EXIT_PRINTER,
@@ -174,9 +170,9 @@ enum Command {
     /// length and use one case throughout. With --out FILE, stdout carries no corrected string and
     /// no report. Exit 20 (16 corrected +
     /// 4 unverified) on correction-applied (a corrected ms1 is an UNVERIFIED
-    /// candidate that cannot self-verify; confirm independently before use; D26);
-    /// exit 0 if input was already valid; exit 2 if BCH-uncorrectable
-    /// (`TooManyErrors`) or the input is neither an ms1 card nor a K-of-N
+    /// candidate that cannot self-verify; confirm independently before use);
+    /// exit 0 if input was already valid; exit 2 if it cannot be corrected
+    /// or the input is neither an ms1 card nor a K-of-N
     /// share; 22 (20 + 2) if a correction was applied but the corrected string
     /// is neither. A share repairs like a card (0 or 20).
     #[command(
@@ -188,8 +184,7 @@ enum Command {
     /// Split a secret (mnemonic / hex entropy) into N codex32 K-of-N shares.
     ///
     /// Any K of the N shares recombine to the original via `ms combine`. The
-    /// whole N-share SET is secret-equivalent (a stderr `PrivateKeyMaterial`
-    /// advisory is emitted). A non-English `--phrase` splits as a `mnem`
+    /// whole N-share SET is secret-equivalent (a warning on stderr says so). A non-English `--phrase` splits as a `mnem`
     /// share-set so the wordlist language survives the split. Bounds: 2 ≤ K ≤ 9 and K ≤ N ≤ 31.
     #[command(
         after_help = EXIT_SPLIT,
@@ -205,7 +200,7 @@ enum Command {
     /// private key material (a stderr advisory is emitted).
     #[command(
         after_help = EXIT_COMBINE,
-        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms combine --in shares.txt                # recover the BIP-39 phrase (one share per line)\n  ms combine - < shares.txt                 # the same shares on stdin\n  ms combine --in shares.txt --to ms1       # recover a single ms1 string\n  ms combine --in shares.txt --to entropy   # recover raw entropy hex\n  ms combine --in shares.txt --json | jq -er 'select(.language_defaulted == false) | .phrase'", EXIT_COMBINE)
+        after_long_help = format!("{}\n\n{}", "EXAMPLES:\n  ms combine --in shares.txt                # recover the BIP-39 phrase (one share per line)\n  ms combine - < shares.txt                 # the same shares on stdin\n  ms combine --in shares.txt --to ms1       # recover a single ms1 string\n  ms combine --in shares.txt --to entropy   # recover raw entropy hex\n  ms combine --in shares.txt --json | jq -r .phrase\n\n\"language_defaulted\": true in the JSON means that the shares name no word\nlist and the words are given in english.", EXIT_COMBINE)
     )]
     Combine(cmd::combine::CombineArgs),
 }
@@ -342,6 +337,7 @@ fn main() -> ExitCode {
     // when failure_count == 0. Runs on both Ok and Err paths.
     mlock::report_at_exit();
 
+    process_hardening::wipe_stack();
     ExitCode::from(sink::exit_code(code))
 }
 
@@ -363,6 +359,10 @@ fn is_json_mode(cmd: &Command) -> bool {
 }
 
 fn emit_error(e: &CliError, json_mode: bool) {
+    // Before the error, which stays the last line on stderr.
+    if e.may_be_newer() {
+        eprintln!("{}", error::NEWER_NOTE);
+    }
     if json_mode && !e.stderr_only() {
         // JSON-mode errors go to stdout (one stream) per SPEC §6.3.
         let envelope = ErrorEnvelopeJson {

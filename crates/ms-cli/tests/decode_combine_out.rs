@@ -425,7 +425,7 @@ fn do9_preimage_json_out_omits_the_hex() {
     assert_eq!(o.status.code(), Some(0), "{}", err_s(&o));
     assert_eq!(
         out_s(&o),
-        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"digest_kind\":\"sha256\",\"digests_by_kind\":{\"hash160\":\"b8bcb07f6344b42ab04250c86a6e8b75d3fdbbc6\",\"hash256\":\"2b32db6c2c0a6235fb1397e8225ea85e0f0e6e8c7b126d0016ccbde0e667151e\",\"ripemd160\":\"d1a70126ff7a149ca6f9b638db084480440ff842\",\"sha256\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\"},\"kind\":\"preimage\"}\n"
+        "{\"digest\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\",\"digest_kind\":\"sha256\",\"digests_by_kind\":{\"hash160\":\"b8bcb07f6344b42ab04250c86a6e8b75d3fdbbc6\",\"hash256\":\"2b32db6c2c0a6235fb1397e8225ea85e0f0e6e8c7b126d0016ccbde0e667151e\",\"ripemd160\":\"d1a70126ff7a149ca6f9b638db084480440ff842\",\"sha256\":\"66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925\"},\"kind\":\"preimage\",\"schema_version\":\"1\"}\n"
     );
     assert!(!out_s(&o).contains(ZERO_HEX64));
     assert!(!err_s(&o).contains(ZERO_HEX64), "{}", err_s(&o));
@@ -579,10 +579,10 @@ fn help_of(verb: &str) -> String {
 fn decode_and_combine_out_and_replace_help_texts_are_exact() {
     let replace = "--replace Permit replacing an existing --out FILE, including the target of a symlink. Check what FILE holds first: the old contents are gone from FILE, but stay under any other name (hard link) the file has.";
     let h = help_of("decode");
-    assert!(h.contains("--out <FILE> Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
+    assert!(h.contains("--out <FILE> Write the recovered phrase (a preimage card: its 64 hex) to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be the input or a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
     assert!(h.contains(replace), "{h}");
     let h = help_of("combine");
-    assert!(h.contains("--out <FILE> Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
+    assert!(h.contains("--out <FILE> Write the recovered secret in the --to form (a preimage under --to phrase: its 64 hex) to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. Stdout then carries no secret: text mode keeps only the public lines and --json prints only public fields. FILE may not be an input or, when ms prints on stdout, a file that stdout is redirected to (refused, exit 8, even with --replace). `-` means stdout and cannot be used with --json."), "{h}");
     assert!(h.contains(replace), "{h}");
 }
 

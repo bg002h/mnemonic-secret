@@ -34,6 +34,26 @@ pub fn non_english_seed_advisory<W: Write>(stderr: &mut W, lang: CliLanguage, fo
     );
 }
 
+/// The bits after the last whole byte of a card are not 0 (design/SPEC_ms1_format.md, section 2):
+/// it is read, and this says so.
+const CARD_BITS_WARNING: &str = "WARNING: the left-over bits at the end of this card are not 0. ms writes 0 there, so another program made this card, or a correction went wrong. Before you use it, compare the wallet (for a preimage, the digest) with a record you trust.";
+/// The same for the secret that shares give; exactly K shares of two sets can cause it too.
+const SHARES_BITS_WARNING: &str = "WARNING: the left-over bits at the end of the recovered secret are not 0. ms writes 0 there, so another program made these shares, a correction went wrong, or shares of two sets were mixed and this secret belongs to neither. Before you use it, compare the wallet (for a preimage, the digest) with a record you trust.";
+
+/// Say that the left-over bits of a single card are not 0.
+pub fn warn_card_bits(stderr: &mut impl Write, bits: u8) {
+    if bits != 0 {
+        let _ = writeln!(stderr, "{CARD_BITS_WARNING}");
+    }
+}
+
+/// Say that the left-over bits of a recovered secret are not 0.
+pub fn warn_shares_bits(stderr: &mut impl Write, bits: u8) {
+    if bits != 0 {
+        let _ = writeln!(stderr, "{SHARES_BITS_WARNING}");
+    }
+}
+
 /// Emit a stderr advisory when a secret arrives inline on argv.
 pub fn secret_in_argv_warning<W: Write>(stderr: &mut W, flag: &str, alternative: &str) {
     let _ = writeln!(
@@ -84,9 +104,26 @@ pub fn emit_output_class_advisory<W: std::io::Write>(
 ) {
     let on_terminal =
         matches!(class, OutputClass::PrivateKeyMaterial) && crate::sink::stdout_is_terminal();
+    // First, so that the class line stays the last line on stderr.
+    if matches!(class, OutputClass::PrivateKeyMaterial) {
+        if let Some(mode) = crate::sink::stdout_file_mode().filter(|m| m & 0o077 != 0) {
+            let _ = writeln!(stderr, "{}", stdout_mode_warning(mode, offers_out_file));
+        }
+    }
     let _ = writeln!(
         stderr,
         "{}",
         advisory_line(class, offers_out_file, on_terminal)
     );
+}
+
+/// A secret went into a regular file that is not its owner's alone: a warning, never a refusal
+/// (ruled 2026-12-25, F-281). `ms` does not change the mode of a file the shell opened.
+fn stdout_mode_warning(mode: u32, offers_out_file: bool) -> String {
+    format!(
+        "WARNING: stdout is a file of mode {mode:04o} \u{2014} its permissions grant access to \
+         group or others, and this output is the secret itself. Take the rights away \
+         (chmod 600 FILE){}.",
+        if offers_out_file { " or use --out" } else { "" }
+    )
 }

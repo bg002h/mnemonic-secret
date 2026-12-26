@@ -206,6 +206,9 @@ impl fmt::Display for Error {
             Error::MnemUnknownLanguage(code) => {
                 write!(f, "unknown mnem wordlist-language code: {0}", code)
             }
+            Error::WrongHrp { got } if got.is_empty() => {
+                write!(f, "wrong HRP: the string does not begin with \"ms1\"")
+            }
             Error::WrongHrp { got } => write!(f, "wrong HRP: got {:?}, expected \"ms\"", got),
             Error::ThresholdNotZero { got } => {
                 write!(
@@ -226,12 +229,12 @@ impl fmt::Display for Error {
             }
             Error::UnknownTag { got } => write!(
                 f,
-                "unknown tag {:?}; not a member of RESERVED_TAG_TABLE",
+                "unknown tag {:?}: this release reads \"entr\" and \"hash\"; a newer one may read it",
                 std::str::from_utf8(got).unwrap_or("<non-utf8>")
             ),
             Error::ReservedTagNotEmittedInV01 { got } => write!(
                 f,
-                "tag {:?} reserved-not-emitted in v0.1; deferred to v0.2+",
+                "tag {:?} is planned but not read by this release; a newer one may read it",
                 std::str::from_utf8(got).unwrap_or("<non-utf8>")
             ),
             Error::PreimageLengthMismatch { got } => write!(

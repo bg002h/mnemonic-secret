@@ -49,6 +49,9 @@ pub enum CliError {
     /// A phrase word `encode` did not know only because of a capital letter: the
     /// word's number, counted from 1. Kind and exit code as `Bip39`.
     Bip39Capital(usize),
+    /// A phrase word that is not in the word list a mnem card names (`ms verify`): the word's
+    /// number, counted from 1, and that list. Kind and exit code as `Bip39`.
+    Bip39CardLanguage { word: usize, language: &'static str },
     /// codex32 parse / BCH-checksum failure (delegated from ms_codec).
     Codex32(ms_codec::codex32::Error),
     /// String length outside allowed lengths (delegated from ms_codec).
@@ -79,6 +82,7 @@ impl CliError {
             CliError::BadInput(_)
             | CliError::Bip39(_)
             | CliError::Bip39Capital(_)
+            | CliError::Bip39CardLanguage { .. }
             | CliError::Codex32(_)
             | CliError::UnexpectedStringLength { .. }
             | CliError::PayloadLengthMismatch { .. }
@@ -100,7 +104,9 @@ impl CliError {
             CliError::Refused(_) | CliError::StdoutIsOut(_) => "Refused",
             CliError::Io(_) | CliError::OutputWrite(_) => "Io",
             CliError::Internal(_) => "Internal",
-            CliError::Bip39(_) | CliError::Bip39Capital(_) => "Bip39",
+            CliError::Bip39(_) | CliError::Bip39Capital(_) | CliError::Bip39CardLanguage { .. } => {
+                "Bip39"
+            }
             CliError::Codex32(_) => "Codex32",
             CliError::UnexpectedStringLength { .. } => "UnexpectedStringLength",
             CliError::PayloadLengthMismatch { .. } => "PayloadLengthMismatch",
@@ -127,6 +133,11 @@ impl CliError {
                 "unknown BIP-39 word: word number {word} has a capital letter (counted from 1; \
                  type the words in lower case)"
             ),
+            CliError::Bip39CardLanguage { word, language } => format!(
+                "word number {word} is not in the {language} word list. This card names \
+                 {language}, so --language does not change that; if the words are of another \
+                 language, they are not this card's."
+            ),
             CliError::Codex32(e) => friendly_codex32(e),
             CliError::UnexpectedStringLength { got } => {
                 format!("string length {} not in allowed lengths {:?}", got, ms_codec::decode::ALL_CARD_LENGTHS)
@@ -145,6 +156,22 @@ impl CliError {
                 "phrase mismatch (decoded does not match --phrase)".to_string()
             }
         }
+    }
+
+    /// True for a string whose checksum holds and whose version, kind, word list or identifier this
+    /// `ms` does not know: a later one may.
+    pub fn may_be_newer(&self) -> bool {
+        matches!(
+            self,
+            CliError::FutureFormat { .. }
+                | CliError::FormatViolation {
+                    underlying_kind: "UnknownVersion"
+                        | "UnknownKind"
+                        | "UnknownTag"
+                        | "MnemUnknownLanguage",
+                    ..
+                }
+        )
     }
 
     /// True for the two errors printed on stderr in both modes and never as a JSON
@@ -203,10 +230,89 @@ impl From<bip39::Error> for CliError {
     }
 }
 
+/// Beside every error of [`CliError::may_be_newer`]. A line of its own: the version and kind
+/// sentences are shared by all formats (`testdata/version-rule.tsv`).
+pub(crate) const NEWER_NOTE: &str =
+    "note: this card may be sound and come from a newer version of ms: keep it.";
+
+/// `ms_codec::decode`, with [`foreign_codex32`]'s text where it applies.
+pub(crate) fn decode_card(s: &str) -> Result<(ms_codec::Tag, ms_codec::Payload)> {
+    ms_codec::decode(s).map_err(|e| foreign_codex32(s, &e).unwrap_or_else(|| e.into()))
+}
+
+/// The error for a sound codex32 string of a length that no ms1 card has, such as a BIP-32 master
+/// seed written as BIP-93 says: it is not damaged, and `ms` does not read it. Kind and details are
+/// those of `e`; `None` for every other string or error.
+pub(crate) fn foreign_codex32(s: &str, e: &ms_codec::Error) -> Option<CliError> {
+    let length = matches!(
+        e,
+        ms_codec::Error::UnexpectedStringLength { .. } | ms_codec::Error::NoCardLength { .. }
+    );
+    if !length
+        || ms_codec::decode::ALL_CARD_LENGTHS.contains(&s.len())
+        || ms_codec::codex32::Codex32String::from_string(s.to_string()).is_err()
+    {
+        return None;
+    }
+    Some(CliError::FormatViolation {
+        underlying_kind: "UnexpectedStringLength",
+        message: format!(
+            "this is a sound codex32 (BIP-93) string of {} characters, but not an ms1 card: ms1 \
+             cards have other lengths. It may be a BIP-32 master seed, written by another wallet \
+             program: ms does not read those, so use that program.",
+            s.len()
+        ),
+        details: CliError::UnexpectedStringLength { got: s.len() }.details(),
+    })
+}
+
+/// [`foreign_codex32`] for a set of shares that combine to no ms1 secret.
+pub(crate) fn foreign_shares(shares: &[String], e: &ms_codec::Error) -> Option<CliError> {
+    let length = ms_codec::Error::UnexpectedStringLength {
+        got: 0,
+        allowed: ms_codec::decode::ALL_CARD_LENGTHS,
+    };
+    if matches!(e, ms_codec::Error::Codex32(_))
+        || shares.iter().any(|s| foreign_codex32(s, &length).is_none())
+    {
+        return None;
+    }
+    let got = shares.first()?.len();
+    Some(CliError::FormatViolation {
+        underlying_kind: "UnexpectedStringLength",
+        message: format!(
+            "these are sound codex32 (BIP-93) shares of {got} characters, but not of an ms1 set: \
+             ms1 shares have other lengths. They may be of a BIP-32 master seed, split by another \
+             wallet program: ms does not read those, so use that program."
+        ),
+        details: CliError::UnexpectedStringLength { got }.details(),
+    })
+}
+
+/// What stands before the last `1` when `s` does not begin with `ms1`; at most 4 characters, and
+/// none when there is no `1`, as in `ms_codec`: the string may be a secret.
+fn other_prefix(s: &str) -> Option<String> {
+    let lower = zeroize::Zeroizing::new(s.to_ascii_lowercase());
+    if lower.starts_with("ms1") {
+        return None;
+    }
+    let end = lower.rfind('1').unwrap_or(0);
+    Some(lower[..end].chars().take(4).collect())
+}
+
 impl From<ms_codec::Error> for CliError {
     /// SPEC §6.1.1 dispatch table.
     fn from(e: ms_codec::Error) -> Self {
         match e {
+            // A checksum that fails on a string with another prefix (a valid md1 or mk1 card):
+            // the prefix is the fault. The checksum text would call the card damaged and send the
+            // holder to `ms repair`, which refuses such a string with this same error.
+            ms_codec::Error::Codex32(ms_codec::codex32::Error::InvalidChecksum {
+                string, ..
+            }) if other_prefix(&string).is_some() => ms_codec::Error::WrongHrp {
+                got: other_prefix(&string).unwrap_or_default(),
+            }
+            .into(),
             ms_codec::Error::Codex32(c) => CliError::Codex32(c),
             ms_codec::Error::MnemUnknownLanguage(code) => CliError::FormatViolation {
                 underlying_kind: "MnemUnknownLanguage",
@@ -217,7 +323,11 @@ impl From<ms_codec::Error> for CliError {
             },
             ms_codec::Error::WrongHrp { got } => CliError::FormatViolation {
                 underlying_kind: "WrongHrp",
-                message: format!("wrong HRP: got {:?}, expected \"ms\"", got),
+                message: if got.is_empty() {
+                    "wrong HRP: the string does not begin with \"ms1\"".to_string()
+                } else {
+                    format!("wrong HRP: got {:?}, expected \"ms\"", got)
+                },
                 details: Some(json!({ "got": got })),
             },
             ms_codec::Error::ThresholdNotZero { got } => CliError::FormatViolation {
@@ -244,7 +354,7 @@ impl From<ms_codec::Error> for CliError {
             ms_codec::Error::UnknownTag { got } => CliError::FormatViolation {
                 underlying_kind: "UnknownTag",
                 message: format!(
-                    "unknown tag {:?}; not a member of RESERVED_TAG_TABLE",
+                    "unknown tag {:?}: this ms reads \"entr\" and \"hash\"",
                     std::str::from_utf8(&got).unwrap_or("<non-utf8>")
                 ),
                 details: Some(json!({
@@ -413,6 +523,13 @@ mod tests {
             (CliError::Bip39(bip39::Error::BadWordCount(0)), x::INVALID),
             (CliError::Bip39Capital(1), x::INVALID),
             (
+                CliError::Bip39CardLanguage {
+                    word: 1,
+                    language: "french",
+                },
+                x::INVALID,
+            ),
+            (
                 CliError::Codex32(ms_codec::codex32::Error::InvalidChar('!')),
                 x::INVALID,
             ),
@@ -474,6 +591,7 @@ mod tests {
             CliError::StdoutIsOut(_) => x::REFUSED,
             CliError::Bip39(_) => x::INVALID,
             CliError::Bip39Capital(_) => x::INVALID,
+            CliError::Bip39CardLanguage { .. } => x::INVALID,
             CliError::Codex32(_) => x::INVALID,
             CliError::UnexpectedStringLength { .. } => x::INVALID,
             CliError::PayloadLengthMismatch { .. } => x::INVALID,

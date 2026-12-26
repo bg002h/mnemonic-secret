@@ -80,8 +80,8 @@ pub fn prompt_if_terminal(is_tty: bool, stderr: &mut impl std::io::Write) {
 /// canonical mode: on `read_to_end` the tool sat there after Enter and only
 /// Ctrl-D finished it, so the one prompt that exists to prevent a hang
 /// instructed the action that could not end it (post-impl review I-1, measured
-/// on a real pty). Nothing is lost by stopping at the newline: the phrase rule
-/// refuses a phrase containing `\n` as a non-printable byte anyway.
+/// on a real pty). What stands after that newline is read by [`read_phrase_stdin`]
+/// and refused, as the phrase rule refuses a `\n` from a pipe.
 ///
 /// On a PIPE the read stays `read_to_end`, so a phrase file with no trailing
 /// newline still arrives whole and the byte-verbatim rule is unchanged.
@@ -108,7 +108,20 @@ pub fn read_phrase_stdin() -> Result<Zeroizing<Vec<u8>>> {
     let stdin = std::io::stdin();
     let is_tty = stdin.is_terminal();
     prompt_if_terminal(is_tty, &mut std::io::stderr().lock());
-    read_phrase_from(is_tty, &mut stdin.lock())
+    let phrase = read_phrase_from(is_tty, &mut stdin.lock())?;
+    if is_tty {
+        // The rest of a paste would go to the shell as a command, and into its history.
+        let more = crate::passphrase_input::drain_pending_input();
+        // Empty lines alone (a second Enter, a file with CR LF line ends) are no second line.
+        if more.iter().any(|b| !matches!(b, b'\r' | b'\n')) {
+            let lines = crate::passphrase_input::line_count(&more);
+            return Err(CliError::BadInput(format!(
+                "the hashlock phrase is one line, and {lines} more line(s) came after it (not run \
+                 and not used). Nothing was derived: run this again and give the phrase as one line."
+            )));
+        }
+    }
+    Ok(phrase)
 }
 
 /// The rule. Order matters and is the spec's: empty, printable ASCII,

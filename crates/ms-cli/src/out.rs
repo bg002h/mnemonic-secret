@@ -3,9 +3,9 @@
 //! Measured before P2: `git grep -n 'fs::write\|OpenOptions\|set_permissions\|0o600\|0o077\|0o044\|st_mode'`
 //! scoped to `crates/` returned **zero hits**, and `ms encode > backup.txt` under
 //! the default umask 022 creates **0644** holding an `ms1` that decodes to the
-//! seed. `--out` is the answer, and it is deliberately the ONLY place a mode is
-//! decided: P2 builds no stdout mode gate at all (§6, first bullet; F-281 carries
-//! whether `ms` should ever have one, as an operator ruling).
+//! seed. `--out` is the answer, and it is the ONLY place a mode is decided: a secret
+//! on a stdout file that others have rights to is warned about (`advisory.rs`), never
+//! refused, and the file's mode is left alone.
 //!
 //! The write itself is the shared crate's [`mnemonic_io_lib::write::write_private`],
 //! adopted rather than reimplemented. Since mnemonic-io-lib 0.1.3 it writes the new
@@ -503,6 +503,7 @@ pub(crate) fn write_artifact_create_new(
         remove_partial(path, &f);
         return Err(write_failure(path, &e, &Before::Absent));
     }
+    folder_rights_notice(path);
     Ok(())
 }
 
@@ -605,6 +606,18 @@ fn is_controlling_terminal(path: &Path) -> bool {
     }
 }
 
+/// Printed after a write where `ms` cannot give a file owner-only rights (Windows).
+fn folder_rights_notice(path: &Path) {
+    use std::io::Write;
+    if cfg!(not(unix)) {
+        let name = shell_word(path).unwrap_or_else(|| "the --out file".to_string());
+        let _ = writeln!(
+            std::io::stderr(),
+            "note: on Windows, {name} has the rights of its folder, not owner-only ones: keep it in a folder that only you can open."
+        );
+    }
+}
+
 /// §6j J8 (D7): the line printed after a successful write over an existing file.
 fn replaced_notice(path: &Path) {
     use std::io::Write;
@@ -635,6 +648,9 @@ pub(crate) fn write_artifact(path: &std::path::Path, body: &str) -> Result<()> {
     let replaced = classify(path) == Exists::Present && matches!(before, Before::Regular(_));
     mnemonic_io_lib::write::write_private(path, body.as_bytes())
         .map_err(|e| write_failure(path, &e, &before))?;
+    if classify(path) != Exists::Stream {
+        folder_rights_notice(path);
+    }
     if replaced {
         replaced_notice(path);
     }

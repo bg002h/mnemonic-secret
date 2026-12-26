@@ -20,7 +20,7 @@
 // (4) `from_unchecksummed_string` appends a correct checksum in the input's
 // case and refuses a completed length `from_string` would refuse (bh-ms-I2,
 // design/FIX_bughunt1119_ms_codex32_ctors.md; upstream appended the raw
-// residue in lower case). It is not an encoding path: no ms-codec code calls it.
+// residue in lower case). `shares.rs` completes the defining shares with it.
 //
 // (5) a hand-rolled redacting `Debug` on `Error` (ms-codex32-error-debug-full-string):
 // String fields show length only and raw input characters are withheld.

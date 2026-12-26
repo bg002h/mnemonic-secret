@@ -13,8 +13,8 @@ use ms_codec::{InspectKind, InspectReport};
 use serde_json::to_string;
 use zeroize::Zeroizing;
 
-use crate::advisory::{emit_output_class_advisory, OutputClass};
-use crate::error::Result;
+use crate::advisory::{emit_output_class_advisory, warn_card_bits, OutputClass};
+use crate::error::{CliError, Result};
 use crate::exit_code;
 use crate::format::{InspectJson, InspectReportJson};
 use crate::parse::{read_input, Source};
@@ -22,15 +22,11 @@ use crate::parse::{read_input, Source};
 /// `ms inspect` arguments.
 #[derive(Args, Debug)]
 pub struct InspectArgs {
-    /// Proceed even though secret material is on argv.
+    /// Proceed even though secret material is on the command line.
     ///
-    /// **Read off RAW argv before the parser, and it is a CHANNEL rather than a
-    /// flag** (§6d): the admitted value is replaced by `-` and routed to the
-    /// verb through a side channel, so it is never handed back to clap. It is
-    /// declared here so `--help` documents it, and destructured nowhere --
-    /// consulting it after parsing would be a decision reached too late.
-    ///
-    /// For a single-user air-gapped box, or an amnesic Tails session.
+    /// Other programs can read a command line while `ms` runs (`ps`, /proc), and the shell
+    /// keeps it in its history. For a single-user air-gapped box, or an amnesic Tails session.
+    // Read off raw argv by the guard, before clap; never consulted after parsing.
     #[arg(long)]
     pub allow_argv_secret: bool,
 
@@ -39,9 +35,8 @@ pub struct InspectArgs {
 
     /// Read the ms1 string from FILE instead of argv or stdin. `-` reads stdin; a file named `-` is `./-`.
     ///
-    /// A named file leaves stdin free. Argv is public (/proc, `ps`, shell
-    /// history), and before P2 `-` was the only alternative, so two private
-    /// values could not be supplied in one invocation.
+    /// A named file leaves stdin free for a second private value. The command line is public
+    /// (/proc, `ps`, shell history).
     #[arg(long = "in", value_name = "FILE", conflicts_with = "ms1")]
     pub in_path: Option<std::path::PathBuf>,
 
@@ -83,6 +78,16 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     }
 
     let (would_decode, reasons) = analyze(&report, ms1.len());
+    // Only a card that this `ms` reads is judged by its left-over bits.
+    if would_decode {
+        warn_card_bits(&mut std::io::stderr().lock(), report.leftover_bits);
+    } else if let Err(e) = ms_codec::decode(&ms1) {
+        if let Some(foreign) = crate::error::foreign_codex32(&ms1, &e) {
+            eprintln!("note: {}", foreign.message());
+        } else if CliError::from(e).may_be_newer() {
+            eprintln!("{}", crate::error::NEWER_NOTE);
+        }
+    }
 
     if args.json {
         emit_json(&report, would_decode, &reasons)?;
@@ -412,6 +417,7 @@ fn emit_json(report: &InspectReport, would_decode: bool, reasons: &[&'static str
             checksum_valid: report.checksum_valid,
             kind: report.kind.as_str().to_string(),
             language: language_name,
+            leftover_bits_zero: would_decode.then_some(report.leftover_bits == 0),
         },
         would_decode,
         failure_reasons: reasons.to_vec(),

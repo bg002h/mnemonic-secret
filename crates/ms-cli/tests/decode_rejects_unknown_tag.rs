@@ -2,7 +2,7 @@
 //!
 //! Plan task 4.10 reviewer brief flagged this as a missing test. "wxyz" is
 //! codex32-alphabet-valid (w/x/y/z all in qpzry9x8gf2tvdw0s3jn54khce6mua7l)
-//! but NOT in RESERVED_TAG_TABLE. Decode should fire UnknownTag
+//! but none that ms knows. Decode should fire UnknownTag
 //! (FormatViolation -> exit 2).
 
 use assert_cmd::Command;

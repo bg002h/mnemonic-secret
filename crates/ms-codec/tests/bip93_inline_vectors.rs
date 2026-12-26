@@ -1,11 +1,12 @@
-//! BIP-93 §Test Vectors — full inline corpus pin.
+//! BIP-93 §Test Vectors — full inline corpus pin of the text before 2026-08-26. The vectors of the
+//! text since then are in `bip93_present_vectors.rs`.
 //!
 //! ms-codec consumes the BIP-93 codex32 wire format via Andrew
 //! Poelstra's `codex32 = "=0.1.0"` crate (exact-pinned). The
 //! existing `bip93_cross_format.rs` byte-pins §93.4 only; everything
 //! else (§93.1–.3, §93.5, the 64-entry invalid corpus) was
-//! transitively delegated to `rust-codex32`. This file closes the
-//! upstream-drift surface for all of §Test Vectors.
+//! transitively delegated to `rust-codex32`. This file pins all of them
+//! for the vendored copy.
 //!
 //! For each valid vector (§93.1–.5), this file asserts:
 //!

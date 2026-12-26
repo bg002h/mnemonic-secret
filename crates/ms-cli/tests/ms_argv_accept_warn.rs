@@ -55,7 +55,7 @@ fn run(args: &[&str]) -> Run {
 /// `W(n, L)`: the taken warning line.
 fn w(n: usize, l: usize) -> String {
     format!(
-        "warning: argument {n} ({l} characters) looks like a secret (an ms1 share); it is now \
+        "warning: argument {n} ({l} characters) looks like a secret (an ms1 card or share); it is now \
          in your shell history. It was taken as ms1 input.\n"
     )
 }
@@ -63,7 +63,7 @@ fn w(n: usize, l: usize) -> String {
 /// `Wn(n, L)`: the not-taken warning line.
 fn wn(n: usize, l: usize) -> String {
     format!(
-        "warning: argument {n} ({l} characters) looks like a secret (an ms1 share); it is now \
+        "warning: argument {n} ({l} characters) looks like a secret (an ms1 card or share); it is now \
          in your shell history. It was not taken as ms1 input; the channel below names what \
          reads it.\n"
     )

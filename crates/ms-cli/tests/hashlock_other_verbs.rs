@@ -106,14 +106,14 @@ fn decode_json_carries_kind_and_digest() {
         4,
         "one digest per kind: {v}"
     );
-    // FIVE SINCE F-534: the three above plus digest_kind and digests_by_kind.
+    // FIVE SINCE F-534: the three above plus digest_kind and digests_by_kind; and schema_version.
     // `digest` is RETAINED rather than replaced, because a consumer parsing
     // this object predates the other three kinds and removing the key would
     // break it for a reason it cannot see.
     assert_eq!(
         v.as_object().unwrap().len(),
-        5,
-        "exactly kind, preimage_hex, digest, digest_kind, digests_by_kind: {v}"
+        6,
+        "exactly schema_version, kind, preimage_hex, digest, digest_kind, digests_by_kind: {v}"
     );
 }
 
