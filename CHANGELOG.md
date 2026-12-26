@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`ms hashlock` names a space nobody can see.** For a typed phrase with a space at an end, or two in a row, it prints a warning (under `--json --no-engraving-card` it is a second entry of `warnings`). Every byte of the phrase still counts, and the digest is the same as before.
 - **`ms derive` says when a BIP-39 passphrase was used**, and to compare `master_fingerprint` with the recorded one, because a mistyped passphrase gives another valid wallet. `--json` has a new field `passphrase_used` (true or false; false for an empty one). No key changes.
 - **The refusal of a secret on the command line names the options that its ways out leave out** (`--kind`, `--origin-path`, `--passphrase @env:VAR` and others), so that the line it prints, run with them, gives what was asked for.
+- **A secret written to a file that others have rights to is warned about.** When stdout is a regular file with any permission for group or others, every verb that prints a secret there says so with the mode it finds: `WARNING: stdout is a file of mode 0644 …`. The output is written and the exit code is the same; `ms` does not change the file's mode.
 
 ### The format
 

@@ -3,9 +3,9 @@
 //! Measured before P2: `git grep -n 'fs::write\|OpenOptions\|set_permissions\|0o600\|0o077\|0o044\|st_mode'`
 //! scoped to `crates/` returned **zero hits**, and `ms encode > backup.txt` under
 //! the default umask 022 creates **0644** holding an `ms1` that decodes to the
-//! seed. `--out` is the answer, and it is deliberately the ONLY place a mode is
-//! decided: P2 builds no stdout mode gate at all (§6, first bullet; F-281 carries
-//! whether `ms` should ever have one, as an operator ruling).
+//! seed. `--out` is the answer, and it is the ONLY place a mode is decided: a secret
+//! on a stdout file that others have rights to is warned about (`advisory.rs`), never
+//! refused, and the file's mode is left alone.
 //!
 //! The write itself is the shared crate's [`mnemonic_io_lib::write::write_private`],
 //! adopted rather than reimplemented. Since mnemonic-io-lib 0.1.3 it writes the new

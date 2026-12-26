@@ -12,9 +12,9 @@
 //! | declined | why, for `ms` |
 //! | --- | --- |
 //! | `exit::write_block` | its `Terminal` arm refuses unconditionally, and §6e's retraction FORBIDS `ms` that refusal by name — refusing a terminal directs the operator to `--out FILE`, which they must then read to hand-engrave, so *"a screen-only exposure becomes a screen exposure plus a disk artifact"* |
-//! | `exit::WriteBlock` | goes with it: `Terminal(PayloadKind)` would be unconstructible and `WorldReadable(u32)` unreachable, because P2 builds no stdout mode gate |
-//! | `channel::destination` | `ms` has nothing to MAP the non-`File` arms onto. `mt` adopted it because it has a world-readable-stdout gate and a terminal policy; `ms` has neither, so `--out` needs only `Option::is_some` |
-//! | `fd::stdout_mode` | exists to feed a stdout gate, and P2 builds none |
+//! | `exit::WriteBlock` | goes with it: `Terminal(PayloadKind)` would be unconstructible and `WorldReadable(u32)` unreachable, because `ms` refuses no stdout for its mode |
+//! | `channel::destination` | `ms` has nothing to MAP the non-`File` arms onto. `mt` adopted it because it has a world-readable-stdout gate and a terminal policy; `ms` warns (`sink::stdout_file_mode`) and refuses neither, so `--out` needs only `Option::is_some` |
+//! | `fd::stdout_mode` | it answers for a FIFO too, and the ruling for `ms` is a regular file only |
 //! | `observation::PayloadKind` | `ms` already carries a **superset**: `OutputClass` has three variants and `ms` uses two. A watch-only account xpub is not `CarriesNoSecret`, documented as *"measured to hold nothing: a 65,536-byte fill image"* |
 //! | `records::split_record_stream` | it strips nothing, and `read_shares` strips display separators per line — swapping it in loses the grouped-card re-ingest, which is the whole point of a share typed back off metal |
 //! | `records::no_records_guard` | its message advises *"pass them on argv, with --in, or on stdin"*, and after P2 `ms` REFUSES argv. It would print advice this phase exists to make unfollowable |
@@ -72,16 +72,11 @@ fn a_terminal_destination_is_still_permitted() {
     );
 }
 
-/// **`ms` has no stdout mode gate, and P2 gives it none.** Writing the artifact
-/// to a world-readable file still exits 0. A gate smuggled in — refusal OR
-/// warning — goes RED here.
-///
-/// This is the one decline that is a live funds-safety question rather than a
-/// settled one, and it is filed rather than argued: F-281 asks whether `ms`
-/// should gate a world-readable stdout at all, with F-275's `mt decode`
-/// precedent (warn-and-proceed, not refusal) attached.
+/// **`ms` refuses no stdout for its mode.** Writing the artifact to a world-readable
+/// file exits 0 and says so (ruled 2026-12-25, F-281: a warning, no refusal). A refusal
+/// goes RED here; the warning's rows are in `stdout_file_mode.rs`.
 #[test]
-fn a_world_readable_stdout_is_still_permitted() {
+fn a_world_readable_stdout_is_warned_about_and_still_permitted() {
     let dir = tempfile::tempdir().unwrap();
     let seed = seed_file(dir.path());
     let target = dir.path().join("backup.txt");
@@ -100,8 +95,7 @@ fn a_world_readable_stdout_is_still_permitted() {
     assert_eq!(
         out.status.code(),
         Some(0),
-        "a 0644 stdout must NOT be refused: P2 builds no stdout mode gate. \
-         stderr:\n{}",
+        "a 0644 stdout must NOT be refused. stderr:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
@@ -110,9 +104,8 @@ fn a_world_readable_stdout_is_still_permitted() {
     );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        !err.to_lowercase().contains("world-readable") && !err.contains("0644"),
-        "not even a WARNING: §7's P2 row enumerates this phase's content and lists \
-         none. F-281 carries the question. Got:\n{err}"
+        err.contains("WARNING: stdout is a file of mode 0644 "),
+        "and the holder is told. Got:\n{err}"
     );
 }
 

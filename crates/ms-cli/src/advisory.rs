@@ -104,9 +104,26 @@ pub fn emit_output_class_advisory<W: std::io::Write>(
 ) {
     let on_terminal =
         matches!(class, OutputClass::PrivateKeyMaterial) && crate::sink::stdout_is_terminal();
+    // First, so that the class line stays the last line on stderr.
+    if matches!(class, OutputClass::PrivateKeyMaterial) {
+        if let Some(mode) = crate::sink::stdout_file_mode().filter(|m| m & 0o077 != 0) {
+            let _ = writeln!(stderr, "{}", stdout_mode_warning(mode, offers_out_file));
+        }
+    }
     let _ = writeln!(
         stderr,
         "{}",
         advisory_line(class, offers_out_file, on_terminal)
     );
+}
+
+/// A secret went into a regular file that is not its owner's alone: a warning, never a refusal
+/// (ruled 2026-12-25, F-281). `ms` does not change the mode of a file the shell opened.
+fn stdout_mode_warning(mode: u32, offers_out_file: bool) -> String {
+    format!(
+        "WARNING: stdout is a file of mode {mode:04o} \u{2014} its permissions grant access to \
+         group or others, and this output is the secret itself. Take the rights away \
+         (chmod 600 FILE){}.",
+        if offers_out_file { " or use --out" } else { "" }
+    )
 }
