@@ -7,7 +7,8 @@ use ms_codec::consts::{
     VALID_STR_LENGTHS,
 };
 use ms_codec::{
-    combine_shares, combine_shares_with_leftover_bits, decode, leftover_bits, Payload, Result, Tag,
+    combine_shares, combine_shares_with_leftover_bits, decode, decode_with_correction,
+    leftover_bits, Payload, Result, Tag,
 };
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -145,6 +146,44 @@ fn the_tables_are_those_of_the_program() {
         assert_eq!(row[1], MNEM_LANGUAGE_NAMES[i]);
         assert_eq!(row[2], format!("{}.txt", row[1].replace('-', "_")));
     }
+}
+
+/// The numbers in the sentences: the alphabet of section 1, the constant and the bounds of section 3.
+#[test]
+fn the_sentences_name_the_numbers_of_the_program() {
+    let spec = text(NAME);
+    let row = spec
+        .split("counted from 0:\n\n    ")
+        .nth(1)
+        .and_then(|s| s.lines().next())
+        .expect("the alphabet");
+    assert_eq!(row.len(), 32);
+    for (value, c) in row.chars().enumerate() {
+        assert_eq!(Fe::from_char(c).unwrap().to_u8() as usize, value, "{c}");
+    }
+    // The reader's own constant is held by `the_reader_in_the_text_reads_the_examples`.
+    let target = spec
+        .split("TARGET = ")
+        .nth(1)
+        .and_then(|s| s.lines().next())
+        .expect("the constant");
+    assert!(spec.contains(&format!("must give `{target}`")), "{target}");
+
+    let bounds = "puts up to 4 wrong characters right, or fills up to 8 unreadable characters";
+    assert!(spec.contains(bounds), "{NAME} does not say: {bounds}");
+    let plate = &plates(&table(EXAMPLES)[0][0])[0];
+    let damaged = |n: usize, mark: Option<char>| -> String {
+        let at = |i: usize| i >= 10 && (i - 10) % 4 == 0 && (i - 10) / 4 < n;
+        let other = |c: char| if c == 'q' { 'p' } else { 'q' };
+        let put = |(i, c)| if at(i) { mark.unwrap_or(other(c)) } else { c };
+        plate.chars().enumerate().map(put).collect()
+    };
+    let mended = |s: String| decode_with_correction(&s).map(|(_, p, _)| p).ok();
+    let whole = decode(plate).map(|(_, p)| p).ok();
+    assert_eq!(mended(damaged(4, None)), whole);
+    assert_ne!(mended(damaged(5, None)), whole);
+    assert_eq!(mended(damaged(8, Some('?'))), whole);
+    assert_ne!(mended(damaged(9, Some('?'))), whole);
 }
 
 #[test]

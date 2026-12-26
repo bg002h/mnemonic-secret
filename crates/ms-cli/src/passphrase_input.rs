@@ -203,6 +203,11 @@ mod echo_signal {
         }
     }
 
+    /// Is a prompt's mode, with its handlers, in force?
+    pub(super) fn armed() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+    }
+
     /// Install the handlers; returns the previous actions.
     ///
     /// # Safety
@@ -328,8 +333,8 @@ impl Drop for EchoOff {
 
 /// F-687c (operator ruling 2026-09-25: "Yes to the paste question but print
 /// what was dropped on stderr"). On the TERMINAL path only, after the
-/// prompted line is read and while the prompt's mode (echo off, signal
-/// handlers armed) is still in force: read whatever input is already
+/// prompted line is read and, at a prompt with the echo off, while its mode
+/// and signal handlers are still in force: read whatever input is already
 /// pending, so a multi-line paste or type-ahead is not left for the shell to
 /// run (and record in its history), and flush the input queue. What was read is
 /// returned; empty when nothing was pending.
@@ -337,9 +342,10 @@ impl Drop for EchoOff {
 /// The queue is read in non-canonical mode (`VMIN = 0`, `VTIME = 1`: each
 /// read waits at most 0.1 s), so a partial last line and input still arriving
 /// from a paste are both caught, and the read ends 0.1 s after input stops.
-/// `ISIG` stays on, so Ctrl-C during the drain is still handled by the armed
-/// handler, which restores the ORIGINAL mode. The prompt's mode is restored
-/// before returning; `EchoOff`'s drop then restores the original.
+/// `ISIG` stays on, so Ctrl-C during the drain is handled by the prompt's
+/// handler, which restores the ORIGINAL mode; where the prompt armed none (a
+/// phrase read with the echo on), the drain arms it for itself. The prompt's
+/// mode is restored before returning; `EchoOff`'s drop then restores the original.
 #[cfg(unix)]
 pub(crate) fn drain_pending_input() -> Zeroizing<Vec<u8>> {
     let mut got: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::new());
@@ -353,7 +359,11 @@ pub(crate) fn drain_pending_input() -> Zeroizing<Vec<u8>> {
         raw.c_lflag &= !libc::ICANON;
         raw.c_cc[libc::VMIN] = 0;
         raw.c_cc[libc::VTIME] = 1;
+        let own = (!echo_signal::armed()).then(|| echo_signal::arm(0, &prompt_mode));
         if libc::tcsetattr(0, libc::TCSANOW, &raw) != 0 {
+            if let Some(old) = &own {
+                echo_signal::disarm(old);
+            }
             return got;
         }
         let mut chunk = [0u8; 256];
@@ -375,6 +385,9 @@ pub(crate) fn drain_pending_input() -> Zeroizing<Vec<u8>> {
         libc::tcflush(0, libc::TCIFLUSH);
         chunk.iter_mut().for_each(|b| *b = 0);
         libc::tcsetattr(0, libc::TCSANOW, &prompt_mode);
+        if let Some(old) = &own {
+            echo_signal::disarm(old);
+        }
     }
     got
 }

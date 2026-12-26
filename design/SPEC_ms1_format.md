@@ -24,7 +24,7 @@ A string is all lower case or all upper case, never both. Spaces, hyphens and co
 
 Write each content character as its value in 5 bits, highest bit first, and cut the row of bits into bytes. Up to 4 bits are left over at the end.
 
-A writer MUST write the left-over bits as 0 in a single, and in the secret of a share set. On a share they are random. A reader reads the plate whatever they are, and says so when they are not 0 in a single or in the recovered secret: another program made the plate, a correction went wrong, or shares of two sets were mixed. `ms decode`, `ms inspect`, `ms verify` and `ms combine` say it on standard error, and `ms inspect --json` has the field `leftover_bits_zero`.
+A writer MUST write the left-over bits as 0 in a single, and in the secret of a share set. On a share they are random. A reader reads the plate whatever they are, and says so when they are not 0 in a single or in the recovered secret: another program made the plate, a correction went wrong, or shares of two sets were mixed. `ms decode`, `ms inspect`, `ms verify`, `ms repair`, `ms derive`, `ms hashlock` and `ms combine` say it on standard error, and `ms inspect --json` has the field `leftover_bits_zero`.
 
 The top 5 bits of the first byte are the version, the low 3 bits are the kind. This text is version 0. A reader refuses every other version, and every kind that is not in this table.
 

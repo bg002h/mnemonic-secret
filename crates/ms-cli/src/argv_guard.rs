@@ -129,6 +129,47 @@ fn is_channel(flag: &str, raw: &str) -> bool {
     }
 }
 
+/// Is `raw`, the value of a secret flag other than `--passphrase`, `@env:` with the name of a
+/// variable after it? No such flag reads one. Any other text after `@env:` may be the secret.
+fn names_a_variable(flag: &str, raw: &str) -> bool {
+    let name = raw.strip_prefix(crate::passphrase_input::ENV_PREFIX);
+    flag != "--passphrase"
+        && name.is_some_and(|n| {
+            !n.starts_with(|c: char| c.is_ascii_digit())
+                && !n.is_empty()
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+/// The first secret flag other than `--passphrase` whose value begins with `@env:`, as the usage
+/// error to print (exit 64): no variable is read, and the text is not taken as the secret.
+/// Asked only where no secret stands on the command line, or where `--allow-argv-secret` admits it.
+fn env_on_a_flag_that_reads_none(argv: &[String]) -> Option<String> {
+    argv.iter().enumerate().skip(1).find_map(|(i, token)| {
+        let (name, at, value) = match token.split_once('=') {
+            Some((name, value)) => (name, i, value),
+            None => (token.as_str(), i + 1, argv.get(i + 1)?.as_str()),
+        };
+        let name = name.trim().to_ascii_lowercase();
+        let flag = SECRET_FLAGS
+            .iter()
+            .find(|f| **f == name && **f != "--passphrase")?;
+        if !value.starts_with(crate::passphrase_input::ENV_PREFIX) {
+            return None;
+        }
+        let (surface, _) = argv_surface(argv);
+        let verb = surface.strip_prefix("ms ").unwrap_or("encode");
+        let channels = channels_and_left_out(argv, verb, flag_class(flag), false);
+        Some(format!(
+            "{flag} reads no environment variable; only --passphrase does. Argument {at} on ARGV \
+             (arguments count from 0, and 0 is `ms` itself) begins with `@env:`, and it was not \
+             used. Nothing was read and nothing was written.\n      \
+             Use a private channel instead:\n      \
+             {channels}"
+        ))
+    })
+}
+
 /// Every string a token could plausibly BE, normalised for classification.
 ///
 /// **Neither trimming nor case-folding is optional.** ` ms1…`, `ms1…` and an
@@ -560,6 +601,9 @@ fn record_plan(
 pub fn decide(argv: &[String]) -> Decision {
     let toks = ms1_tokens(argv);
     if override_applies(argv) {
+        if let Some(msg) = env_on_a_flag_that_reads_none(argv) {
+            return Decision::Usage(msg);
+        }
         return match substitute_with(argv, false) {
             Ok((v, sub_of)) => {
                 record_plan(argv, &v, toks, &sub_of);
@@ -574,6 +618,9 @@ pub fn decide(argv: &[String]) -> Decision {
         None if first_word_run(argv).is_some() => {
             let (a, b) = first_word_run(argv).unwrap_or_default();
             Decision::Refuse(refusal_run(argv, a, b))
+        }
+        None if env_on_a_flag_that_reads_none(argv).is_some() => {
+            Decision::Usage(env_on_a_flag_that_reads_none(argv).unwrap_or_default())
         }
         None if toks.is_empty() => Decision::Proceed(argv.to_vec()),
         None => match substitute_with(argv, true) {
@@ -981,7 +1028,10 @@ fn find_argv_material(
         let whole = token.trim().to_ascii_lowercase();
         if SECRET_FLAGS.contains(&whole.as_str()) {
             if let Some(value) = argv.get(i + 1) {
-                if !skip.contains(&(i + 1)) && !is_channel(&whole, value) {
+                if !skip.contains(&(i + 1))
+                    && !is_channel(&whole, value)
+                    && !names_a_variable(&whole, value)
+                {
                     return Some((i + 1, flag_class(&whole)));
                 }
             }
@@ -992,7 +1042,7 @@ fn find_argv_material(
                 // The value is everything after the FIRST `=`; a value that
                 // itself contains `=` is still one value.
                 let exact = token.split_once('=').map(|(_, r)| r).unwrap_or("");
-                if !is_channel(lhs, exact) {
+                if !is_channel(lhs, exact) && !names_a_variable(lhs, exact) {
                     return Some((i, flag_class(lhs)));
                 }
                 continue;
@@ -1191,6 +1241,18 @@ fn refusal_run(argv: &[String], first: usize, last: usize) -> String {
     )
 }
 
+/// The lines of [`private_channels`], then the options they leave out.
+fn channels_and_left_out(argv: &[String], verb: &str, class: &str, value_is_ms1: bool) -> String {
+    let channels = private_channels(verb, class, value_is_ms1);
+    // Nothing is left out where the verb has no channel for this material.
+    let left_out = if channels.contains("has no channel for") {
+        String::new()
+    } else {
+        left_out_line(argv)
+    };
+    channels + &left_out
+}
+
 fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> String {
     let (surface, allowlisted) = argv_surface(argv);
     let verb = surface.strip_prefix("ms ").unwrap_or("encode").to_string();
@@ -1204,13 +1266,7 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
             holds_ms1(v)
         })
         .unwrap_or(false);
-    let channels = private_channels(&verb, class, value_is_ms1);
-    // Nothing is left out where the verb has no channel for this material.
-    let left_out = if channels.contains("has no channel for") {
-        String::new()
-    } else {
-        left_out_line(argv)
-    };
+    let channels = channels_and_left_out(argv, &verb, class, value_is_ms1);
     let breadth = if allowlisted {
         String::new()
     } else {
@@ -1225,7 +1281,7 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
          ALREADY written the line to its history. If other people have accounts \
          here, treat the secret as seen.\n      \
          Use a private channel instead:\n      \
-         {channels}{left_out}\n\n      \
+         {channels}\n\n      \
          {purge}\n      \
          {breadth}\
          If argv is safe where you are -- a single-user air-gapped box, an \

@@ -112,7 +112,8 @@ pub fn read_phrase_stdin() -> Result<Zeroizing<Vec<u8>>> {
     if is_tty {
         // The rest of a paste would go to the shell as a command, and into its history.
         let more = crate::passphrase_input::drain_pending_input();
-        if !more.is_empty() {
+        // Empty lines alone (a second Enter, a file with CR LF line ends) are no second line.
+        if more.iter().any(|b| !matches!(b, b'\r' | b'\n')) {
             let lines = crate::passphrase_input::line_count(&more);
             return Err(CliError::BadInput(format!(
                 "the hashlock phrase is one line, and {lines} more line(s) came after it (not run \

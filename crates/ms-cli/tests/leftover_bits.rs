@@ -1,6 +1,6 @@
 //! The bits left over after the last whole byte of a card (design/SPEC_ms1_format.md, section 2):
-//! `ms` writes 0; `decode`, `inspect`, `verify` and `combine` read every value and say on stderr
-//! when it is not 0. Test patterns only; cards go in on stdin.
+//! `ms` writes 0; `decode`, `inspect`, `verify`, `repair`, `derive`, `hashlock` and `combine` read
+//! every value and say on stderr when it is not 0. Test patterns only; cards go in on stdin.
 
 use assert_cmd::Command;
 use ms_codec::codex32::{Codex32String, Fe};
@@ -92,9 +92,20 @@ fn every_value_of_the_left_over_bits_is_read_as_before_and_named() {
             &["decode", "-"][..],
             &["decode", "-", "--json"],
             &["inspect", "-"],
+            &["repair", "--ms1", "-"],
+            &["repair", "--ms1", "-", "--json"],
         ];
-        if !hash {
+        if hash {
+            verbs.extend([
+                &["hashlock", "-", "--kind", "hash160"][..],
+                &["hashlock", "-", "--json"],
+            ]);
+        } else {
             verbs.extend([&["verify", "-"][..], &["verify", "-", "--json"]]);
+            verbs.extend([
+                &["derive", "-"][..],
+                &["derive", "-", "--origin-path", "bip84", "--json"],
+            ]);
         }
         let to = [&["combine", "-", "--to", "entropy"][..], &["combine", "-"]];
         let want: Vec<Output> = verbs.iter().map(|v| ms(v, &card)).collect();
@@ -108,7 +119,9 @@ fn every_value_of_the_left_over_bits_is_read_as_before_and_named() {
             for (verb, want) in verbs.iter().zip(&want) {
                 let o = ms(verb, &odd);
                 assert_eq!(o.status.code(), Some(0), "{verb:?} {odd}: {}", err_s(&o));
-                assert_eq!(without(&out_s(&o), &odd), without(&out_s(want), &card));
+                // `hashlock --json` names the card that `ms` writes for the preimage.
+                let got = without(&without(&out_s(&o), &odd), &card);
+                assert_eq!(got, without(&out_s(want), &card));
                 assert_eq!(count(&o, CARD_WARNING), 1, "{verb:?} {odd}: {}", err_s(&o));
             }
             let shares = two_shares(&odd);
@@ -153,5 +166,32 @@ fn combine_to_ms1_writes_0_in_the_left_over_bits() {
         let odd = with_bits(&card, (1u8 << left) - 1);
         let o = ms(&["combine", "-", "--to", "ms1"], &two_shares(&odd));
         assert_eq!(out_s(&o), format!("{card}\n"));
+    }
+}
+
+/// `repair` says it for the card it gives, corrected or not; for a share, whose left-over bits are
+/// random, it says nothing.
+#[test]
+fn repair_names_the_left_over_bits_of_the_card_it_gives() {
+    let damaged = |card: &str| {
+        let new = if &card[20..21] == "q" { "p" } else { "q" };
+        format!("{}{new}{}", &card[..20], &card[21..])
+    };
+    for (card, left) in every_card() {
+        for bits in 0..1u8 << left {
+            let odd = with_bits(&card, bits);
+            let o = ms(&["repair", "--ms1", "-"], &damaged(&odd));
+            assert_eq!(o.status.code(), Some(20), "{odd}: {}", err_s(&o));
+            assert_eq!(out_s(&o).lines().last(), Some(&*odd));
+            let want = usize::from(bits != 0);
+            assert_eq!(count(&o, CARD_WARNING), want, "{odd}: {}", err_s(&o));
+        }
+        for share in two_shares(&card).lines() {
+            for text in [share.to_string(), damaged(share)] {
+                let o = ms(&["repair", "--ms1", "-"], &text);
+                assert!(matches!(o.status.code(), Some(0 | 20)), "{}", err_s(&o));
+                assert!(!err_s(&o).contains("left-over"), "{}", err_s(&o));
+            }
+        }
     }
 }

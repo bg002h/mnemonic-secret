@@ -122,3 +122,25 @@ fn inspect_names_a_bip93_seed_card() {
         "{err}"
     );
 }
+
+/// `ms combine` names a single among the shares, and sends only a card that has an ms1 length to
+/// `ms decode`: that verb refuses the seed card of another wallet program (BIP-93, test vector 1).
+#[test]
+fn a_single_among_shares_is_sent_to_decode_only_when_decode_reads_it() {
+    let card = CARD;
+    let (code, _, err) = ms(&["combine", "-"], card);
+    assert_eq!(code, Some(2), "{err}");
+    let note = "note: share 1 of 1 is a single card, not a share: `ms decode` reads it";
+    assert!(err.contains(note), "{err}");
+    assert_eq!(ms(&["decode"], card).0, Some(0));
+
+    let seed = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+    let (code, _, err) = ms(&["combine", "-"], seed);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(!err.contains("`ms decode` reads it"), "{err}");
+    assert!(
+        err.contains("note: share 1 of 1 is a single string, not a share\n"),
+        "{err}"
+    );
+    assert_eq!(ms(&["decode"], seed).0, Some(2));
+}

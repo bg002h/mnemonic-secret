@@ -78,15 +78,48 @@ pub fn set_non_dumpable() {
 
 /// How far below `main`'s frame [`wipe_stack`] reaches.
 const WIPED: usize = 256 * 1024;
+/// The same under a stack limit of less than two times [`WIPED`] (`ulimit -s`): the arguments and
+/// the environment take up to a quarter of the limit, and a wipe past its end would kill `ms`
+/// after its work, with another exit code.
+const WIPED_SMALL: usize = 32 * 1024;
 
 /// Zero the stack below the caller: what finished calls left there (entropy, a phrase, a preimage)
 /// is gone before the process ends. The caller's own frame and those above it are not touched, and
-/// a deeper call than [`WIPED`] bytes keeps its end.
+/// a deeper call than [`WIPED`] bytes ([`WIPED_SMALL`] under a small stack limit) keeps its end.
 #[inline(never)]
 pub fn wipe_stack() {
-    let mut below = [std::mem::MaybeUninit::<u8>::uninit(); WIPED];
+    if stack_limit() >= 2 * WIPED as u64 {
+        wipe::<WIPED>();
+    } else {
+        wipe::<WIPED_SMALL>();
+    }
+}
+
+/// The frame of this function is what is zeroed: nothing outside it is written.
+#[inline(never)]
+fn wipe<const N: usize>() {
+    let mut below = [std::mem::MaybeUninit::<u8>::uninit(); N];
     zeroize::Zeroize::zeroize(&mut below[..]);
     std::hint::black_box(&below);
+}
+
+/// The stack limit of the process in bytes; `u64::MAX` when there is none to ask for.
+#[cfg_attr(unix, allow(clippy::unnecessary_cast))]
+fn stack_limit() -> u64 {
+    #[cfg(unix)]
+    {
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit to the live local.
+        if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut lim) } == 0 {
+            return lim.rlim_cur as u64;
+        }
+        0
+    }
+    #[cfg(not(unix))]
+    u64::MAX
 }
 
 #[cfg(test)]

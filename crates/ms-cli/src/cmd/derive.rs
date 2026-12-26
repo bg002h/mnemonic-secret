@@ -490,6 +490,7 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
         } else {
             let ms1 = read_input(ms1_src)?;
             let (_tag, payload) = crate::error::decode_card(&ms1)?;
+            crate::advisory::warn_card_bits(&mut stderr, ms_codec::leftover_bits(&ms1)?);
             // H4: the WIRE language byte is authoritative for Payload::Mnem; a
             // --language-default fix would derive the WRONG fingerprint for a
             // non-English seed. The helper carries the disagreement note + the

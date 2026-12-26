@@ -262,6 +262,12 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
         );
     }
 
+    // On a share these bits are random, and a string that is not a card has no meaning for them.
+    if share.is_none() && not_a_card.is_none() {
+        let bits = ms_codec::leftover_bits(&corrected_chunk)?;
+        crate::advisory::warn_card_bits(&mut std::io::stderr().lock(), bits);
+    }
+
     let any_correction = reports.iter().any(|r| !r.corrected_positions.is_empty());
 
     // Cycle F (`ms1-repair-demote-to-candidate`) Option B demotion: a touched

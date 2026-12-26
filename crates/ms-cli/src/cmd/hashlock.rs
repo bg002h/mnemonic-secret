@@ -409,6 +409,8 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                     eprintln!("note: {BARE_ARGUMENT}");
                 }
             })?;
+            let bits = ms_codec::leftover_bits(&s)?;
+            crate::advisory::warn_card_bits(&mut std::io::stderr().lock(), bits);
             match payload.into_preimage() {
                 Some(x) => Ok(Derived { x, method: None, phrase_chars: None, unseen_space: false, source: "preimage supplied (ms1 plate)",
                     phrase: None, new_phrase: None }),

@@ -353,11 +353,12 @@ fn note_failing_checksums(shares: &[String]) {
                 drop(Zeroizing::new(corrected));
                 if fixes.is_empty() {
                     if share.as_bytes()[3] == b'0' {
-                        eprintln!(
-                            "note: share {} of {n} is a single card, not a share: `ms decode` \
-                             reads it",
-                            i + 1
-                        );
+                        // `ms decode` refuses a sound string without a card length.
+                        let what = match ms_codec::correct_checksum(share) {
+                            Ok(_) => "a single card, not a share: `ms decode` reads it",
+                            Err(_) => "a single string, not a share",
+                        };
+                        eprintln!("note: share {} of {n} is {what}", i + 1);
                         noted.push(i + 1);
                     }
                     continue;
