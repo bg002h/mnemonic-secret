@@ -1,5 +1,7 @@
 # `ms1` v0.1 Design Spec — Mnemonic Secret card
 
+> This is history. The format as it is now stands in [`SPEC_ms1_format.md`](./SPEC_ms1_format.md).
+
 **Status:** v0.1 wire format locked (entr-only after r6 amendment). Reference implementation: `crates/ms-codec/`.
 **Companion documents:**
 

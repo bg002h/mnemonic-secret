@@ -16,3 +16,5 @@
 # read by crates/ms-cli/tests/daybreak.rs (private_guidance_avoids_shell_file_examples): the root README
 # (crates/*/README.md are not docs-only paths: the + rule above covers top-level .md files only)
 - ^README\.md$
+# read by crates/ms-codec/tests/format_spec.rs: the text of the format, and the older texts that lead to it
+- ^design/SPEC_ms(1_format|_v0_1|_v0_2_kofn|_mnem_wordlist_language|_hashlock)\.md$

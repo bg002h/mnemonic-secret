@@ -2,7 +2,7 @@
 
 Reference implementation of the **ms1** backup format — an ms-specific envelope using the BIP-93 codex32 checksum and sharing scheme for **BIP-39 entropy** for steel-engravable backups with strong BCH error correction.
 
-**Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A generic BIP-93 master-seed importer cannot be assumed to decode the ms envelope. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.
+**Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error. The format is written down in [`design/SPEC_ms1_format.md`](https://github.com/bg002h/mnemonic-secret/blob/master/design/SPEC_ms1_format.md), with a small reader. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.
 
 ms1 is a Bitcoin self-custody backup format designed to engrave alongside sibling formats `mk1` (xpubs) and `md1` (descriptors). The encoded string self-checks for up to 8 character substitutions and self-corrects up to 4 — far stronger than BIP-39's own 4-bit checksum, which is too weak to localize errors on engraved media.
 
@@ -89,7 +89,8 @@ candidate and confirm it independently before use, as `ms repair` does
 
 Full design documents live in the [parent repo](https://github.com/bg002h/mnemonic-secret):
 
-- `design/SPEC_ms_v0_1.md` — wire format, decoder rules, BIP-93 anchoring.
+- `design/SPEC_ms1_format.md` — the format, with a small reader and examples.
+- `design/SPEC_ms_v0_1.md` — how the first version came to be.
 - `design/BRAINSTORM_ms_v0_1.md` — the rationale chain.
 - `design/SPEC_ms_v0_2_kofn.md` — K-of-N shares.
 - `design/SPEC_ms_hashlock.md` — the hashlock preimage kind.

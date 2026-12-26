@@ -8,7 +8,7 @@
 //! (descriptors). Every wire-format decision is judged against "does this make
 //! a steel-plate backup more correct, or less?"
 //!
-//! See `design/SPEC_ms_v0_1.md` for the wire-format specification and
+//! See `design/SPEC_ms1_format.md` for the wire-format specification and
 //! `MIGRATION.md` for the per-release wire and API changes (K-of-N shares,
 //! the `mnem` kind, the hashlock preimage kind).
 //!

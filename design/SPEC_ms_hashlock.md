@@ -1,5 +1,7 @@
 # SPEC — `ms hashlock`: the hashlock preimage as an ms1 kind (`0x03`)
 
+> The plate itself is described in [`SPEC_ms1_format.md`](./SPEC_ms1_format.md). This text holds the phrase, its derivation and the command.
+
 **Goal.** Give a miniscript `sha256(H)` hashlock a *backup*. Today the operator
 invents a phrase, hashes it by hand, and the 32-byte preimage the script will
 one day demand exists only in their head or in a shell history. This spec adds

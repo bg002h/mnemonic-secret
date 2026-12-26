@@ -1,5 +1,7 @@
 # SPEC — ms v0.2 K-of-N codex32 shares
 
+> This is history. The format as it is now stands in [`SPEC_ms1_format.md`](./SPEC_ms1_format.md).
+
 **Goal:** Add BIP-93 codex32 K-of-N Shamir share encoding to `ms1` (the format's defining capability; v0.1 hardcodes threshold=0 = unshared). A secret (`entr` **or** `mnem`) splits into N shares, any K of which recombine to the original — using codex32's *native* threshold+index mechanism, NOT a payload byte. v0.1/mnem single-strings stay byte-identical and forward-readable.
 
 **Base SHA:** mnemonic-secret `master` `9d789b2` (ms-codec 0.3.0 / ms-cli 0.6.0, post mnem-v0.2). Toolkit `mnemonic-toolkit` `f95ddc4` (v0.39.0). Re-grep all line citations at impl time (CLAUDE.md citation-decay).

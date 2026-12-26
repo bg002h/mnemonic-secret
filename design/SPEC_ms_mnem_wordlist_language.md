@@ -1,5 +1,7 @@
 # SPEC — ms-codec: `mnem` wordlist-language hint on the wire (Cycle 1 of the v0.2 split)
 
+> This is history. The format as it is now stands in [`SPEC_ms1_format.md`](./SPEC_ms1_format.md).
+
 **Repo:** `mnemonic-secret` (ms-codec lib + ms-cli). **Branch:** `ms-v0.2-kofn-mnem`. **Base SHA:** `master` `4e5266a` (re-grep citations at impl time).
 **Supersedes** the both-features `SPEC_ms_v0_2.md` draft, which R0 returned RED (3C/4I) and which decoupled into two cycles. **This is Cycle 1 (mnem only).** K-of-N shares → a separate later cycle (threshold-keyed shares + the SPEC_ms_v0_1 §5 / MIGRATION.md amendment) — **explicitly out of scope here.**
 **Extends:** `SPEC_ms_v0_1.md` §6.3 (the non-English footgun) + §8 (deferred `mnem`). R0 review of the prior draft: `design/agent-reports/ms-v0-2-spec-R0-review.md`.
