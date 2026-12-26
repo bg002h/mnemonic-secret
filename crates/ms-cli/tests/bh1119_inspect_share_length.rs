@@ -54,7 +54,7 @@ fn bh1119_ms_i12_combine_oracle() {
     assert_eq!(out_s(&c), "");
     assert_eq!(
         err_s(&c),
-        "error: tag \"entr\" payload length 39 not in expected set [16, 20, 24, 28, 32]\n"
+        "error: these are sound codex32 (BIP-93) shares of 86 characters, but not of an ms1 set: ms1 shares have other lengths. They may be of a BIP-32 master seed, split by another wallet program: ms does not read those, so use that program.\n"
     );
     // Entr control: 17 data bytes (length 50) recover 16 zero bytes.
     let entr = format!("{}\n{}\n", share(17, Fe::A), share(17, Fe::C));

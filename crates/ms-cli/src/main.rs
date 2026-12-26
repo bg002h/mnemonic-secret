@@ -358,6 +358,10 @@ fn is_json_mode(cmd: &Command) -> bool {
 }
 
 fn emit_error(e: &CliError, json_mode: bool) {
+    // Before the error, which stays the last line on stderr.
+    if e.may_be_newer() {
+        eprintln!("{}", error::NEWER_NOTE);
+    }
     if json_mode && !e.stderr_only() {
         // JSON-mode errors go to stdout (one stream) per SPEC §6.3.
         let envelope = ErrorEnvelopeJson {

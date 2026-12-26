@@ -452,7 +452,10 @@ Two refusals that exist because the alternative is a silently different X:
 - **The 64-hex guard uses the same hex predicate as `--hex`'s parser**
   (`hex::FromHex`, `encode.rs:283`, which accepts both cases), so an uppercase
   preimage pasted as a phrase is redirected to `--hex` exactly as a lowercase
-  one is. (R0 r0 tests I-6.)
+  one is. (R0 r0 tests I-6.) Since the ruling of 2026-09-16 this is no refusal of
+  the phrase: at 40 or 64 hex characters `ms` stops once and takes the phrase with
+  `--phrase-looks-like-digest-ok`; the rows below called "64-hex refusal" are those
+  of that stop.
 - **Printable ASCII means bytes `0x20..=0x7E`, inclusive, and nothing else.**
   TAB, DEL and every C0 control byte are refused by the same rule as a
   non-ASCII byte — an `is_ascii()` check would admit a tab, and a phrase whose

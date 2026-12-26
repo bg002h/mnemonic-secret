@@ -4,7 +4,7 @@ Reference implementation of the **ms1** backup format — an ms-specific envelop
 
 **Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error. The format is written down in [`design/SPEC_ms1_format.md`](https://github.com/bg002h/mnemonic-secret/blob/master/design/SPEC_ms1_format.md), with a small reader. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.
 
-ms1 is a Bitcoin self-custody backup format designed to engrave alongside sibling formats `mk1` (xpubs) and `md1` (descriptors). The encoded string self-checks for up to 8 character substitutions and self-corrects up to 4 — far stronger than BIP-39's own 4-bit checksum, which is too weak to localize errors on engraved media.
+ms1 is a Bitcoin self-custody backup format designed to engrave alongside sibling formats `mk1` (xpubs) and `md1` (descriptors). The encoded string self-checks for up to 8 character substitutions and self-corrects up to 4 — far stronger than BIP-39's own checksum of 4 to 8 bits, which cannot tell where an error on engraved media is.
 
 ## Scope
 
@@ -53,7 +53,7 @@ An `Entr` card does **not** carry the BIP-39 wordlist language: the same entropy
 
 ms-codec accepts one to eight `?` markers after the separator in `correct_checksum` and `decode_with_correction`. Supply exactly one marker per known missing symbol. Marked erasures and ordinary substitutions use separate modes. Keep one letter case throughout. A repaired value is an unverified candidate even when every missing symbol was zero. Strict `decode` and `combine_shares` never fill gaps.
 
-ms-codec v0.2.0 exposes a `decode_with_correction` wrapper that runs
+ms-codec exposes a `decode_with_correction` wrapper that runs
 BCH error-correction (`BCH(93,80,8)`, `t=4`: up to four substitution
 errors) before the standard decode pipeline. Use it when an engraved
 or hand-copied ms1 may have a small number of damaged characters:

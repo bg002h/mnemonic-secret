@@ -89,12 +89,8 @@ fn rule_4_share_index_not_secret_rejected() {
     assert!(matches!(decode(&s), Err(Error::Codex32(_))));
 }
 
-#[test]
-fn rule_5_tag_invalid_alphabet_unreachable_via_decode() {
-    // Tag bytes outside the codex32 alphabet would be rejected at upstream parse
-    // (rust-codex32 validates every char in the data part is in the alphabet).
-    // Our rule 5 path is therefore defensive-only. No-op test documents this.
-}
+// Rule 5 has no row: tag bytes outside the codex32 alphabet are rejected at the parse
+// (every character of the data part is checked), so its path is defensive only.
 
 #[test]
 fn rule_6_unknown_tag_rejected() {
@@ -152,11 +148,5 @@ fn rule_9_unexpected_string_length_rejected() {
     ));
 }
 
-#[test]
-fn rule_10_payload_length_mismatch_unreachable_via_decode() {
-    // Rule 10 (Payload::validate post-extraction) cannot be reached for valid
-    // inputs because rule 9 (string length) fires first. The two rules are
-    // length-set-equivalent: VALID_STR_LENGTHS bijects with VALID_ENTR_LENGTHS
-    // via the 22-fixed-char prefix (locked by the consts.rs bijection test).
-    // Defensive-only path. No-op test documents this.
-}
+// Rule 10 has no row: rule 9 (string length) fires first, and the two length sets match one to
+// one (VALID_STR_LENGTHS and VALID_ENTR_LENGTHS, pinned by the bijection test in consts.rs).

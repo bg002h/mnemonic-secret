@@ -1,4 +1,4 @@
-//! Public encoder. v0.1 entr-only; future kinds in v0.2+ via the envelope seam.
+//! Public encoder for the three kinds of card: entr, mnem and a hashlock preimage.
 
 use crate::consts::RESERVED_NOT_EMITTED_V01;
 use crate::envelope;

@@ -243,7 +243,8 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
             Ok(r) => r,
             Err(e) => {
                 note_failing_checksums(&shares);
-                return Err(two_sets(&shares, e).into());
+                return Err(crate::error::foreign_shares(&shares, &e)
+                    .unwrap_or_else(|| two_sets(&shares, e).into()));
             }
         };
     crate::advisory::warn_shares_bits(&mut std::io::stderr().lock(), bits);

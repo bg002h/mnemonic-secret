@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A letter that no card has** (b, i, o, or 1 after `ms1`) is answered with the one that is probably meant.
 - **`ms verify --phrase`** names the language that the card carries when a word is not in its list.
 - Help texts and messages name no inner documents.
+- **A card of a later version is to be kept.** When the checksum holds and `ms` does not know the version, kind, word list or identifier, it adds: `note: this card may be sound and come from a newer version of ms: keep it.`
+- **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
 
 ### The format
 

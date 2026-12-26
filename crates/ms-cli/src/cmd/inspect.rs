@@ -14,7 +14,7 @@ use serde_json::to_string;
 use zeroize::Zeroizing;
 
 use crate::advisory::{emit_output_class_advisory, warn_card_bits, OutputClass};
-use crate::error::Result;
+use crate::error::{CliError, Result};
 use crate::exit_code;
 use crate::format::{InspectJson, InspectReportJson};
 use crate::parse::{read_input, Source};
@@ -81,6 +81,12 @@ pub fn run(args: InspectArgs) -> Result<u8> {
     // Only a card that this `ms` reads is judged by its left-over bits.
     if would_decode {
         warn_card_bits(&mut std::io::stderr().lock(), report.leftover_bits);
+    } else if let Err(e) = ms_codec::decode(&ms1) {
+        if let Some(foreign) = crate::error::foreign_codex32(&ms1, &e) {
+            eprintln!("note: {}", foreign.message());
+        } else if CliError::from(e).may_be_newer() {
+            eprintln!("{}", crate::error::NEWER_NOTE);
+        }
     }
 
     if args.json {

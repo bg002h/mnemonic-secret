@@ -158,6 +158,22 @@ impl CliError {
         }
     }
 
+    /// True for a string whose checksum holds and whose version, kind, word list or identifier this
+    /// `ms` does not know: a later one may.
+    pub fn may_be_newer(&self) -> bool {
+        matches!(
+            self,
+            CliError::FutureFormat { .. }
+                | CliError::FormatViolation {
+                    underlying_kind: "UnknownVersion"
+                        | "UnknownKind"
+                        | "UnknownTag"
+                        | "MnemUnknownLanguage",
+                    ..
+                }
+        )
+    }
+
     /// True for the two errors printed on stderr in both modes and never as a JSON
     /// envelope on stdout (`OutputWrite`, `StdoutIsOut`).
     pub fn stderr_only(&self) -> bool {
@@ -214,6 +230,11 @@ impl From<bip39::Error> for CliError {
     }
 }
 
+/// Beside every error of [`CliError::may_be_newer`]. A line of its own: the version and kind
+/// sentences are shared by all formats (`testdata/version-rule.tsv`).
+pub(crate) const NEWER_NOTE: &str =
+    "note: this card may be sound and come from a newer version of ms: keep it.";
+
 /// `ms_codec::decode`, with [`foreign_codex32`]'s text where it applies.
 pub(crate) fn decode_card(s: &str) -> Result<(ms_codec::Tag, ms_codec::Payload)> {
     ms_codec::decode(s).map_err(|e| foreign_codex32(s, &e).unwrap_or_else(|| e.into()))
@@ -242,6 +263,29 @@ pub(crate) fn foreign_codex32(s: &str, e: &ms_codec::Error) -> Option<CliError> 
             s.len()
         ),
         details: CliError::UnexpectedStringLength { got: s.len() }.details(),
+    })
+}
+
+/// [`foreign_codex32`] for a set of shares that combine to no ms1 secret.
+pub(crate) fn foreign_shares(shares: &[String], e: &ms_codec::Error) -> Option<CliError> {
+    let length = ms_codec::Error::UnexpectedStringLength {
+        got: 0,
+        allowed: ms_codec::decode::ALL_CARD_LENGTHS,
+    };
+    if matches!(e, ms_codec::Error::Codex32(_))
+        || shares.iter().any(|s| foreign_codex32(s, &length).is_none())
+    {
+        return None;
+    }
+    let got = shares.first()?.len();
+    Some(CliError::FormatViolation {
+        underlying_kind: "UnexpectedStringLength",
+        message: format!(
+            "these are sound codex32 (BIP-93) shares of {got} characters, but not of an ms1 set: \
+             ms1 shares have other lengths. They may be of a BIP-32 master seed, split by another \
+             wallet program: ms does not read those, so use that program."
+        ),
+        details: CliError::UnexpectedStringLength { got }.details(),
     })
 }
 
@@ -306,7 +350,7 @@ impl From<ms_codec::Error> for CliError {
             ms_codec::Error::UnknownTag { got } => CliError::FormatViolation {
                 underlying_kind: "UnknownTag",
                 message: format!(
-                    "unknown tag {:?}; not a member of RESERVED_TAG_TABLE",
+                    "unknown tag {:?}: this ms reads \"entr\" and \"hash\"",
                     std::str::from_utf8(&got).unwrap_or("<non-utf8>")
                 ),
                 details: Some(json!({

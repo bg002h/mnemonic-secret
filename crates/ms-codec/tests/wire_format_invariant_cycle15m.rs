@@ -48,17 +48,11 @@ fn encode_bytes_are_stable_and_decode_round_trips() {
     )
     .unwrap();
 
-    // ms1 strings are HRP `ms1` + codex32 body; lengths are fixed by the format.
-    assert!(
-        entr16.starts_with("ms1"),
-        "entr16 must be an ms1 string: {entr16}"
+    assert_eq!(entr16, "ms10entrsqqps5ygcrunz6dpmgfy4q467v4kq8axcq5wgp7ugx");
+    assert_eq!(
+        mnem16,
+        "ms10entrsqgqsxzs3rq0jvtf58dpyj5zhtejkcw62y8scqjylae"
     );
-    assert_eq!(entr16.len(), 50, "entr-16 string length is fixed at 50");
-    assert!(
-        mnem16.starts_with("ms1"),
-        "mnem16 must be an ms1 string: {mnem16}"
-    );
-    assert_eq!(mnem16.len(), 51, "mnem-16 string length is fixed at 51");
 
     // Round-trip every vector: encode → decode → equality, and the (Tag, Payload)
     // shape is preserved (the toolkit-shared contract).

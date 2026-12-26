@@ -368,7 +368,8 @@ pub fn looks_like_ms1(raw: &str) -> bool {
 
 /// The rule. ORDER MATTERS and is the spec's: empty, printable ASCII,
 /// ms1-shape (BEFORE the cap, so a grouped plate string gets the `--in`
-/// remedy and not "too long"), the cap, 64-hex.
+/// remedy and not "too long"), the cap. A phrase that looks like a digest is
+/// no refusal here: see [`looks_like_digest`].
 ///
 /// It changes nothing: no trim, no case fold, no normalisation, and it makes
 /// no copy of the phrase (the shape test streams over it).
@@ -434,7 +435,7 @@ pub fn looks_like_digest(phrase: &[u8]) -> Option<usize> {
 }
 
 /// The QR text a hashlock PHRASE plate carries (SPEC_hashlock_H6 §8.6), byte
-/// for byte: three labelled lines, LF-separated, NO trailing newline, the
+/// for byte: four labelled lines, LF-separated, NO trailing newline, the
 /// phrase LAST.
 ///
 /// The phrase is last so a reader knows where it ends: it may itself contain

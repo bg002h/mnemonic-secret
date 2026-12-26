@@ -326,6 +326,9 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
                 e.message()
             );
         }
+        if e.may_be_newer() {
+            eprintln!("{}", crate::error::NEWER_NOTE);
+        }
         // Cause first, then its consequence for `--out`.
         if let Some(path) = args.out.as_deref() {
             let why = if unread {
