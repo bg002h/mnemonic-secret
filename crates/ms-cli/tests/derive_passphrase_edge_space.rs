@@ -8,7 +8,7 @@ use assert_cmd::Command;
 
 /// "abandon ×11 about" as an ms1 card.
 const CARD: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
-const EDGE: &str = "begins or ends with spaces, tabs or a byte-order mark, so it was not used. Remove them; or, if they are part of the passphrase, give --passphrase-exact.";
+const EDGE: &str = "begins or ends with spaces, tabs or a byte-order mark, so it was not used. Remove them; or, if they are part of the passphrase, give --passphrase-exact, here and every time this passphrase is read.";
 const ONLY: &str = "held only spaces, tabs or a byte-order mark. To use them as the passphrase, give --passphrase-exact; for no passphrase, leave out ";
 
 /// Every character §6j J4 step (3) names, and U+FEFF of step (2).

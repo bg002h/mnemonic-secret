@@ -640,7 +640,7 @@ pub(crate) fn refuse_edge_space(
         )
     } else {
         format!(
-            "the passphrase from {from} begins or ends with spaces, tabs or a byte-order mark, so it was not used. Remove them; or, if they are part of the passphrase, give --passphrase-exact."
+            "the passphrase from {from} begins or ends with spaces, tabs or a byte-order mark, so it was not used. Remove them; or, if they are part of the passphrase, give --passphrase-exact, here and every time this passphrase is read."
         )
     }))
 }
