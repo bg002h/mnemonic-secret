@@ -525,8 +525,8 @@ jobs:
       - name: cargo test --test history_purge -- --include-ignored
         if: steps.docs.outputs.docs_only != 'true'
         run: cargo test -p ms-cli --test history_purge -- --include-ignored
-      # The DECLINE's terminal assertion needs a pty for the same reason and is
-      # #[ignore]-gated for the same reason -- `ms encode` to a real terminal
+      # The DECLINE's terminal assertion needs a pty and is therefore
+      # #[ignore]-gated -- `ms encode` to a real terminal
       # must still exit 0 and still print the artifact, which is what goes RED
       # if `exit::write_block`'s unconditional terminal refusal is ever adopted.
       - name: cargo test --test the_decline -- --include-ignored

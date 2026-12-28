@@ -648,7 +648,7 @@ const BROKEN_ENTRY: &str = "A line break was typed inside that argument, so bash
 
 /// What a person is told about a secret in the shell history, as it is printed on `system` (a
 /// value of `std::env::consts::OS`). It does not promise that the secret is gone. The text is that
-/// of the history block of the library mnemonic-io-lib, word for word; `tests/history_text` holds
+/// of the history block of mnemonic-io-lib after 0.1.7, word for word; `tests/history_text` holds
 /// it.
 fn history_block(words: &str, system: &str) -> Vec<String> {
     let mut lines = vec![
@@ -711,7 +711,8 @@ fn render_block(
         s.push('\n');
     }
     s.push('\n');
-    if toks.iter().any(|t| t.broken) {
+    // Only in front of the steps: a call without them here has the sentence in its refusal.
+    if purge && toks.iter().any(|t| t.broken) {
         s.push_str("      ");
         s.push_str(BROKEN_ENTRY);
         s.push('\n');
@@ -1250,7 +1251,8 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str, broke
     let (surface, _) = argv_surface(argv);
     let verb = surface.strip_prefix("ms ").unwrap_or("encode").to_string();
     let history = history_block(&surface, std::env::consts::OS).join("\n      ");
-    let broken = if broken {
+    // For the refused token, or for an ms1 token warned about ahead of this refusal.
+    let broken = if broken || ms1_tokens(argv).iter().any(|t| t.broken) {
         format!("{BROKEN_ENTRY}\n      ")
     } else {
         String::new()
