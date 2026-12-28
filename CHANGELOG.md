@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Before it ends, `ms` zeroes the stack its calls used, where copies of the entropy, a hashlock phrase or a preimage could stay.
 - **`@env:VAR` on an option that reads no variable is refused as that** (exit 64, was 8): `--phrase`, `--hex`, `--ms1` and `--hashlock-phrase`. The refusal said that a secret stood on the command line. With `--allow-argv-secret`, `ms hashlock --hashlock-phrase @env:VAR` hashed the text `@env:VAR` itself and gave a record of that; a record made so has this text as its phrase. Only `--passphrase` reads a variable.
 - **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
+- **What `ms` prints about a secret typed on the command line**: how to take the command out of the shell's history by hand. The old steps left a copy behind on some systems, and the text no longer claims that the secret is gone.
 
 ### The format
 

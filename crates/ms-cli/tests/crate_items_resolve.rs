@@ -7,8 +7,9 @@
 //! for and could not express:** a rev that predates any adopted item does not
 //! compile here.
 //!
-//! `ms` takes **4 of the crate's 11** public items and declines 7. The four are
-//! named below; the declines are asserted by `tests/the_decline.rs`.
+//! `ms` takes `write::write_private`, `write::same_file` and `write::Endpoint`;
+//! its tests take `fd::mode_of` too. They are named below; the declines are
+//! asserted by `tests/the_decline.rs`.
 //!
 //! The items are USED rather than merely imported. An `#[allow(unused_imports)]`
 //! `use` line compiles against a crate whose function signatures have all
@@ -16,8 +17,7 @@
 
 use mnemonic_io_lib::{
     fd::mode_of,
-    remedy::{history_purge_block, history_purge_recipes},
-    write::write_private,
+    write::{same_file, write_private, Endpoint},
 };
 
 /// Every adopted item resolves, is callable, and behaves as the boundary
@@ -39,35 +39,18 @@ fn the_four_adopted_items_are_present_and_callable_at_the_pinned_rev() {
         "write_private must create owner-only, and mode_of must report the raw mode"
     );
 
-    // `remedy::history_purge_recipes` -- the block's structured half, so a test
-    // can RUN the emitted recipe rather than a copy of it.
-    let recipes = history_purge_recipes("ms encode");
-    let shells: Vec<&str> = recipes.iter().map(|(s, _)| *s).collect();
+    // `same_file` and `Endpoint` -- the `--out` alias refusals. It answers with
+    // the index of the input that is the output's file.
+    let other = dir.path().join("other.ms1");
     assert_eq!(
-        shells,
-        vec!["zsh", "bash", "fish"],
-        "the three shells the purge work runs are all present at this rev"
+        same_file(
+            Endpoint::Path(&p),
+            &[Endpoint::Path(&other), Endpoint::Path(&p)]
+        ),
+        Some(1)
     );
-    assert!(
-        recipes
-            .iter()
-            .any(|(s, r)| *s == "fish" && r == "history clear-session"),
-        "fish is PRESCRIBED at this rev, not merely described -- the plan's §3 \
-         re-measurement said so and this is the check of it"
+    assert_eq!(
+        same_file(Endpoint::Path(&p), &[Endpoint::Path(&other)]),
+        None
     );
-
-    // `remedy::history_purge_block` -- what the argv refusal prints.
-    let block = history_purge_block("ms encode");
-    assert!(
-        block.contains("ms encode"),
-        "the block is verb-qualified: a two-character command name is a \\b collision \
-         generator, and the crate's own doc records `\\bme\\b` removing `cd /home/me`"
-    );
-    for (shell, recipe) in history_purge_recipes("ms encode") {
-        assert!(
-            block.contains(&recipe),
-            "{shell}'s recipe must appear in the printed block verbatim, or a test that \
-             runs the recipe is not running what the operator is given"
-        );
-    }
 }

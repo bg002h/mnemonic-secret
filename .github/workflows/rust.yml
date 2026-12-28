@@ -488,27 +488,13 @@ jobs:
         run: cargo clippy --all-targets -p ms-cli -- -D warnings
 
   history-purge:
-    # **THE PURGE RECIPES ARE RUN, NOT DESCRIBED.** P2's argv refusal ends with a
-    # recipe for removing the leaked line from shell history, and the defect class
-    # it warns about is precisely *a remedy that reports success and purges
-    # nothing* -- `history -d` on zsh prints timestamps, and `sed -i` alone edits a
-    # file the entry has not reached yet. So the gate runs the emitted recipe
-    # inside a real interactive shell on a pty and requires the entry gone, with a
-    # control that plants the entry and purges nothing.
+    # `tests/history_purge.rs` compares the text `ms` prints about a secret in the
+    # shell history, word for word. It runs no shell.
     #
-    # WHY THE TESTS ARE `#[ignore]`-GATED AND THIS JOB EXISTS. A pty-driven
-    # interactive zsh is not portable across the `test` matrix (macOS, and
-    # the aarch64-musl leg), and `script(1)`'s arguments differ between GNU and
-    # BSD. Same pattern the g6 and mlock fault-injection gates already use here: the
-    # tests are opted IN by a dedicated job that provides the environment. They are
-    # written to FAIL rather than skip when a shell is missing -- a skip prints ok
-    # and exit 0, which is how an unrun gate passes for months.
-    #
-    # THE EXACT PATHS ARE ASSERTED, NOT THE PACKAGE NAMES. An install that succeeds
-    # while placing a binary somewhere else fails identically to no install at all,
-    # one CI round later. The tests hard-code /usr/bin/<shell>, so that is what is
-    # checked. (mnemonic-engrave's CI went red the first time it saw these tests for
-    # exactly this reason, and this is the fix that worked there.)
+    # `script(1)` is needed for `tests/the_decline.rs`, whose terminal row is
+    # `#[ignore]`d: a pty is not portable across the `test` matrix (macOS, and the
+    # aarch64-musl leg), and `script(1)`'s arguments differ between GNU and BSD.
+    # This job provides the environment and opts it in.
     name: "history purge (recipes RUN under real shells)"
     runs-on: ubuntu-latest
     timeout-minutes: 60
