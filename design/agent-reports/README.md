@@ -1,5 +1,8 @@
 # Agent reports
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Backward compatibility and availability are not guaranteed.
+
 Per-implementation-phase reviewer reports persist here. **Brainstorm, spec, plan, and final-completion reviewer reports are NOT persisted here** — they stay in the conversation transcript (and the artifact's revision history). This refinement was locked 2026-05-03.
 
 ## File-naming convention
