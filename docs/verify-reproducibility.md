@@ -245,15 +245,16 @@ effective* — when the two real paths differ.
 **The repro gate is runnable WITHOUT a release tag.** This repo's
 `man-release.yml` has a `workflow_dispatch` trigger; a bare "Run workflow" click
 runs the `repro` caller job (the toolkit gate) against the current branch — the
-man-pages build + the release-upload steps and the whole `musl-binaries` job are
-`if:`-guarded off for a manual dispatch, so only the gate runs.
+man-pages build and every release-upload step are `if:`-guarded off for a manual
+dispatch. The `musl-binaries` legs build and `musl-publish` compares their
+tarballs with the gate's; nothing is uploaded to a release.
 
 **F-324 — closed by the crates.io pin.** From P2 to
 FIX_bughunt1119_ms_out_writes `ms` pinned `mnemonic-io-lib` by git rev, and the
 gate needed a git-source `[source]` stanza beside the crates-io one. With the
 crates.io pin there is none: the `repro` caller job passes only an empty
 `miniscript_rev` (no `git_source_url` / `git_source_rev`), at toolkit revision
-`4120af853ec68dc515cb4ac0eb7245a018a50c78` (the `uses:` pin and `toolkit_ref`,
+`d456916853535e5beb3a169664538fde27dc7bde` (the `uses:` pin and `toolkit_ref`,
 which must match). Before the toolkit gained the git-source inputs the gate
 could not resolve the git-pinned `mnemonic-io-lib` offline and failed at the
 `ms-cli-v0.17.0` tag (run 33621228397).
@@ -270,7 +271,7 @@ runs this block as printed (`man-release.yml` job `repro-doc-recipe`).
 set -euo pipefail
 umask 022
 # The toolkit revision man-release.yml's `repro` job pins (`uses:` and `toolkit_ref`):
-TOOLKIT_REF=4120af853ec68dc515cb4ac0eb7245a018a50c78
+TOOLKIT_REF=d456916853535e5beb3a169664538fde27dc7bde
 EPOCH="$(git show -s --format=%ct HEAD)"
 WORK="$(mktemp -d)"
 git clone --quiet https://github.com/bg002h/mnemonic-toolkit "$WORK/toolkit"
@@ -326,7 +327,7 @@ image = "ghcr.io/cross-rs/aarch64-unknown-linux-musl@sha256:702154f52b2d8091671a
 
 (Resolved at adoption time, 2026-06-24, via the GHCR registry manifest API:
 `ghcr.io/cross-rs/aarch64-unknown-linux-musl` tag `0.2.5` == `latest` — the
-version `cargo install --locked cross` resolves to.)
+version `cargo install cross --locked --version 0.2.5` resolves to.)
 
 `cross` does **not** forward host env into its container automatically, so the
 determinism-bearing vars are listed under `Cross.toml [build.env] passthrough`
@@ -345,7 +346,7 @@ sets `CARGO_HOME=/cargo`. So the in-container compiler sees the source at
 ### 9.3 The exact aarch64 build command (release leg)
 
 Run this block in bash from the root of a checkout of the tagged commit (§2),
-with `cross` installed (`cargo install --locked cross`). It is the aarch64
+with `cross` installed (`cargo install cross --locked --version 0.2.5`). It is the aarch64
 step of `man-release.yml` `musl-binaries`: the epoch is set once, from the
 commit, and reaches both the build and `tar`; the archive takes its final name
 only after `tar` and `gzip` both succeed, and the last line prints its SHA-256
