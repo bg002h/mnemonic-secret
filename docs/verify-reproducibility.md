@@ -207,11 +207,17 @@ minisign -Vm SHA256SUMS.x86_64 -P RWRUl0DYNI0r72HYC0ou+T/7pHEf0km3a8RWHwqGwZmIEM
 sha256sum -c SHA256SUMS.x86_64 --ignore-missing
 ```
 
+**Look at the version too.** `minisign` prints a line
+`Trusted comment: ms ms-cli-v<ver> <checksum file>`. Check
+that `<ver>` is the release you meant to download. Every signed release uses the
+same key, so an older one offered in its place passes both commands. If the line
+names another version, or none, do not use the files.
+
 (Swap in the checksum file for your platform from the table. On macOS, where
 `sha256sum` is usually absent, use `shasum -a 256 -c <file> --ignore-missing`.) A signature
 proves who published the checksums; the checksum alone proves only that the
 download is intact. Releases from before signing began have no `.minisig`.
-The toolkit's `scripts/install.sh` runs this check for you when `minisign` is
+The toolkit's `scripts/install.sh` runs these two commands for you when `minisign` is
 installed.
 
 
@@ -247,7 +253,10 @@ effective* — when the two real paths differ.
 runs the `repro` caller job (the toolkit gate) against the current branch — the
 man-pages build and every release-upload step are `if:`-guarded off for a manual
 dispatch. The `musl-binaries` legs build and `musl-publish` compares their
-tarballs with the gate's; nothing is uploaded to a release.
+tarballs with the gate's; nothing is uploaded to a release. Where the signing
+secret is set, `musl-publish` also signs a short note that names no program, and
+checks the signature. Start such a run from a branch: one started from a
+`ms-cli-v` tag signs the checksum files and uploads to that release.
 
 **F-324 — closed by the crates.io pin.** From P2 to
 FIX_bughunt1119_ms_out_writes `ms` pinned `mnemonic-io-lib` by git rev, and the
