@@ -1105,6 +1105,34 @@ const LEFT_OUT_OPTIONS: [(&str, &str); 15] = [
     ("--json", "--json"),
 ];
 
+/// How to fill the variable of [`PASSPHRASE_CHANNEL`] on `system` (a value of
+/// `std::env::consts::OS`): a passphrase typed after `export VAR=` would be in the shell's history.
+/// `IFS=` keeps the spaces at its ends. Windows gets no line for bash: Git Bash rewrites a variable
+/// that looks like a path when it starts a Windows program.
+fn fill_the_variable(system: &str) -> String {
+    let (lines, shown, unset) = if system == "windows" {
+        (
+            "\n        PowerShell:   $env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password",
+            "there is a star for each character",
+            "Remove-Item Env:VAR",
+        )
+    } else {
+        (
+            "\n        bash or zsh:  IFS= read -rs VAR && export VAR\
+             \n        fish:         read -s -x VAR",
+            "fish shows a dot for each character",
+            "unset VAR (fish: set -e VAR)",
+        )
+    };
+    format!(
+        "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, \
+         and the passphrase does not get into the shell's history:{lines}\
+         \n      Enter that line alone, then type the passphrase and press Enter. It is not shown \
+         ({shown}), so compare the fingerprint with your record: a slip gives another wallet. \
+         When done: {unset}"
+    )
+}
+
 /// The line that names them: `ms hashlock --kind hash256 --hashlock-phrase P`, run again as the
 /// way out prints it, gives the sha256 record with exit 0. Empty when nothing is left out.
 fn left_out_line(argv: &[String]) -> String {
@@ -1120,8 +1148,13 @@ fn left_out_line(argv: &[String]) -> String {
     if names.is_empty() {
         return String::new();
     }
+    let fill = if names.contains(&PASSPHRASE_CHANNEL) {
+        fill_the_variable(std::env::consts::OS)
+    } else {
+        String::new()
+    };
     format!(
-        "\n      These lines leave out options of your command. Give them again: {}",
+        "\n      These lines leave out options of your command. Give them again: {}{fill}",
         names.join(" ")
     )
 }
@@ -1290,7 +1323,7 @@ mod history_text;
 
 #[cfg(test)]
 mod history_text_tests {
-    use super::{history_block, history_text};
+    use super::{fill_the_variable, history_block, history_text};
 
     #[test]
     fn the_history_text_is_word_for_word_on_every_system() {
@@ -1301,6 +1334,24 @@ mod history_text_tests {
                 "{system}"
             );
         }
+    }
+
+    #[test]
+    fn the_fill_lines_are_word_for_word_on_every_system() {
+        let unix = concat!(
+            "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:",
+            "\n        bash or zsh:  IFS= read -rs VAR && export VAR",
+            "\n        fish:         read -s -x VAR",
+            "\n      Enter that line alone, then type the passphrase and press Enter. It is not shown (fish shows a dot for each character), so compare the fingerprint with your record: a slip gives another wallet. When done: unset VAR (fish: set -e VAR)",
+        );
+        let windows = concat!(
+            "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:",
+            "\n        PowerShell:   $env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password",
+            "\n      Enter that line alone, then type the passphrase and press Enter. It is not shown (there is a star for each character), so compare the fingerprint with your record: a slip gives another wallet. When done: Remove-Item Env:VAR",
+        );
+        assert_eq!(fill_the_variable("linux"), unix);
+        assert_eq!(fill_the_variable("macos"), unix);
+        assert_eq!(fill_the_variable("windows"), windows);
     }
 }
 

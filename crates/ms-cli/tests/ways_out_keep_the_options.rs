@@ -260,3 +260,61 @@ fn a_passphrase_option_is_named_without_its_value() {
         assert!(!err.contains("zqhunter") && !err.contains("MS_PW"), "{err}");
     }
 }
+
+/// Under the line that names `--passphrase @env:VAR`, and only there, stands how to fill VAR.
+#[test]
+fn the_refusal_says_how_to_fill_the_variable() {
+    const FILL: &str = "VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:";
+    let dir = tempfile::tempdir().unwrap();
+    for more in [
+        &["--passphrase", "zqhunter"][..],
+        &["--passphrase=zqhunter"],
+        &["--passphrase", "@env:MS_PW"],
+        &["--passphrase-stdin"],
+        &["--passphrase", "-"],
+    ] {
+        let mut args = vec!["derive", "--hex", HEX];
+        args.extend_from_slice(more);
+        let err = err_s(&run(dir.path(), &strings(&args), ""));
+        let lines: Vec<&str> = err.lines().map(str::trim).collect();
+        assert_eq!(
+            lines.iter().filter(|l| **l == FILL).count(),
+            1,
+            "{more:?}: {err}"
+        );
+        let lead = lines.iter().position(|l| l.starts_with(LEAD));
+        assert_eq!(
+            lead.and_then(|i| lines.get(i + 1)),
+            Some(&FILL),
+            "{more:?}: {err}"
+        );
+    }
+    let args = strings(&["derive", "--hex", HEX, "--json"]);
+    let err = err_s(&run(dir.path(), &args, ""));
+    assert!(err.contains(LEAD), "{err}");
+    assert!(!err.contains("environment variable"), "{err}");
+}
+
+/// The line for bash, run as printed, keeps spaces, quotes, `$` and backslash.
+#[test]
+#[cfg(unix)]
+fn the_printed_bash_line_keeps_the_passphrase_as_typed() {
+    const TYPED: &str = r#"  Tr'e\z "$x"  "#;
+    let dir = tempfile::tempdir().unwrap();
+    let args = strings(&["derive", "--hex", HEX, "--passphrase", "x"]);
+    let err = err_s(&run(dir.path(), &args, ""));
+    let line = err
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("bash or zsh:  "))
+        .find(|l| l.contains("read"))
+        .unwrap_or_else(|| panic!("no line for bash: {err}"));
+    let o = Command::new("bash")
+        .arg("-c")
+        .arg(format!("{line}; printenv VAR"))
+        .env_remove("VAR")
+        .write_stdin(format!("{TYPED}\n"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{line}: {}", err_s(&o));
+    assert_eq!(out_s(&o), format!("{TYPED}\n"), "{line}");
+}
