@@ -793,6 +793,7 @@ can never be mistaken for BIP-48.
   that ms-cli is not published (releases ship as GitHub assets).
 - **Severity:** Minor (records). The publish itself is irreversible; the step
   belongs in the checklist so it is never again a decision taken at the end.
+- **Status:** RESOLVED 2026-12-29. `design/RELEASE_PROCESS.md` has the publish steps, the signature check after a tag, and the rule for old versions on crates.io.
 
 ### `ms-has-no-windows-binary-because-mlock-is-posix-only`
 
