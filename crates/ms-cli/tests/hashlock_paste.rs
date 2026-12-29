@@ -4,9 +4,10 @@
 #![cfg(unix)]
 
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::process::{Child, Command, Stdio};
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 const PHRASE: &str = "correct horse battery staple again";
@@ -18,6 +19,10 @@ fn terminal() -> (File, File) {
         assert!(m >= 0 && libc::grantpt(m) == 0 && libc::unlockpt(m) == 0);
         let s = libc::open(libc::ptsname(m), libc::O_RDWR | libc::O_NOCTTY);
         assert!(s >= 0);
+        // `ms` must not hold copies: one left behind would keep its own terminal open.
+        for fd in [m, s] {
+            assert_eq!(libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC), 0);
+        }
         (File::from_raw_fd(m), File::from_raw_fd(s))
     }
 }
@@ -51,20 +56,52 @@ fn mode(slave: &File) -> (libc::tcflag_t, libc::cc_t, libc::cc_t) {
     }
 }
 
+/// Read what `ms` shows, as a terminal does, until every copy of the slave is closed. macOS holds
+/// about 1 KB and `ms` writes about 2 KB: with no reader its write would wait for ever.
+fn read_on(master: &File) -> std::thread::JoinHandle<()> {
+    let mut master = master.try_clone().unwrap();
+    std::thread::spawn(move || {
+        let mut part = [0u8; 256];
+        loop {
+            match master.read(&mut part) {
+                Ok(0) => break,
+                Err(e) if e.kind() != ErrorKind::Interrupted => break,
+                _ => {}
+            }
+        }
+    })
+}
+
+/// Wait for `ms` to end, for a minute at most.
+fn ended(child: &mut Child) -> ExitStatus {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status;
+        }
+        if start.elapsed() > Duration::from_secs(60) {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("ms did not end");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn an_empty_line_after_the_phrase_does_not_refuse_it() {
     let mut records = Vec::new();
     for end in ["\n", "\n\n", "\r\n", "\n\n\n"] {
         let (mut master, slave) = terminal();
-        let child = at_the_prompt(&mut master, &slave);
+        let before = mode(&slave);
+        let mut child = at_the_prompt(&mut master, &slave);
+        let reader = read_on(&master);
         write!(master, "{PHRASE}{end}").unwrap();
-        // Read what `ms` shows, as a terminal does, until it ends: macOS holds 2048 bytes at most,
-        // and a write to a full terminal waits.
+        assert_eq!(ended(&mut child).code(), Some(0), "{end:?}");
+        assert_eq!(mode(&slave), before, "{end:?}");
         drop(slave);
-        let mut part = [0u8; 256];
-        while matches!(master.read(&mut part), Ok(n) if n > 0) {}
+        reader.join().unwrap();
         let o = child.wait_with_output().unwrap();
-        assert_eq!(o.status.code(), Some(0), "{end:?}");
         records.push(o.stdout);
     }
     assert!(records[0].starts_with(b"hash:"));
@@ -84,6 +121,6 @@ fn ctrl_c_after_the_phrase_leaves_the_terminal_as_it_was() {
     }
     // SAFETY: a signal to our own child, which has not been waited for.
     unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
-    child.wait().unwrap();
+    assert_eq!(ended(&mut child).signal(), Some(libc::SIGINT));
     assert_eq!(mode(&slave), before);
 }
