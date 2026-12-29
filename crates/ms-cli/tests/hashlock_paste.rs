@@ -45,7 +45,9 @@ fn mode(slave: &File) -> (libc::tcflag_t, libc::cc_t, libc::cc_t) {
     unsafe {
         let mut t: libc::termios = std::mem::zeroed();
         assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut t), 0);
-        (t.c_lflag, t.c_cc[libc::VMIN], t.c_cc[libc::VTIME])
+        // macOS sets PENDIN itself when canonical mode comes back: "look at the queue again".
+        let lflag = t.c_lflag & !libc::PENDIN;
+        (lflag, t.c_cc[libc::VMIN], t.c_cc[libc::VTIME])
     }
 }
 
@@ -56,6 +58,11 @@ fn an_empty_line_after_the_phrase_does_not_refuse_it() {
         let (mut master, slave) = terminal();
         let child = at_the_prompt(&mut master, &slave);
         write!(master, "{PHRASE}{end}").unwrap();
+        // Read what `ms` shows, as a terminal does, until it ends: macOS holds 2048 bytes at most,
+        // and a write to a full terminal waits.
+        drop(slave);
+        let mut part = [0u8; 256];
+        while matches!(master.read(&mut part), Ok(n) if n > 0) {}
         let o = child.wait_with_output().unwrap();
         assert_eq!(o.status.code(), Some(0), "{end:?}");
         records.push(o.stdout);
