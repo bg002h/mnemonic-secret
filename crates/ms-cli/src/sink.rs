@@ -61,22 +61,30 @@ pub(crate) fn stdout_identity() -> Option<(u64, u64)> {
 /// The permission bits of fd 1 when it is a regular file; `None` for a pipe, a terminal, a device
 /// or a closed descriptor.
 pub(crate) fn stdout_file_mode() -> Option<u32> {
-    #[cfg(unix)]
-    {
-        // SAFETY: `fstat` writes into the zeroed struct; a bad fd is an error return, not UB.
-        let st = unsafe {
-            let mut st: libc::stat = std::mem::zeroed();
-            if libc::fstat(1, &mut st) != 0 {
-                return None;
-            }
-            st
-        };
-        (st.st_mode & libc::S_IFMT == libc::S_IFREG).then_some(st.st_mode as u32 & 0o777)
-    }
-    #[cfg(not(unix))]
-    {
-        None
-    }
+    fd_file_mode(1)
+}
+
+/// The same for fd 2.
+pub(crate) fn stderr_file_mode() -> Option<u32> {
+    fd_file_mode(2)
+}
+
+#[cfg(unix)]
+fn fd_file_mode(fd: i32) -> Option<u32> {
+    // SAFETY: `fstat` writes into the zeroed struct; a bad fd is an error return, not UB.
+    let st = unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(fd, &mut st) != 0 {
+            return None;
+        }
+        st
+    };
+    (st.st_mode & libc::S_IFMT == libc::S_IFREG).then_some(st.st_mode as u32 & 0o777)
+}
+
+#[cfg(not(unix))]
+fn fd_file_mode(_fd: i32) -> Option<u32> {
+    None
 }
 
 /// The stdout handle for `write!`/`writeln!`: never returns an error, records it.
