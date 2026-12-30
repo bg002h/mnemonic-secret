@@ -160,10 +160,13 @@ mod tests {
             // SAFETY: `buf` is live and 4096 bytes long; the kernel checks `at`.
             let n = unsafe { libc::process_vm_readv(libc::getpid(), &local, 1, &remote, 1, 0) };
             assert_eq!(n, 4096, "{}", std::io::Error::last_os_error());
-            buf.iter().filter(|b| **b == 0xA5).count()
+            // Whole words of the mark: an address in this call's own frame can hold a single 0xA5.
+            buf.chunks_exact(8)
+                .filter(|w| w.iter().all(|b| *b == 0xA5))
+                .count()
         }
         let at = leave();
-        assert!(marks(at) > 1000, "control: the call left its bytes");
+        assert!(marks(at) > 100, "control: the call left its bytes");
         super::wipe_stack();
         assert_eq!(marks(at), 0);
     }

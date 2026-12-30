@@ -866,6 +866,20 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         writeln!(stderr, "The preimage must be exactly 32 bytes (64 hex characters) for every kind: the script checks OP_SIZE 32 before {}.", kind.opcode()).ok();
         writeln!(stderr, "source:          {}", d.source).ok();
     }
+    // The card carries the preimage in text mode without `--out FILE`; with it, a new phrase or the
+    // phrase record.
+    let card_carries_a_secret = !args.no_engraving_card
+        && if args.out.is_some() {
+            d.new_phrase.is_some() || phrase_record.is_some()
+        } else {
+            !args.json
+        };
+    if card_carries_a_secret {
+        crate::advisory::warn_stderr_file_mode(
+            &mut stderr,
+            args.out.is_none() && phrase_record.is_none(),
+        );
+    }
     // ─── NOTICES THAT SURVIVE --no-engraving-card ──────────────────────────
     //
     // SIX LINES MOVED DOWN HERE BY F-536, and the boundary's own rule is what

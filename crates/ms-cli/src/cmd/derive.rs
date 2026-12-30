@@ -65,6 +65,11 @@ pub struct DeriveArgs {
 
     /// BIP-39 passphrase. `-` reads it from stdin (same as
     /// `--passphrase-stdin`); `@env:VAR` reads it from an environment variable.
+    /// Fill that with `IFS= read -rs VAR && export VAR` (bash, zsh) or
+    /// `read -s -x VAR` (fish), then type the passphrase: typed after
+    /// `export VAR=` it would be in the shell's history. On Windows fill it in
+    /// PowerShell, with `$env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password`:
+    /// Git Bash can change a value that begins with `/`.
     #[arg(long)]
     pub passphrase: Option<String>,
 
