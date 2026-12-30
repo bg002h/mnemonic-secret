@@ -1,5 +1,12 @@
 # mnemonic-secret (`ms1`)
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Every version published so far is an early build, including
+> those that GitHub or this page calls a release. Backward compatibility is not
+> guaranteed: a later build may change commands, file formats and card formats,
+> and may not read what an earlier one made. Nor is it guaranteed that the
+> software and its downloads stay available.
+
 Reference implementation of the **ms1** backup format — an ms-specific envelope using the BIP-93 codex32 checksum and sharing scheme for **BIP-39 entropy** (and to hashlock preimages) for steel-engravable backups with strong BCH error correction. Sibling to [`md1`](https://github.com/bg002h/descriptor-mnemonic) (wallet descriptors) and [`mk1`](https://github.com/bg002h/mnemonic-key) (xpubs); the three engrave together as a coherent restoration bundle.
 
 **Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error. The format is written down in [`design/SPEC_ms1_format.md`](design/SPEC_ms1_format.md), with a small reader. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.

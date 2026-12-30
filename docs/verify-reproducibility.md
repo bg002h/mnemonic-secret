@@ -263,7 +263,7 @@ FIX_bughunt1119_ms_out_writes `ms` pinned `mnemonic-io-lib` by git rev, and the
 gate needed a git-source `[source]` stanza beside the crates-io one. With the
 crates.io pin there is none: the `repro` caller job passes only an empty
 `miniscript_rev` (no `git_source_url` / `git_source_rev`), at toolkit revision
-`d456916853535e5beb3a169664538fde27dc7bde` (the `uses:` pin and `toolkit_ref`,
+`3a1cf334148843d20a02ad55e22d26e33623e245` (the `uses:` pin and `toolkit_ref`,
 which must match). Before the toolkit gained the git-source inputs the gate
 could not resolve the git-pinned `mnemonic-io-lib` offline and failed at the
 `ms-cli-v0.17.0` tag (run 33621228397).
@@ -280,7 +280,7 @@ runs this block as printed (`man-release.yml` job `repro-doc-recipe`).
 set -euo pipefail
 umask 022
 # The toolkit revision man-release.yml's `repro` job pins (`uses:` and `toolkit_ref`):
-TOOLKIT_REF=d456916853535e5beb3a169664538fde27dc7bde
+TOOLKIT_REF=3a1cf334148843d20a02ad55e22d26e33623e245
 EPOCH="$(git show -s --format=%ct HEAD)"
 WORK="$(mktemp -d)"
 git clone --quiet https://github.com/bg002h/mnemonic-toolkit "$WORK/toolkit"
