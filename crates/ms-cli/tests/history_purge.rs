@@ -1,7 +1,7 @@
-//! The text about a secret in the shell history, held word for word. No step rewrites a history:
-//! a person takes the command out. The same text is that of `remedy::history_purge_block` of
-//! mnemonic-io-lib after 0.1.7, whose tests run the printed lines in bash, zsh and fish. Published
-//! test words only.
+//! The text about a secret in the shell history, held word for word. No step edits the main history
+//! by itself: a person takes the command out. On macOS one step deletes the copies that Terminal
+//! keeps for each window. The same text is that of `remedy::history_purge_block` of mnemonic-io-lib
+//! after 0.1.7, whose tests run the printed lines in bash, zsh and fish. Published test words only.
 
 use std::process::{Command, Stdio};
 
