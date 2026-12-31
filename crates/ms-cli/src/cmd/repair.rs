@@ -355,7 +355,7 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
 /// The length of the run when the `?` of `s` are one unbroken run of 9 to 13: more than this
 /// version fills (8), within what BIP-93 says the short codex32 code corrects when consecutive
 /// (13; every ms1 card length is short).
-fn long_erasure_run(s: &str) -> Option<usize> {
+pub(super) fn long_erasure_run(s: &str) -> Option<usize> {
     let first = s.find('?')?;
     let last = s.rfind('?')?;
     let run = &s.as_bytes()[first..=last];

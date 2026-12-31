@@ -1813,3 +1813,25 @@ fn private_guidance_avoids_shell_file_examples() {
         "{flat}"
     );
 }
+
+#[test]
+fn combine_keeps_a_share_with_a_long_gap() {
+    let shares = encode_shares(
+        Tag::ENTR,
+        Threshold::new(2).unwrap(),
+        3,
+        &Payload::Entr(vec![0; 16]),
+    )
+    .unwrap();
+    for gap in [9, 13, 14] {
+        let damaged = with_chars_at(&shares[0], 9..=8 + gap, '?');
+        let input = format!("{damaged}\n{}", shares[1]);
+        let o = ms(&["combine", "--in", "-"], &input);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert!(out_s(&o).is_empty());
+        let e = err_s(&o);
+        assert!(e.contains("share 1 of 2"), "{e}");
+        assert_eq!(e.contains("keep it"), gap <= 13, "{e}");
+        assert!(!e.contains(&damaged));
+    }
+}
