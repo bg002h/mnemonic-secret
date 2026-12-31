@@ -433,6 +433,18 @@ fn combine_does_not_offer_an_exhausted_repair() {
 }
 
 #[test]
+fn combine_still_offers_a_repair_that_can_work() {
+    let mut shares = share_set(2, 3);
+    let c = if &shares[0][10..=10] == "q" { "p" } else { "q" };
+    shares[0].replace_range(10..=10, c);
+    for extra in [&[][..], &["--json"][..]] {
+        let o = combine(&shares, extra);
+        assert_eq!(o.status.code(), Some(2));
+        assert!(format!("{}{}", err_s(&o), out_s(&o)).contains("may fix it"));
+    }
+}
+
+#[test]
 fn repair_does_not_call_entropy_a_card() {
     let phrase = format!("{}about", "abandon ".repeat(11));
     for (value, label) in [
@@ -467,4 +479,15 @@ fn encode_confirms_a_file_only_after_success() {
         );
         assert!(!err_s(&o).contains("private-card"));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn encode_does_not_claim_a_card_in_dev_null() {
+    let o = ms(
+        &["encode", "--hex", "-", "--out", "/dev/null"],
+        &"00".repeat(16),
+    );
+    assert!(o.status.success(), "{}", err_s(&o));
+    assert!(!err_s(&o).contains("wrote the ms1 card"), "{}", err_s(&o));
 }
