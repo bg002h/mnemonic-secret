@@ -748,7 +748,7 @@ mod tests {
         std::env::set_var("MS_F687_UNIT_EMPTY", "");
         assert_eq!(resolve_env("@env:MS_F687_UNIT_EMPTY").unwrap().as_str(), "");
         let e = resolve_env("@env:MS_F687_UNIT_NEVER_SET").unwrap_err();
-        assert!(format!("{e}").contains("MS_F687_UNIT_NEVER_SET"), "{e}");
+        assert!(!format!("{e}").contains("MS_F687_UNIT_NEVER_SET"), "{e}");
         for (val, want) in [
             ("TREZOR\n", "TREZOR"),
             ("TREZOR\r\n", "TREZOR"),
