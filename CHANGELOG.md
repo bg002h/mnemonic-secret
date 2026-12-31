@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- `ms derive` refusal instructions preserve hex input and avoid suggesting two passphrase channels together.
+
 - `ms combine` advises keeping a share with one gap of 9 to 13 unreadable characters. It does not change which shares can be repaired.
 
 - An ms1 string in the same argument as seed words no longer suppresses the ordinary phrase refusal. The explicit override still works.

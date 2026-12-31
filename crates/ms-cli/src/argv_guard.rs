@@ -715,7 +715,7 @@ fn warning_channel_lines(surface: &str, allowlisted: bool) -> Vec<String> {
     let verb = surface.strip_prefix("ms ").unwrap_or("encode");
     match verb {
         "decode" | "inspect" | "verify" | "derive" | "combine" | "hashlock" | "repair" => {
-            private_channel_lines(verb, "an ms1 string", true)
+            private_channel_lines(verb, "an ms1 string", true, false)
                 .into_iter()
                 .map(|l| format!("    {l}"))
                 .collect()
@@ -1120,11 +1120,11 @@ fn find_argv_material(
 /// **Every line below was RUN before it was written here**, which is the whole
 /// point of the finding: a prescribed remedy nobody executed is how this
 /// happened.
-fn private_channels(verb: &str, class: &str, value_is_ms1: bool) -> String {
+fn private_channels(verb: &str, class: &str, value_is_ms1: bool, passphrase_named: bool) -> String {
     // Lines are joined explicitly rather than with `\`-continuations: the
     // continuation form put the caller's source indentation into the message.
     const PAD: &str = "\n      ";
-    private_channel_lines(verb, class, value_is_ms1).join(PAD)
+    private_channel_lines(verb, class, value_is_ms1, passphrase_named).join(PAD)
 }
 
 /// The passphrase channel that works beside every printed line (stdin holds the seed there).
@@ -1173,7 +1173,12 @@ fn left_out_line(argv: &[String]) -> String {
 }
 
 /// The lines of [`private_channels`], each with its four leading spaces.
-fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<String> {
+fn private_channel_lines(
+    verb: &str,
+    class: &str,
+    value_is_ms1: bool,
+    passphrase_named: bool,
+) -> Vec<String> {
     let hexish = class.contains("hex");
     // THE MATERIAL DECIDES, not the flag it arrived behind: a preimage PLATE
     // passed to `--hashlock-phrase` is classed "a hashlock phrase" by
@@ -1206,13 +1211,18 @@ fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<Str
         // `--phrase -` reads the phrase on stdin (measured: ms 0.20.4 derive
         // --phrase - < seed.txt exits 0); the two-command route stays as the
         // alternative.
-        "derive" => vec![
-            "    ms derive --phrase - < seed.txt   # phrase on stdin".to_string(),
-            "    ms encode --in seed.txt --out card.ms1   # phrase -> card, once".to_string(),
-            "    ms derive --in card.ms1                   # then derive from the card".to_string(),
-            "A passphrase goes on its own channel:".to_string(),
-            "    ms derive --in card.ms1 --passphrase-stdin < pass.txt".to_string(),
-        ],
+        "derive" => {
+            let mut lines = vec![
+                "    ms derive --phrase - < seed.txt   # phrase on stdin".to_string(),
+                "    ms encode --in seed.txt --out card.ms1   # phrase -> card, once".to_string(),
+                "    ms derive --in card.ms1                   # then derive from the card".to_string(),
+            ];
+            if !passphrase_named {
+                lines.push("A passphrase goes on its own channel:".to_string());
+                lines.push("    ms derive --in card.ms1 --passphrase-stdin < pass.txt".to_string());
+            }
+            lines
+        }
         // `hashlock` takes a preimage or a phrase, each on its own flag.
         "hashlock" if hexish => {
             vec!["    ms hashlock --hex - < preimage.hex   # 64 hex on stdin".to_string()]
@@ -1281,14 +1291,31 @@ fn refusal_run(argv: &[String], first: usize, last: usize) -> String {
 
 /// The lines of [`private_channels`], then the options they leave out.
 fn channels_and_left_out(argv: &[String], verb: &str, class: &str, value_is_ms1: bool) -> String {
-    let channels = private_channels(verb, class, value_is_ms1);
-    // Nothing is left out where the verb has no channel for this material.
-    let left_out = if channels.contains("has no channel for") {
-        String::new()
+    // A refused passphrase says nothing about how the seed was supplied.
+    let class = if verb == "derive"
+        && class == "a BIP-39 passphrase"
+        && argv
+            .iter()
+            .take_while(|t| *t != "--")
+            .any(|t| t == "--hex" || t.starts_with("--hex="))
+    {
+        flag_class("--hex")
     } else {
-        left_out_line(argv)
+        class
     };
-    channels + &left_out
+    let left_out = left_out_line(argv);
+    let channels = private_channels(
+        verb,
+        class,
+        value_is_ms1,
+        left_out.contains(PASSPHRASE_CHANNEL),
+    );
+    // Nothing is left out where the verb has no channel for this material.
+    if channels.contains("has no channel for") {
+        channels
+    } else {
+        channels + &left_out
+    }
 }
 
 fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> String {

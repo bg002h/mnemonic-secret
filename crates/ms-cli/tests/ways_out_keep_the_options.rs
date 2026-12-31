@@ -302,3 +302,25 @@ fn card_in_the_same_argument_does_not_hide_a_phrase() {
         assert!(!err_s(&o).contains("Refused BEFORE"));
     }
 }
+
+#[test]
+fn refused_passphrase_preserves_seed_channel_and_names_one_passphrase_source() {
+    let dir = tempfile::tempdir().unwrap();
+    for (flag, input) in [("--hex", "entropy.hex"), ("--phrase", "seed.txt")] {
+        for inline in [true, false] {
+            let option = format!("{flag}=-");
+            let mut args = vec!["derive"];
+            if inline {
+                args.push(&option);
+            } else {
+                args.extend([flag, "-"]);
+            }
+            args.extend(["--passphrase", PASSPHRASE]);
+            let e = err_s(&run(dir.path(), &strings(&args), ""));
+            assert!(e.contains(&format!("ms derive {flag} - < {input}")), "{e}");
+            assert!(e.contains("--passphrase @env:VAR"), "{e}");
+            assert!(!e.contains("--passphrase-stdin"), "{e}");
+            assert!(!e.contains(PASSPHRASE));
+        }
+    }
+}
