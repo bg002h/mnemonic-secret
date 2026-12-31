@@ -37,7 +37,7 @@ pub struct SplitArgs {
     /// FILE must not exist: each run draws a new share set, so a set it
     /// overwrote could not be re-made. Any existing FILE (a directory, a
     /// symlink, /dev/null) is refused with exit 8 before the secret is read,
-    /// and one that appears after that check is refused too.
+    /// and one that appears after that check is refused too. This includes a named FIFO.
     #[arg(long, value_name = "FILE")]
     pub out: Option<std::path::PathBuf>,
 

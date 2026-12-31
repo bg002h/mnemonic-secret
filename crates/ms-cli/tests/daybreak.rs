@@ -1835,3 +1835,14 @@ fn combine_keeps_a_share_with_a_long_gap() {
         assert!(!e.contains(&damaged));
     }
 }
+
+#[test]
+fn private_fifo_help_distinguishes_split() {
+    for verb in ["encode", "combine", "decode", "repair", "hashlock"] {
+        let h = help_of(&[verb, "--help"]);
+        assert!(h.contains("mkfifo -m 600"), "{verb}");
+    }
+    let h = help_of(&["split", "--help"]);
+    assert!(h.contains("FIFO"));
+    assert!(!h.contains("mkfifo"));
+}
