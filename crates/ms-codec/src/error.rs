@@ -185,10 +185,8 @@ impl fmt::Display for Error {
             //   * `MismatchedId(String, String)` — both dropped.
             // (MismatchedHrp/Id are provenance-bounded SAFE for ms1 — from
             // `interpolate_at` on valid Codex32String, hrp="ms"/id=4 chars — but
-            // dropped for robustness.) The other 13 carry only
-            // `&'static str`/`usize`/`char`/`Case`/`Fe`/`field::Error` (all
-            // ≤1 echoed char < the 8-char window) and are rendered structurally
-            // via `{:?}` on the inner error AFTER the 3 leaky arms are peeled off.
+            // dropped for robustness.) The inner Debug withholds invalid input characters
+            // when rendering the remaining arms.
             Error::Codex32(e) => match e {
                 crate::codex32::Error::InvalidChecksum { checksum, .. } => {
                     write!(f, "invalid {checksum} checksum (input withheld)")
