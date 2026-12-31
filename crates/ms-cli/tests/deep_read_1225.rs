@@ -451,3 +451,20 @@ fn repair_does_not_call_entropy_a_card() {
         }
     }
 }
+
+#[test]
+fn encode_confirms_a_file_only_after_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("private-card");
+    let args = ["encode", "--hex", "-", "--out", file.to_str().unwrap()];
+    for success in [true, false] {
+        let o = ms(&args, &"00".repeat(16));
+        assert_eq!(o.status.success(), success);
+        assert!(o.stdout.is_empty());
+        assert_eq!(
+            err_s(&o).contains("wrote the ms1 card to the --out file"),
+            success
+        );
+        assert!(!err_s(&o).contains("private-card"));
+    }
+}

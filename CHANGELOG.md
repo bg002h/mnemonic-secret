@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- The text engraving card confirms a successful encode to a new regular file. Stream, --replace, --no-engraving-card and JSON output keep their existing notices.
+
 - Keep environment names out of passphrase messages and invalid characters out of Debug. Identify capital letters, omitted flags and misplaced seed input. Avoid suggesting an exhausted repair or moving a device.
 
 - Use the repair explanation for one long gap in a share during combine.

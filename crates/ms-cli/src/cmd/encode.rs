@@ -313,6 +313,14 @@ pub fn run(mut args: EncodeArgs) -> Result<u8> {
     );
     if let Some(path) = args.out.as_deref() {
         crate::out::write_artifact_for(path, &artifact, "encode", args.replace)?;
+        if !args.json
+            && !args.no_engraving_card
+            && !args.replace
+            && crate::out::classify(path) == crate::out::Exists::Present
+            && !crate::out::names_stderr_stream(path)
+        {
+            let _ = writeln!(std::io::stderr(), "wrote the ms1 card to the --out file");
+        }
     }
 
     if args.json {
