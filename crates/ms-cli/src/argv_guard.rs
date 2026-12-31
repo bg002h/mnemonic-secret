@@ -229,7 +229,7 @@ fn first_word_run(argv: &[String]) -> Option<(usize, usize)> {
 /// What a token looks like, or `None`. The returned string NAMES A CLASS and
 /// never reproduces any of the value.
 fn material_class(candidate: &str) -> Option<&'static str> {
-    // An argument that holds an ms1 string is one (`holds_ms1`), whatever else it holds.
+    // The separate mixed-phrase check runs before admitting an ms1 token.
     if holds_ms1(candidate) {
         return Some("an ms1 string (or one share of an ms1 share-set)");
     }
@@ -291,6 +291,41 @@ fn is_phrase_shaped(s: &str) -> bool {
     bip39::Language::ALL
         .iter()
         .any(|lang| words.iter().all(|w| lang.find_word(w).is_some()))
+}
+
+/// On a token already identified as carrying a card, the quoted-phrase
+/// rule still applies on either side, or across an intervening card.
+/// Use word membership, not checksum validity, just as for a phrase alone.
+fn phrase_beside_card(token: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    let value = token
+        .strip_prefix("--ms1=")
+        .or_else(|| token.strip_prefix("--in="))
+        .or_else(|| token.strip_prefix("--out="))
+        .unwrap_or(token);
+    if value.split_whitespace().count() < PHRASE_RUN {
+        return false;
+    }
+    let legal = |n| matches!(n, 12 | 15 | 18 | 21 | 24);
+    let mut counts = vec![0usize; bip39::Language::ALL.len()];
+    for word in value.split_whitespace() {
+        if holds_ms1(word) {
+            continue;
+        }
+        let normalized =
+            zeroize::Zeroizing::new(word.nfkd().flat_map(char::to_lowercase).collect::<String>());
+        for (count, lang) in counts.iter_mut().zip(bip39::Language::ALL) {
+            if lang.find_word(&normalized).is_some() {
+                *count += 1;
+            } else {
+                if legal(*count) {
+                    return true;
+                }
+                *count = 0;
+            }
+        }
+    }
+    counts.into_iter().any(legal)
 }
 
 /// Raw entropy as hex, at one of the five legal lengths.
@@ -1018,8 +1053,11 @@ fn find_argv_material(
     skip: &std::collections::HashSet<usize>,
 ) -> Option<(usize, &'static str)> {
     for (i, token) in argv.iter().enumerate().skip(1) {
-        // An ms1 token is not refused (it is accepted and warned about).
+        // A card does not make a phrase in the same argument public.
         if skip.contains(&i) {
+            if phrase_beside_card(token) {
+                return Some((i, "a BIP-39 mnemonic"));
+            }
             continue;
         }
         // Layer 1 -- flag-keyed. The VALUE is not examined at all: behind a
@@ -1259,13 +1297,14 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
     let purge = mnemonic_io_lib::remedy::history_purge_block(&surface);
     // The refused token, with any `--flag=` prefix stripped: `flag_class` names
     // the FLAG's kind, which is not always the value's.
-    let value_is_ms1 = argv
-        .get(index)
-        .map(|s| {
-            let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
-            holds_ms1(v)
-        })
-        .unwrap_or(false);
+    let value_is_ms1 = class != "a BIP-39 mnemonic"
+        && argv
+            .get(index)
+            .map(|s| {
+                let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
+                holds_ms1(v)
+            })
+            .unwrap_or(false);
     let channels = channels_and_left_out(argv, &verb, class, value_is_ms1);
     let breadth = if allowlisted {
         String::new()

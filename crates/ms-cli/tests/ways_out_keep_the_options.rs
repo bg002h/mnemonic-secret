@@ -260,3 +260,45 @@ fn a_passphrase_option_is_named_without_its_value() {
         assert!(!err.contains("zqhunter") && !err.contains("MS_PW"), "{err}");
     }
 }
+
+#[test]
+fn card_in_the_same_argument_does_not_hide_a_phrase() {
+    let dir = tempfile::tempdir().unwrap();
+    let (start, end) = SEED.split_once(' ').unwrap();
+    for value in [
+        format!("{SEED} {CARD}"),
+        format!("{CARD} {SEED}"),
+        format!("{start} {CARD} {end}"),
+    ] {
+        let o = run(dir.path(), &strings(&["inspect", &value]), "");
+        let e = err_s(&o);
+        assert_eq!(o.status.code(), Some(8));
+        assert!(e.contains("a BIP-39 mnemonic") && e.contains("history"));
+        assert!(!e.contains(start) && !e.contains(CARD));
+        let allowed = run(
+            dir.path(),
+            &strings(&["inspect", "--allow-argv-secret", &value]),
+            "",
+        );
+        assert!(!err_s(&allowed).contains("Refused BEFORE"));
+    }
+    let grouped = CARD
+        .as_bytes()
+        .chunks(5)
+        .map(|s| std::str::from_utf8(s).unwrap())
+        .collect::<Vec<_>>()
+        .join(" ");
+    for value in [
+        CARD.to_string(),
+        grouped,
+        CARD.to_uppercase(),
+        format!("{CARD} {CARD}"),
+        format!("label {CARD}"),
+        "ms1-2026-08-23-backup.txt".into(),
+        format!("{CARD} {}", "abandon ".repeat(11)),
+        format!("{CARD} {}", "abandon ".repeat(13)),
+    ] {
+        let o = run(dir.path(), &strings(&["inspect", &value]), "");
+        assert!(!err_s(&o).contains("Refused BEFORE"));
+    }
+}

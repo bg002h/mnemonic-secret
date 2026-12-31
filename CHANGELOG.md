@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- An ms1 string in the same argument as seed words no longer suppresses the ordinary phrase refusal. The explicit override still works.
+
 - `ms hashlock` warns on stderr if the supplied phrase also passes the BIP-39 word and checksum checks. The hash input is unchanged.
 
 - **An earlier statement here was wrong: other users can read a secret given on the command line.** The entry for ms-cli 0.4.1 says that another user can no longer harvest such a secret from `/proc/$PID/cmdline`, and the refusal (exit 8) said that `/proc/$PID/` is closed to other users. That is not so. While a command runs, every user of the machine can read its arguments (`ps`, `/proc/$PID/cmdline`), and `ms` cannot prevent it. What 0.4.1 added does close other files of `/proc/$PID/` (such as `environ` and `mem`) to other users and turns core dumps off on Linux. If you gave `ms` a secret on the command line of a machine where other people have accounts, treat it as seen. The refusal now says so.
