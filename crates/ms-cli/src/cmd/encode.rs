@@ -29,7 +29,7 @@ pub struct EncodeArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file. On Unix, where stream output is allowed, name only a FIFO you own with no group or other access (mkfifo -m 600), or your own terminal."
+        help = "Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file or a file read on stdin. On Unix, where stream output is allowed, name only a FIFO you own with no group or other access (mkfifo -m 600), or your own terminal."
     )]
     pub out: Option<std::path::PathBuf>,
 
