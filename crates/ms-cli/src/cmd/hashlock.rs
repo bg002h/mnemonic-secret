@@ -280,6 +280,16 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 }
             };
             validate_phrase(&bytes)?;
+            // Only the user-supplied channel reaches here. Inspect the validated
+            // ASCII by reference and keep the exact bytes for the hash.
+            let words = std::str::from_utf8(&bytes).expect("validated printable ASCII");
+            if matches!(words.split_whitespace().count(), 12 | 15 | 18 | 21 | 24)
+                && bip39::Language::ALL
+                    .iter()
+                    .any(|&language| bip39::Mnemonic::parse_in_normalized(language, words).is_ok())
+            {
+                eprintln!("warning: these words also form a valid BIP-39 seed phrase. If they are the seed of a wallet, do not use them here: choose another phrase for the hash lock.");
+            }
             // F-539: WARN AND REQUIRE CONFIRMATION, never a blanket refusal.
             // The message names what is about to happen rather than the rule
             // it broke -- "this is a digest, not a phrase" is a claim about

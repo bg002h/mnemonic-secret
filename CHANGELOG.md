@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- `ms hashlock` warns on stderr if the supplied phrase also passes the BIP-39 word and checksum checks. The hash input is unchanged.
+
 - **An earlier statement here was wrong: other users can read a secret given on the command line.** The entry for ms-cli 0.4.1 says that another user can no longer harvest such a secret from `/proc/$PID/cmdline`, and the refusal (exit 8) said that `/proc/$PID/` is closed to other users. That is not so. While a command runs, every user of the machine can read its arguments (`ps`, `/proc/$PID/cmdline`), and `ms` cannot prevent it. What 0.4.1 added does close other files of `/proc/$PID/` (such as `environ` and `mem`) to other users and turns core dumps off on Linux. If you gave `ms` a secret on the command line of a machine where other people have accounts, treat it as seen. The refusal now says so.
 - **`ms inspect` refuses a share with another prefix** (reason `wrong-hrp`, exit 2), as `combine`, `decode` and `repair` do. It said "OK: K-of-N share (would combine: needs 2 shares)", exit 0.
 - **`ms repair` no longer calls 9 to 13 unreadable characters in a row "uncorrectable".** It says that this version does not do that repair (it fills up to 8 `?`), that the plate may still be recoverable, since the BIP-93 code corrects up to 13 in a row, and to keep it. Exit code and JSON kind are unchanged; no new repair is made.
