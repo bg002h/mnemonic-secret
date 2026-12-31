@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- Warn when a hashlock phrase read in lowercase is a valid BIP-39 wallet mnemonic. Hash the original bytes as before.
+
 - The K-of-N specification lists the wrong-prefix failure and exit 2 for a rejected inspected share.
 
 - Output help explains private named FIFOs on Unix and the existing-file restriction for split.

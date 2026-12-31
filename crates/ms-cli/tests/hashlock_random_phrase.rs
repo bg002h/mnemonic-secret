@@ -343,7 +343,22 @@ fn warn_only_for_a_valid_wallet_mnemonic_on_each_phrase_channel() {
     let valid = format!("{}about", "abandon ".repeat(11));
     let invalid = "abandon ".repeat(12);
     let notice = "warning: these words also form a valid BIP-39 seed phrase. If they are the seed of a wallet, do not use them here: choose another phrase for the hash lock.";
-    for (phrase, expected) in [(valid.as_str(), 1), (invalid.trim(), 0), (PHRASE, 0)] {
+    let upper = valid.to_ascii_uppercase();
+    let mixed = valid.replacen("abandon", "Abandon", 1);
+    let wrong = invalid.to_ascii_uppercase();
+    for (phrase, expected) in [
+        (valid.as_str(), 1),
+        (upper.as_str(), 1),
+        (mixed.as_str(), 1),
+        (invalid.trim(), 0),
+        (wrong.trim(), 0),
+        (PHRASE, 0),
+    ] {
+        let notice = if phrase.bytes().any(|b| b.is_ascii_uppercase()) {
+            notice.replace("seed phrase.", "seed phrase when read in lowercase.")
+        } else {
+            notice.to_owned()
+        };
         for source in [
             &["--hashlock-phrase-stdin"][..],
             &["--hashlock-phrase", "-"],
@@ -360,7 +375,7 @@ fn warn_only_for_a_valid_wallet_mnemonic_on_each_phrase_channel() {
                 let err = text(&o.stderr);
                 assert_eq!(err.lines().filter(|l| *l == notice).count(), expected);
                 assert!(!err.contains("abandon"));
-                assert!(!text(&o.stdout).contains(notice));
+                assert!(!text(&o.stdout).contains(&notice));
                 if json {
                     assert!(serde_json::from_slice::<serde_json::Value>(&o.stdout).is_ok());
                 }
