@@ -225,8 +225,8 @@ fn every_printed_way_out_gives_what_was_asked_for() {
             ran += 1;
         }
     }
-    // derive 15 (12 for a phrase, 3 for hex), encode 7, split 5, verify 2, hashlock 4.
-    assert_eq!(ran, 15 + 7 + 5 + 2 + 4);
+    // derive 13 (10 for a phrase, 3 for hex), encode 7, split 5, verify 2, hashlock 4.
+    assert_eq!(ran, 13 + 7 + 5 + 2 + 4);
 }
 
 /// A refusal that names no command that works says nothing about options.

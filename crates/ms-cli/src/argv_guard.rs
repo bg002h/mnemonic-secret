@@ -1324,14 +1324,14 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
     let purge = mnemonic_io_lib::remedy::history_purge_block(&surface);
     // The refused token, with any `--flag=` prefix stripped: `flag_class` names
     // the FLAG's kind, which is not always the value's.
-    let value_is_ms1 = class != "a BIP-39 mnemonic"
-        && argv
-            .get(index)
-            .map(|s| {
-                let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
-                holds_ms1(v)
-            })
-            .unwrap_or(false);
+    // A card with a phrase beside it is refused for the phrase.
+    let value_is_ms1 = argv
+        .get(index)
+        .map(|s| {
+            let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
+            holds_ms1(v) && !phrase_beside_card(v)
+        })
+        .unwrap_or(false);
     let channels = channels_and_left_out(argv, &verb, class, value_is_ms1);
     let breadth = if allowlisted {
         String::new()
