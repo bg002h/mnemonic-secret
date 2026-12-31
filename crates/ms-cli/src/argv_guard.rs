@@ -1070,7 +1070,7 @@ fn find_argv_material(
                     && !is_channel(&whole, value)
                     && !names_a_variable(&whole, value)
                 {
-                    return Some((i + 1, flag_class(&whole)));
+                    return Some((i + 1, declared_class(&whole, value)));
                 }
             }
             continue;
@@ -1081,7 +1081,7 @@ fn find_argv_material(
                 // itself contains `=` is still one value.
                 let exact = token.split_once('=').map(|(_, r)| r).unwrap_or("");
                 if !is_channel(lhs, exact) && !names_a_variable(lhs, exact) {
-                    return Some((i, flag_class(lhs)));
+                    return Some((i, declared_class(lhs, exact)));
                 }
                 continue;
             }
@@ -1132,7 +1132,14 @@ const PASSPHRASE_CHANNEL: &str = "--passphrase @env:VAR";
 
 /// The options a way out leaves out although they decide the result or where it goes, each with
 /// what is printed for it. Only text from this list is printed, never a token of the command line.
-const LEFT_OUT_OPTIONS: [(&str, &str); 15] = [
+const LEFT_OUT_OPTIONS: [(&str, &str); 19] = [
+    ("--replace", "--replace"),
+    ("--separator", "--separator"),
+    ("--no-engraving-card", "--no-engraving-card"),
+    (
+        "--phrase-looks-like-digest-ok",
+        "--phrase-looks-like-digest-ok",
+    ),
     ("--kind", "--kind"),
     ("--method", "--method"),
     ("--language", "--language"),
@@ -1243,6 +1250,16 @@ fn private_channel_lines(
         _ => none(class),
     };
     lines
+}
+
+// Refusal is already decided. Only refine the name of the material.
+fn declared_class(flag: &str, value: &str) -> &'static str {
+    if flag == "--ms1" {
+        if let Some(label @ ("a BIP-39 mnemonic" | "raw hex entropy")) = material_class(value) {
+            return label;
+        }
+    }
+    flag_class(flag)
 }
 
 fn flag_class(flag: &str) -> &'static str {
@@ -1532,5 +1549,18 @@ mod tests {
             !msg.contains("characters long"),
             "the refusal still states the length:\n{msg}"
         );
+    }
+}
+
+#[test]
+fn omitted_output_options_are_named_without_values() {
+    for flag in [
+        "--separator",
+        "--replace",
+        "--no-engraving-card",
+        "--phrase-looks-like-digest-ok",
+    ] {
+        let line = left_out_line(&["ms".into(), "encode".into(), flag.into(), "VALUE".into()]);
+        assert!(line.contains(flag) && !line.contains("VALUE"));
     }
 }

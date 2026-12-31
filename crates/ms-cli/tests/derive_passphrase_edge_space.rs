@@ -69,7 +69,7 @@ fn every_way_in_is_refused_and_named() {
     );
     refused(
         &derive(&["--passphrase", "@env:PP"], "", Some("TREZOR ")),
-        &format!("error: the passphrase from environment variable PP {EDGE}"),
+        &format!("error: the passphrase from the environment variable {EDGE}"),
     );
     refused(
         &derive(
@@ -97,7 +97,7 @@ fn only_edge_characters_say_how_to_give_none() {
     );
     refused(
         &derive(&["--passphrase", "@env:PP"], "", Some("\t")),
-        &format!("error: the passphrase from environment variable PP {ONLY}--passphrase."),
+        &format!("error: the passphrase from the environment variable {ONLY}--passphrase."),
     );
 }
 

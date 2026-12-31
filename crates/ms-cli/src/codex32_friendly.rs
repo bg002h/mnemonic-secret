@@ -8,6 +8,10 @@ use ms_codec::codex32::Error;
 
 /// Map each `ms_codec::codex32::Error` variant to a one-line user-facing message.
 pub fn friendly_codex32(e: &Error) -> String {
+    checksum_advice(e, true)
+}
+
+pub(crate) fn checksum_advice(e: &Error, allow_repair: bool) -> String {
     match e {
         Error::Field(fe) => format!("invalid bech32 character: {:?}", fe),
         Error::IdNotLength4(n) => format!("id field must be 4 chars, got {}", n),
@@ -40,7 +44,7 @@ pub fn friendly_codex32(e: &Error) -> String {
         Error::InvalidChecksum { checksum, .. } => format!(
             "BCH checksum invalid ({} code); engraving error or transcription typo{}",
             checksum,
-            if *checksum == "short" {
+            if allow_repair && *checksum == "short" {
                 "; ms repair --ms1 - may fix it"
             } else {
                 ""

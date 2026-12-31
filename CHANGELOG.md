@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- Keep environment names out of passphrase messages and invalid characters out of Debug. Identify capital letters, omitted flags and misplaced seed input. Avoid suggesting an exhausted repair or moving a device.
+
 - Use the repair explanation for one long gap in a share during combine.
 
 - Warn when a hashlock phrase read in lowercase is a valid BIP-39 wallet mnemonic. Hash the original bytes as before.

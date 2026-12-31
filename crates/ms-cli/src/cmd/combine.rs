@@ -242,9 +242,21 @@ pub fn run(mut args: CombineArgs) -> Result<u8> {
         match ms_codec::combine_shares_with_leftover_bits(&shares) {
             Ok(r) => r,
             Err(e) => {
-                note_failing_checksums(&shares);
-                return Err(crate::error::foreign_shares(&shares, &e)
-                    .unwrap_or_else(|| two_sets(&shares, e).into()));
+                let exhausted = note_failing_checksums(&shares);
+                let err = crate::error::foreign_shares(&shares, &e)
+                    .unwrap_or_else(|| two_sets(&shares, e).into());
+                if let (
+                    true,
+                    CliError::Codex32(e @ ms_codec::codex32::Error::InvalidChecksum { .. }),
+                ) = (exhausted, &err)
+                {
+                    return Err(CliError::FormatViolation {
+                        underlying_kind: "Codex32",
+                        message: crate::codex32_friendly::checksum_advice(e, false),
+                        details: err.details(),
+                    });
+                }
+                return Err(err);
             }
         };
     crate::advisory::warn_shares_bits(&mut std::io::stderr().lock(), bits);
@@ -343,7 +355,8 @@ fn two_sets(shares: &[String], e: ms_codec::Error) -> ms_codec::Error {
 /// checksum error that named no share. Name each share (by its place in the
 /// input, never its text) whose checksum fails, and the verb that can propose
 /// a correction. The error itself, its kind and exit code are unchanged.
-fn note_failing_checksums(shares: &[String]) {
+fn note_failing_checksums(shares: &[String]) -> bool {
+    let mut exhausted = false;
     let n = shares.len();
     // Places (from 1) of the shares that got a note.
     let mut noted: Vec<usize> = Vec::new();
@@ -380,6 +393,7 @@ fn note_failing_checksums(shares: &[String]) {
                 continue;
             }
             Err(ms_codec::Error::TooManyErrors { .. }) => {
+                exhausted = true;
                 if let Some(gap) = super::repair::long_erasure_run(share) {
                     eprintln!(
                         "note: share {} of {n} has {}",
@@ -401,6 +415,7 @@ fn note_failing_checksums(shares: &[String]) {
         noted.push(i + 1);
     }
     note_shares_to_leave_out(shares, &noted);
+    exhausted
 }
 
 /// Deep read 2026-12-25: when the shares that got no note are enough and of one set, say which to

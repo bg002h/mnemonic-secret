@@ -375,3 +375,79 @@ fn repair_gap_outside_9_to_13_in_a_row_keeps_the_uncorrectable_text() {
         assert_eq!(err_s(&o), format!("error: {UNCORRECTABLE}\n"), "{name}");
     }
 }
+
+#[test]
+fn capital_hint_on_every_phrase_channel() {
+    let phrase = format!("Abandon {}about", "abandon ".repeat(10));
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), &phrase).unwrap();
+    for args in [
+        &["encode", "--in", file.path().to_str().unwrap()][..],
+        &["derive", "--phrase", "-"],
+        &["verify", ZERO_CARD, "--phrase", "-"],
+    ] {
+        let o = ms(args, &phrase);
+        let err = err_s(&o);
+        assert_eq!(o.status.code(), Some(2), "{err}");
+        assert!(
+            err.contains("has a capital letter") && !err.contains("holds hex entropy"),
+            "{args:?} {err}"
+        );
+    }
+}
+
+#[test]
+fn valid_environment_name_is_never_repeated() {
+    let name = "MS_TEST_UNSET_17";
+    for value in [None, Some(""), Some(" leading"), Some("a\tb")] {
+        let mut cmd = Command::cargo_bin("ms").unwrap();
+        cmd.env_remove(name);
+        if let Some(v) = value {
+            cmd.env(name, v);
+        }
+        let o = cmd
+            .args(["derive", "-", "--passphrase", &format!("@env:{name}")])
+            .write_stdin(ZERO_CARD)
+            .output()
+            .unwrap();
+        assert!(!err_s(&o).contains(name) && !out_s(&o).contains(name));
+        if value.is_none() {
+            assert_eq!(o.status.code(), Some(32));
+        }
+    }
+}
+
+#[test]
+fn combine_does_not_offer_an_exhausted_repair() {
+    let mut shares = share_set(2, 3);
+    for i in 10..19 {
+        let c = if &shares[0][i..=i] == "q" { "p" } else { "q" };
+        shares[0].replace_range(i..=i, c);
+    }
+    for extra in [&[][..], &["--json"][..]] {
+        let o = combine(&shares, extra);
+        assert_eq!(o.status.code(), Some(2));
+        assert!(err_s(&o).contains("more errors than"), "{}", err_s(&o));
+        assert!(!format!("{}{}", err_s(&o), out_s(&o)).contains("may fix it"));
+    }
+}
+
+#[test]
+fn repair_does_not_call_entropy_a_card() {
+    let phrase = format!("{}about", "abandon ".repeat(11));
+    for (value, label) in [
+        (phrase, "BIP-39 mnemonic"),
+        ("00".repeat(16), "raw hex entropy"),
+    ] {
+        for args in [
+            vec!["repair".to_string(), "--ms1".to_string(), value.clone()],
+            vec!["repair".to_string(), format!("--ms1={value}")],
+        ] {
+            let args: Vec<_> = args.iter().map(String::as_str).collect();
+            let o = ms(&args, "");
+            let err = err_s(&o);
+            assert_eq!(o.status.code(), Some(8));
+            assert!(err.contains(label) && !err.contains(&value));
+        }
+    }
+}

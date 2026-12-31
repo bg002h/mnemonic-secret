@@ -159,15 +159,19 @@ pub fn run(mut args: VerifyArgs) -> Result<u8> {
         // different-language phrase fails `parse_in` (Bip39) or mismatches
         // (VerifyPhraseMismatch) — a true negative, never a false GREEN.
         let lang: Language = effective_lang.into();
-        let supplied_mnemonic =
-            Mnemonic::parse_in(lang, supplied.as_str()).map_err(|e| match e {
+        let supplied_mnemonic = Mnemonic::parse_in(lang, supplied.as_str()).map_err(|e| {
+            if let Some(i) = super::encode::capital_word(&e, lang, supplied.as_str()) {
+                return CliError::Bip39Capital(i);
+            }
+            match e {
                 // The card names the word list, so `--language` is no way out.
                 bip39::Error::UnknownWord(i) if is_mnem => CliError::Bip39CardLanguage {
                     word: i + 1,
                     language: effective_lang.as_str(),
                 },
                 e => CliError::Bip39(e),
-            })?;
+            }
+        })?;
         let derived_mnemonic = Mnemonic::from_entropy_in(lang, &entropy[..])
             .expect("ms-codec validates entropy length");
         // The success-log path wraps the derived phrase before passing to

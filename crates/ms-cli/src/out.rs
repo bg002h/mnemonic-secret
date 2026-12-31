@@ -103,7 +103,10 @@ pub(crate) fn refuse_stdout_alias(path: &Path) -> Result<()> {
 fn exists_refusal(path: &std::path::Path, what: &str, offers_replace: bool) -> CliError {
     let tail = if offers_replace {
         "choose another file, or add --replace to overwrite it"
-    } else if is_stream_alias(path) || path == Path::new("/dev/tty") {
+    } else if is_stream_alias(path)
+        || path == Path::new("/dev/tty")
+        || std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file())
+    {
         "choose a new regular file"
     } else {
         "choose another file, or move the old one first"
@@ -789,7 +792,10 @@ mod exclusive_write_tests {
 
     #[test]
     fn existing_stream_has_no_move_advice() {
-        for path in ["/dev/stderr", "/dev/tty"] {
+        for path in ["/dev/stderr", "/dev/tty"]
+            .into_iter()
+            .chain(cfg!(unix).then_some("/dev/null"))
+        {
             let CliError::Refused(msg) =
                 exists_refusal(std::path::Path::new(path), "a --random preimage", false)
             else {

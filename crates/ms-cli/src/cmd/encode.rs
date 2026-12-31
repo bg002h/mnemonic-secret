@@ -160,8 +160,10 @@ pub(crate) fn resolve_secret_payload(
             // (companion of the mnemonic-toolkit cycle entry).
             let mnemonic = Mnemonic::parse_in(lang, phrase.as_str()).map_err(|e| {
                 let capital = capital_word(&e, lang, phrase.as_str());
-                let plain = phrase_parse_error(e, in_path, verb);
-                capital.map_or(plain, CliError::Bip39Capital)
+                capital.map_or_else(
+                    || phrase_parse_error(e, in_path, verb),
+                    CliError::Bip39Capital,
+                )
             })?;
             (
                 // F-579: NOT `mnemonic.to_entropy()`. That calls
@@ -401,7 +403,7 @@ fn phrase_parse_error(e: bip39::Error, in_path: Option<&std::path::Path>, verb: 
 
 /// Deep read 2026-12-25: the number (from 1) of the word `parse_in` did not know, when it has a
 /// capital and is known in lower case. The phrase is refused either way.
-fn capital_word(e: &bip39::Error, lang: Language, phrase: &str) -> Option<usize> {
+pub(super) fn capital_word(e: &bip39::Error, lang: Language, phrase: &str) -> Option<usize> {
     let bip39::Error::UnknownWord(i) = *e else {
         return None;
     };
