@@ -284,10 +284,15 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
             let words = std::str::from_utf8(&bytes).expect("validated printable ASCII");
             if matches!(words.split_whitespace().count(), 12 | 15 | 18 | 21 | 24) {
                 let lower = Zeroizing::new(words.to_ascii_lowercase());
-                if bip39::Language::ALL.iter().any(|&language| {
-                    bip39::Mnemonic::parse_in_normalized(language, &lower).is_ok()
-                }) {
-                    let when = if lower.as_str() == words { "" } else { " when read in lowercase" };
+                if bip39::Language::ALL
+                    .iter()
+                    .any(|&language| bip39::Mnemonic::parse_in_normalized(language, &lower).is_ok())
+                {
+                    let when = if lower.as_str() == words {
+                        ""
+                    } else {
+                        " when read in lowercase"
+                    };
                     eprintln!("warning: these words also form a valid BIP-39 seed phrase{when}. If they are the seed of a wallet, do not use them here: choose another phrase for the hash lock.");
                 }
             }
