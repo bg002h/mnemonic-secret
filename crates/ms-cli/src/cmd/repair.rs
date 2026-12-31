@@ -362,6 +362,14 @@ pub(super) fn long_erasure_run(s: &str) -> Option<usize> {
     (run.iter().all(|&c| c == b'?') && (9..=13).contains(&run.len())).then_some(run.len())
 }
 
+pub(super) fn gap_message(n: usize) -> String {
+    format!(
+        "{n} unreadable characters in a row: this version of ms does not do this repair \
+         (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 \
+         codex32 can correct up to 13 unreadable characters in a row: keep it."
+    )
+}
+
 /// The error for a string that was not corrected. A long run of `?` is not called
 /// uncorrectable: the plate may still be recoverable. Kind and details are unchanged.
 fn uncorrected_error(original: &str, e: ms_codec::Error) -> CliError {
@@ -373,11 +381,7 @@ fn uncorrected_error(original: &str, e: ms_codec::Error) -> CliError {
             ..
         } = &mut out
         {
-            *message = format!(
-                "{n} unreadable characters in a row: this version of ms does not do this repair \
-                 (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 \
-                 codex32 can correct up to 13 unreadable characters in a row: keep it."
-            );
+            *message = gap_message(n);
         }
     }
     out

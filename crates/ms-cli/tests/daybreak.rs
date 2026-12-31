@@ -1831,7 +1831,12 @@ fn combine_keeps_a_share_with_a_long_gap() {
         assert!(out_s(&o).is_empty());
         let e = err_s(&o);
         assert!(e.contains("share 1 of 2"), "{e}");
-        assert_eq!(e.contains("keep it"), gap <= 13, "{e}");
+        let repair = format!(
+            "{gap} unreadable characters in a row: this version of ms does not do this repair \
+             (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 \
+             can correct up to 13 unreadable characters in a row: keep it."
+        );
+        assert_eq!(e.contains(&repair), gap <= 13, "{e}");
         assert!(!e.contains(&damaged));
     }
 }

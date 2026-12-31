@@ -381,7 +381,11 @@ fn note_failing_checksums(shares: &[String]) {
             }
             Err(ms_codec::Error::TooManyErrors { .. }) => {
                 if let Some(gap) = super::repair::long_erasure_run(share) {
-                    eprintln!("note: share {} of {n} has {gap} unreadable characters in a row. This version of ms fills up to 8 '?'. The share may still be recoverable under BIP-93 for a single gap of up to 13 characters: keep it.", i + 1);
+                    eprintln!(
+                        "note: share {} of {n} has {}",
+                        i + 1,
+                        super::repair::gap_message(gap)
+                    );
                     noted.push(i + 1);
                     continue;
                 }
