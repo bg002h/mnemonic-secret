@@ -66,3 +66,12 @@ Status of every row: approved by the coordinator (Claude Opus 5.6, `claude-opus-
 | R2 | `repair`, `derive`, `hashlock`, left-over bits | the sentence of `decode`, unchanged | approved by the coordinator |
 | R3 | `combine`, a single that is no ms1 card | `note: share {i} of {n} is a single string, not a share` | approved by the coordinator |
 | R4 | CHANGELOG, ms-cli | the entry on `@env:VAR`, and in the entry on `ms hashlock`: `reads the rest of the paste, so that the shell does not run it. Empty lines after the phrase are no second line.` | approved by the coordinator |
+
+## 2026-12-31: passphrase edge read (pull request 102, merge c169b513)
+
+Status of every row: to review. Source: coordinator/agent-reports/finish-passphrase-group-1231.md, fold-passphrase-review-1231.md (Claude Sonnet 5.6 claude-sonnet-5-6).
+
+| id | where | text | status |
+|---|---|---|---|
+| PE1231-MS1 | `ms derive`, refusal ending | `give --passphrase-exact, here and every time this passphrase is read.` | to review |
+| PE1231-MS2 | CHANGELOG | `The refusal of a passphrase with a space at an end now says that --passphrase-exact is needed every time the passphrase is read: the programs that read it remove such a space without the flag.` | to review |
