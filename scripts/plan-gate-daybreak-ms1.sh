@@ -35,6 +35,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
+# old on purpose: the base commit of the finished plan design/PLAN_daybreak_ms1.md (landed in ms-cli 0.25.0); every stage reads that tree.
 BASE=976f54b73d96b176d3bb40a17f38129275bb8a43
 PLAN=${PLAN:-$REPO/design/PLAN_daybreak_ms1.md}
 SPEC=${SPEC:-$REPO/design/SPEC_daybreak_ms1.md}
@@ -260,6 +261,7 @@ stage_probes() {
   probe P8-01    0  "grep -m1 '^version' $GATE_CACHE/base/crates/ms-codec/Cargo.toml" 'version = "0.10.3"'
   probe P8-02    0  "grep -m1 '^version' $GATE_CACHE/base/crates/ms-cli/Cargo.toml"   'version = "0.24.0"'
   probe P8-03    0  "grep -n '^ms-codec = ' $GATE_CACHE/base/crates/ms-cli/Cargo.toml" 'version = "=0.10.3"'
+  # old on purpose: the tag the README of that base commit names; the row records what base shows.
   probe P8-04    0  "grep -o -n -m1 'tag ms-cli-v[0-9.]*' $GATE_CACHE/base/crates/ms-cli/README.md" '10:tag ms-cli-v0.24.0'
   probe P8-05    0  "grep -o -n -m1 '^Status: ms-codec [0-9.]* / ms-cli [0-9.]*' $GATE_CACHE/base/README.md" '5:Status: ms-codec 0.10.3 / ms-cli 0.24.0'
   echo "  probes run on $MS_BASE_BIN"
