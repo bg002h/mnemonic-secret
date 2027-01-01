@@ -142,7 +142,8 @@ jobs:
           fallback: none
       - name: cargo nextest run -p ms-codec
         if: steps.docs.outputs.docs_only != 'true'
-        run: cargo nextest run -p ms-codec --no-fail-fast
+        # The exact reproduction row has its own required count below.
+        run: cargo nextest run -p ms-codec --no-fail-fast -E 'not (binary(=hashlock_repro) & test(=hashlock_repro_three_ways))'
       # nextest does not run doc-tests; this step keeps them.
       - name: cargo test -p ms-codec --doc
         if: steps.docs.outputs.docs_only != 'true'
@@ -150,10 +151,7 @@ jobs:
       - name: hashlock reproduction test RAN (by name)
         if: steps.docs.outputs.docs_only != 'true'
         run: |
-          # The job runs `cargo test`, not nextest (the step above, measured) --
-          # so this assertion re-runs the ONE test by name rather than parsing
-          # that job's output. A line citation would go stale the next time a
-          # step is inserted, which is exactly what happened to its first draft.
+          # Fail if the named row disappears or becomes ignored.
           cargo test -p ms-codec --locked --test hashlock_repro -- --exact hashlock_repro_three_ways 2>&1 | tee /tmp/repro.log
           grep -E "test result: ok. 1 passed" /tmp/repro.log
 
@@ -522,16 +520,14 @@ jobs:
           /usr/bin/zsh --version
           /usr/bin/bash --version | head -1
           /usr/bin/fish --version
-      - name: cargo test --test history_purge -- --include-ignored
-        if: steps.docs.outputs.docs_only != 'true'
-        run: cargo test -p ms-cli --test history_purge -- --include-ignored
+      # The Ubuntu ms-cli run covers history_purge and the ordinary the_decline rows.
       # The DECLINE's terminal assertion needs a pty and is therefore
       # #[ignore]-gated -- `ms encode` to a real terminal
       # must still exit 0 and still print the artifact, which is what goes RED
       # if `exit::write_block`'s unconditional terminal refusal is ever adopted.
-      - name: cargo test --test the_decline -- --include-ignored
+      - name: cargo test --test the_decline -- --ignored
         if: steps.docs.outputs.docs_only != 'true'
-        run: cargo test -p ms-cli --test the_decline -- --include-ignored
+        run: cargo test -p ms-cli --test the_decline -- --ignored
 
   g6-invariant:
     # Cycle B SPEC §6 G6 — cross-repo mlock.rs inline-copy invariant.
