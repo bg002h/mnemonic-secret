@@ -62,6 +62,7 @@ fn has_no_old_text(e: &str) {
 
 /// The block follows an empty line, once.
 fn holds(e: &str, words: &str) {
+    assert_eq!(e.matches("If your zsh history file").count(), 1);
     let want = format!("\n\n{}", printed(words));
     assert!(e.contains(&want), "expected:\n{want}\nin:\n{e}");
     assert_eq!(
