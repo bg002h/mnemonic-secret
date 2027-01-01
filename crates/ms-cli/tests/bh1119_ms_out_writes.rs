@@ -722,3 +722,20 @@ fn o25_json_failed_overwrite_line_on_stderr_no_envelope() {
     assert_eq!(err(&o), format!("{}. It is unchanged.\n", e27("F")));
     assert_eq!(read(p, "F"), CARD0);
 }
+
+/// A name that ends in `/` or `/.` names a directory: the open fails, and no file is made under the
+/// name without that end.
+#[test]
+fn an_out_name_ending_in_a_slash_writes_no_file() {
+    for name in ["new/", "new/."] {
+        let d = tempfile::tempdir().unwrap();
+        let o = plain(
+            d.path(),
+            &["encode", "--hex", "-", "--out", name, "--no-engraving-card"],
+            A,
+        );
+        assert_ne!(rc(&o), Some(0), "{name}: {}", err(&o));
+        assert!(o.stdout.is_empty(), "{name}");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "{name}");
+    }
+}
