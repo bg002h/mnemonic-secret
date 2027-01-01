@@ -253,3 +253,9 @@ to `=0.12.0` (the pin is exact, so the bump is not optional).
 No wire-format change. `correct_checksum` no longer returns `Ok` for a string that no card has the length of
 (`Err(Error::NoCardLength)`); `correct_codeword` is the same correction without the length rule. `ms-cli`'s requirement moves to `=0.12.1`. In `ms inspect --json`, an object for a
 payload this release does not read has `payload_length` and no `payload_bytes_hex`.
+
+## ms-codec 0.12.1 -> 0.12.2 and ms-cli 0.28.0 -> 0.29.0
+
+`ms-cli` requires `ms-codec =0.12.2`. The library adds `leftover_bits`,
+`InspectReport::leftover_bits` and `combine_shares_with_leftover_bits`.
+Existing callers can keep using `combine_shares`. Existing cards and shares need no conversion.

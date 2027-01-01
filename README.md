@@ -11,7 +11,7 @@ Reference implementation of the **ms1** backup format — an ms-specific envelop
 
 **Label the backup “ms1” and record its kind** (`entr`, `mnem` or hashlock preimage). Keep an offline copy of an ms-aware decoder and its instructions. A program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error. The format is written down in [`design/SPEC_ms1_format.md`](design/SPEC_ms1_format.md), with a small reader. For seed cards, recover the words in the original BIP-39 language and use the original passphrase if any. Back up the passphrase separately. Verify against an independently recorded wallet address or xpub. For a preimage compare its digest using the wallet policy’s hash type.
 
-Status: ms-codec 0.12.1 / ms-cli 0.28.0. Three payload kinds ship: `entr` (BIP-39 entropy), `mnem` (BIP-39 entropy plus its wordlist language) and the hashlock `preimage` (32 bytes, id `hash`). K-of-N share encoding of `entr` and `mnem` secrets ships too (`encode_shares` / `combine_shares`; `ms split` / `ms combine`). See [`MIGRATION.md`](MIGRATION.md) for when each arrived.
+Status: ms-codec 0.12.2 / ms-cli 0.29.0. Three payload kinds ship: `entr` (BIP-39 entropy), `mnem` (BIP-39 entropy plus its wordlist language) and the hashlock `preimage` (32 bytes, id `hash`). K-of-N share encoding of `entr` and `mnem` secrets ships too (`encode_shares` / `combine_shares`; `ms split` / `ms combine`). See [`MIGRATION.md`](MIGRATION.md) for when each arrived.
 
 ## What it does
 
