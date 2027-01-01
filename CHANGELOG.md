@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- Encode, split, repair and hashlock refuse --out naming the file read on stdin. Descriptor aliases (including /proc/thread-self/fd/N on Linux) name streams even for descriptors above 2 and need no --replace.
+
+- The text engraving card confirms a successful encode to a new regular file. Stream, --replace, --no-engraving-card and JSON output keep their existing notices.
+
+- Keep environment names out of passphrase messages and invalid characters out of Debug. Identify capital letters, omitted flags and misplaced seed input. Avoid suggesting an exhausted repair or moving a device.
+
+- Use the repair explanation for one long gap in a share during combine.
+
+- Warn when a hashlock phrase read in lowercase is a valid BIP-39 wallet mnemonic. Hash the original bytes as before.
+
+- The K-of-N specification lists the wrong-prefix failure and exit 2 for a rejected inspected share.
+
+- Output help explains private named FIFOs on Unix and the existing-file restriction for split.
+
+- `ms derive` refusal instructions preserve hex input and avoid suggesting two passphrase channels together.
+
+- `ms combine` advises keeping a share with one gap of 9 to 13 unreadable characters. It does not change which shares can be repaired.
+
+- An ms1 string in the same argument as seed words no longer suppresses the ordinary phrase refusal. The explicit override still works.
+
+- `ms hashlock` warns on stderr if the supplied phrase also passes the BIP-39 word and checksum checks. The hash input is unchanged.
+
 - **An earlier statement here was wrong: other users can read a secret given on the command line.** The entry for ms-cli 0.4.1 says that another user can no longer harvest such a secret from `/proc/$PID/cmdline`, and the refusal (exit 8) said that `/proc/$PID/` is closed to other users. That is not so. While a command runs, every user of the machine can read its arguments (`ps`, `/proc/$PID/cmdline`), and `ms` cannot prevent it. What 0.4.1 added does close other files of `/proc/$PID/` (such as `environ` and `mem`) to other users and turns core dumps off on Linux. If you gave `ms` a secret on the command line of a machine where other people have accounts, treat it as seen. The refusal now says so.
 - **`ms inspect` refuses a share with another prefix** (reason `wrong-hrp`, exit 2), as `combine`, `decode` and `repair` do. It said "OK: K-of-N share (would combine: needs 2 shares)", exit 0.
 - **`ms repair` no longer calls 9 to 13 unreadable characters in a row "uncorrectable".** It says that this version does not do that repair (it fills up to 8 `?`), that the plate may still be recoverable, since the BIP-93 code corrects up to 13 in a row, and to keep it. Exit code and JSON kind are unchanged; no new repair is made.
@@ -79,7 +101,7 @@ Corpus `crates/ms-codec/tests/vectors/v0.1.json` is unchanged, SHA-256 `6348e00e
 - **`ms inspect` does not print a payload this release does not read** (unknown tag or kind): it gives the length in bytes. In `--json` such an object has `payload_length` and no `payload_bytes_hex`.
 - **`ms verify` of an entropy card with `--phrase` and `--language` other than english** says that only the entropy was compared, since the card records no language. The exit code is unchanged.
 - A usage error on a numeric option no longer offers the `--flag=VALUE` tip; a leading-dash value that clap reports as missing now gets it; a lone `-` in the verb position gets no tip.
-- A second byte-order mark in an input is named in a note; `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
+- The ms1 and hex reader names a second leading byte-order mark in a note (the phrase reader does not); `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
 - The `--replace` help says the old contents stay under any other name (hard link) the file has; the exit-status help lines name `--out` naming the `--in` file.
 
 ### Fixed

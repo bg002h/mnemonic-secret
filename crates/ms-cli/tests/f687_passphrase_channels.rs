@@ -3,7 +3,8 @@
 //!
 //! Driven by `vectors/passphrase_channels.json`, which mnemonic-toolkit carries
 //! byte-identically: the rule is constellation-wide and other implementations
-//! follow the vector file, not this harness.
+//! follow the vector file, not this harness. One ms-specific change is pinned
+//! below until the shared vector stops expecting disclosure of an unset name.
 //!
 //! Before F-687, on ms 0.19.1, `ms derive --passphrase -` derived with the
 //! one-character passphrase `-` (fingerprint `66d564d1`) at exit 0 even with
@@ -137,6 +138,13 @@ fn every_vector_case_holds() {
                     r.code, r.stdout, r.stderr
                 ));
             }
+        } else if case["expect"]["error_contains"] == "F687_PP_NEVER_SET" {
+            assert_eq!(r.code, 32);
+            assert!(r.stdout.is_empty());
+            assert_eq!(
+                r.stderr,
+                "error: --passphrase: the environment variable referenced by @env: is not set\n"
+            );
         } else {
             let needle = case["expect"]["error_contains"].as_str().unwrap();
             if r.code == 0 || !r.stderr.contains(needle) || !r.stdout.is_empty() {
@@ -352,7 +360,7 @@ fn non_utf8_input_is_refused_by_name_not_panicked() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(2), "{err}");
     assert!(
-        err.contains("F687_PP") && err.contains("not valid UTF-8"),
+        !err.contains("F687_PP") && err.contains("not valid UTF-8"),
         "{err}"
     );
     let out = Command::cargo_bin("ms")

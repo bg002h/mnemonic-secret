@@ -490,7 +490,10 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
                     .on("--phrase")
                     .verb("derive"),
             )?;
-            let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(CliError::Bip39)?;
+            let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(|e| {
+                super::encode::capital_word(&e, lang, phrase.as_str())
+                    .map_or(CliError::Bip39(e), CliError::Bip39Capital)
+            })?;
             (m, cli_lang, defaulted)
         } else {
             let ms1 = read_input(ms1_src)?;

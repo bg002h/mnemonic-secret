@@ -648,12 +648,12 @@ fn split_help_states_the_k_bound() {
 #[test]
 fn exit_status_help_strings() {
     const SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
-    const SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line.";
-    const HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+    const SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure (added to the code); 64 a bad command line.";
+    const HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
     const INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
     const VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
-    const REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
-    const SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+    const REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+    const SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
     const COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
     for (verb, want) in [
         ("encode", SEED_WRITER),
@@ -1812,4 +1812,42 @@ fn private_guidance_avoids_shell_file_examples() {
         flat.contains("Keep secrets off the command line. Phrases and hex are refused unless --allow-argv-secret is given (argv is visible to `ps` and lands in shell history). Use --in FILE, or `-` for stdin."),
         "{flat}"
     );
+}
+
+#[test]
+fn combine_keeps_a_share_with_a_long_gap() {
+    let shares = encode_shares(
+        Tag::ENTR,
+        Threshold::new(2).unwrap(),
+        3,
+        &Payload::Entr(vec![0; 16]),
+    )
+    .unwrap();
+    for gap in [9, 13, 14] {
+        let damaged = with_chars_at(&shares[0], 9..=8 + gap, '?');
+        let input = format!("{damaged}\n{}", shares[1]);
+        let o = ms(&["combine", "--in", "-"], &input);
+        assert_eq!(o.status.code(), Some(2), "{}", err_s(&o));
+        assert!(out_s(&o).is_empty());
+        let e = err_s(&o);
+        assert!(e.contains("share 1 of 2"), "{e}");
+        let repair = format!(
+            "{gap} unreadable characters in a row: this version of ms does not do this repair \
+             (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 codex32 \
+             can correct up to 13 unreadable characters in a row: keep it."
+        );
+        assert_eq!(e.contains(&repair), gap <= 13, "{e}");
+        assert!(!e.contains(&damaged));
+    }
+}
+
+#[test]
+fn private_fifo_help_distinguishes_split() {
+    for verb in ["encode", "combine", "decode", "repair", "hashlock"] {
+        let h = help_of(&[verb, "--help"]);
+        assert!(h.contains("mkfifo -m 600"), "{verb}");
+    }
+    let h = help_of(&["split", "--help"]);
+    assert!(h.contains("FIFO"));
+    assert!(!h.contains("mkfifo"));
 }

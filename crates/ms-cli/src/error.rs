@@ -208,6 +208,12 @@ impl std::fmt::Debug for CliError {
     /// `message()` is sanitized (Codex32 → `friendly_codex32`, which drops
     /// `InvalidChecksum.string`).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::Codex32(
+            ms_codec::codex32::Error::InvalidChar(_) | ms_codec::codex32::Error::InvalidCase(..),
+        ) = self
+        {
+            return f.write_str("CliError::Codex32 { invalid character withheld }");
+        }
         write!(f, "CliError::{} {{ {} }}", self.kind(), self.message())
     }
 }
@@ -886,7 +892,7 @@ mod tests {
         let e = CliError::Codex32(ms_codec::codex32::Error::InvalidChar('!'));
         let dbg = format!("{:?}", e);
         assert!(dbg.contains("Codex32"), "sanitized kind present: {dbg}");
-        assert!(!dbg.is_empty());
+        assert!(!dbg.contains('!'));
     }
 
     #[test]

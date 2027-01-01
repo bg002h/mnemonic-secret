@@ -102,7 +102,10 @@ fn env_with_interior_newline_warns() {
     let (rc, _, err) = derive_env("TRE\nZOR");
     assert_eq!(rc, Some(0), "{err}");
     assert_eq!(err.matches(WARN).count(), 1, "{err}");
-    assert!(err.contains("environment variable MS_BH1125_PP"), "{err}");
+    assert!(
+        err.contains("the environment variable") && !err.contains("MS_BH1125_PP"),
+        "{err}"
+    );
     assert!(!err.contains("ZOR"), "never echoes the value: {err}");
 }
 

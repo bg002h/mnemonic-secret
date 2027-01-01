@@ -229,7 +229,7 @@ fn first_word_run(argv: &[String]) -> Option<(usize, usize)> {
 /// What a token looks like, or `None`. The returned string NAMES A CLASS and
 /// never reproduces any of the value.
 fn material_class(candidate: &str) -> Option<&'static str> {
-    // An argument that holds an ms1 string is one (`holds_ms1`), whatever else it holds.
+    // The separate mixed-phrase check runs before admitting an ms1 token.
     if holds_ms1(candidate) {
         return Some("an ms1 string (or one share of an ms1 share-set)");
     }
@@ -291,6 +291,41 @@ fn is_phrase_shaped(s: &str) -> bool {
     bip39::Language::ALL
         .iter()
         .any(|lang| words.iter().all(|w| lang.find_word(w).is_some()))
+}
+
+/// On a token already identified as carrying a card, the quoted-phrase
+/// rule still applies on either side, or across an intervening card.
+/// Use word membership, not checksum validity, just as for a phrase alone.
+fn phrase_beside_card(token: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    let value = token
+        .strip_prefix("--ms1=")
+        .or_else(|| token.strip_prefix("--in="))
+        .or_else(|| token.strip_prefix("--out="))
+        .unwrap_or(token);
+    if value.split_whitespace().count() < PHRASE_RUN {
+        return false;
+    }
+    let legal = |n| matches!(n, 12 | 15 | 18 | 21 | 24);
+    let mut counts = vec![0usize; bip39::Language::ALL.len()];
+    for word in value.split_whitespace() {
+        if holds_ms1(word) {
+            continue;
+        }
+        let normalized =
+            zeroize::Zeroizing::new(word.nfkd().flat_map(char::to_lowercase).collect::<String>());
+        for (count, lang) in counts.iter_mut().zip(bip39::Language::ALL) {
+            if lang.find_word(&normalized).is_some() {
+                *count += 1;
+            } else {
+                if legal(*count) {
+                    return true;
+                }
+                *count = 0;
+            }
+        }
+    }
+    counts.into_iter().any(legal)
 }
 
 /// Raw entropy as hex, at one of the five legal lengths.
@@ -685,7 +720,7 @@ fn warning_channel_lines(surface: &str, allowlisted: bool) -> Vec<String> {
     let verb = surface.strip_prefix("ms ").unwrap_or("encode");
     match verb {
         "decode" | "inspect" | "verify" | "derive" | "combine" | "hashlock" | "repair" => {
-            private_channel_lines(verb, "an ms1 string", true)
+            private_channel_lines(verb, "an ms1 string", true, false)
                 .into_iter()
                 .map(|l| format!("    {l}"))
                 .collect()
@@ -1017,8 +1052,11 @@ fn find_argv_material(
     skip: &std::collections::HashSet<usize>,
 ) -> Option<(usize, &'static str)> {
     for (i, token) in argv.iter().enumerate().skip(1) {
-        // An ms1 token is not refused (it is accepted and warned about).
+        // A card does not make a phrase in the same argument public.
         if skip.contains(&i) {
+            if phrase_beside_card(token) {
+                return Some((i, "a BIP-39 mnemonic"));
+            }
             continue;
         }
         // Layer 1 -- flag-keyed. The VALUE is not examined at all: behind a
@@ -1031,7 +1069,7 @@ fn find_argv_material(
                     && !is_channel(&whole, value)
                     && !names_a_variable(&whole, value)
                 {
-                    return Some((i + 1, flag_class(&whole)));
+                    return Some((i + 1, declared_class(&whole, value)));
                 }
             }
             continue;
@@ -1042,7 +1080,7 @@ fn find_argv_material(
                 // itself contains `=` is still one value.
                 let exact = token.split_once('=').map(|(_, r)| r).unwrap_or("");
                 if !is_channel(lhs, exact) && !names_a_variable(lhs, exact) {
-                    return Some((i, flag_class(lhs)));
+                    return Some((i, declared_class(lhs, exact)));
                 }
                 continue;
             }
@@ -1081,11 +1119,11 @@ fn find_argv_material(
 /// **Every line below was RUN before it was written here**, which is the whole
 /// point of the finding: a prescribed remedy nobody executed is how this
 /// happened.
-fn private_channels(verb: &str, class: &str, value_is_ms1: bool) -> String {
+fn private_channels(verb: &str, class: &str, value_is_ms1: bool, passphrase_named: bool) -> String {
     // Lines are joined explicitly rather than with `\`-continuations: the
     // continuation form put the caller's source indentation into the message.
     const PAD: &str = "\n      ";
-    private_channel_lines(verb, class, value_is_ms1).join(PAD)
+    private_channel_lines(verb, class, value_is_ms1, passphrase_named).join(PAD)
 }
 
 /// The passphrase channel that works beside every printed line (stdin holds the seed there).
@@ -1093,7 +1131,14 @@ const PASSPHRASE_CHANNEL: &str = "--passphrase @env:VAR";
 
 /// The options a way out leaves out although they decide the result or where it goes, each with
 /// what is printed for it. Only text from this list is printed, never a token of the command line.
-const LEFT_OUT_OPTIONS: [(&str, &str); 15] = [
+const LEFT_OUT_OPTIONS: [(&str, &str); 19] = [
+    ("--replace", "--replace"),
+    ("--separator", "--separator"),
+    ("--no-engraving-card", "--no-engraving-card"),
+    (
+        "--phrase-looks-like-digest-ok",
+        "--phrase-looks-like-digest-ok",
+    ),
     ("--kind", "--kind"),
     ("--method", "--method"),
     ("--language", "--language"),
@@ -1167,7 +1212,12 @@ fn left_out_line(argv: &[String]) -> String {
 }
 
 /// The lines of [`private_channels`], each with its four leading spaces.
-fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<String> {
+fn private_channel_lines(
+    verb: &str,
+    class: &str,
+    value_is_ms1: bool,
+    passphrase_named: bool,
+) -> Vec<String> {
     let hexish = class.contains("hex");
     // THE MATERIAL DECIDES, not the flag it arrived behind: a preimage PLATE
     // passed to `--hashlock-phrase` is classed "a hashlock phrase" by
@@ -1200,13 +1250,18 @@ fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<Str
         // `--phrase -` reads the phrase on stdin (measured: ms 0.20.4 derive
         // --phrase - < seed.txt exits 0); the two-command route stays as the
         // alternative.
-        "derive" => vec![
-            "    ms derive --phrase - < seed.txt   # phrase on stdin".to_string(),
-            "    ms encode --in seed.txt --out card.ms1   # phrase -> card, once".to_string(),
-            "    ms derive --in card.ms1                   # then derive from the card".to_string(),
-            "A passphrase goes on its own channel:".to_string(),
-            "    ms derive --in card.ms1 --passphrase-stdin < pass.txt".to_string(),
-        ],
+        "derive" => {
+            let mut lines = vec![
+                "    ms derive --phrase - < seed.txt   # phrase on stdin".to_string(),
+                "    ms encode --in seed.txt --out card.ms1   # phrase -> card, once".to_string(),
+                "    ms derive --in card.ms1                   # then derive from the card".to_string(),
+            ];
+            if !passphrase_named {
+                lines.push("A passphrase goes on its own channel:".to_string());
+                lines.push("    ms derive --in card.ms1 --passphrase-stdin < pass.txt".to_string());
+            }
+            lines
+        }
         // `hashlock` takes a preimage or a phrase, each on its own flag.
         "hashlock" if hexish => {
             vec!["    ms hashlock --hex - < preimage.hex   # 64 hex on stdin".to_string()]
@@ -1227,6 +1282,16 @@ fn private_channel_lines(verb: &str, class: &str, value_is_ms1: bool) -> Vec<Str
         _ => none(class),
     };
     lines
+}
+
+// Refusal is already decided. Only refine the name of the material.
+fn declared_class(flag: &str, value: &str) -> &'static str {
+    if flag == "--ms1" {
+        if let Some(label @ ("a BIP-39 mnemonic" | "raw hex entropy")) = material_class(value) {
+            return label;
+        }
+    }
+    flag_class(flag)
 }
 
 fn flag_class(flag: &str) -> &'static str {
@@ -1277,14 +1342,31 @@ fn refusal_run(argv: &[String], first: usize, last: usize) -> String {
 
 /// The lines of [`private_channels`], then the options they leave out.
 fn channels_and_left_out(argv: &[String], verb: &str, class: &str, value_is_ms1: bool) -> String {
-    let channels = private_channels(verb, class, value_is_ms1);
-    // Nothing is left out where the verb has no channel for this material.
-    let left_out = if channels.contains("has no channel for") {
-        String::new()
+    // A refused passphrase says nothing about how the seed was supplied.
+    let class = if verb == "derive"
+        && class == "a BIP-39 passphrase"
+        && argv
+            .iter()
+            .take_while(|t| *t != "--")
+            .any(|t| t == "--hex" || t.starts_with("--hex="))
+    {
+        flag_class("--hex")
     } else {
-        left_out_line(argv)
+        class
     };
-    channels + &left_out
+    let left_out = left_out_line(argv);
+    let channels = private_channels(
+        verb,
+        class,
+        value_is_ms1,
+        left_out.contains(PASSPHRASE_CHANNEL),
+    );
+    // Nothing is left out where the verb has no channel for this material.
+    if channels.contains("has no channel for") {
+        channels
+    } else {
+        channels + &left_out
+    }
 }
 
 fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str, broken: bool) -> String {
@@ -1299,11 +1381,12 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str, broke
     };
     // The refused token, with any `--flag=` prefix stripped: `flag_class` names
     // the FLAG's kind, which is not always the value's.
+    // A card with a phrase beside it is refused for the phrase.
     let value_is_ms1 = argv
         .get(index)
         .map(|s| {
             let v = s.split_once('=').map(|(_, v)| v).unwrap_or(s);
-            holds_ms1(v)
+            holds_ms1(v) && !phrase_beside_card(v)
         })
         .unwrap_or(false);
     let channels = channels_and_left_out(argv, &verb, class, value_is_ms1);
@@ -1539,5 +1622,18 @@ mod tests {
             !msg.contains("characters long"),
             "the refusal still states the length:\n{msg}"
         );
+    }
+}
+
+#[test]
+fn omitted_output_options_are_named_without_values() {
+    for flag in [
+        "--separator",
+        "--replace",
+        "--no-engraving-card",
+        "--phrase-looks-like-digest-ok",
+    ] {
+        let line = left_out_line(&["ms".into(), "encode".into(), flag.into(), "VALUE".into()]);
+        assert!(line.contains(flag) && !line.contains("VALUE"));
     }
 }

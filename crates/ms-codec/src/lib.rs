@@ -17,13 +17,13 @@
 //! ```
 //! use ms_codec::{encode, decode, Payload, Tag};
 //!
-//! let entropy = vec![0xAAu8; 16]; // 12-word BIP-39 entropy
-//! let s = encode(Tag::ENTR, &Payload::Entr(entropy.clone())).unwrap();
+//! let original = Payload::Entr(vec![0xAAu8; 16]); // 12-word BIP-39 entropy
+//! let s = zeroize::Zeroizing::new(encode(Tag::ENTR, &original).unwrap());
 //! assert_eq!(s.len(), 50); // 12-word entr = 50-char ms1 string
 //!
 //! let (tag, payload) = decode(&s).unwrap();
 //! assert_eq!(tag, Tag::ENTR);
-//! assert_eq!(payload, Payload::Entr(entropy));
+//! assert_eq!(payload, original); // Payload wipes on drop
 //! ```
 //!
 //! # Scope
