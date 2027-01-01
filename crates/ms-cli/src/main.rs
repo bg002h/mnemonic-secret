@@ -250,7 +250,7 @@ fn main() -> ExitCode {
     let parse_argv: Vec<String> = match argv_guard::decide(&argv) {
         argv_guard::Decision::Refuse(msg) => {
             // An ms1 token in a call refused for another token: warned as not
-            // taken, ahead of that refusal, which carries the one purge block.
+            // taken, ahead of that refusal, which carries the one history block.
             eprint!("{}", argv_guard::ended_block(&argv, false));
             eprintln!("ms: {msg}");
             return ExitCode::from(exit_code::REFUSED);

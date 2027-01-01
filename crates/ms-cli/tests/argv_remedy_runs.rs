@@ -48,7 +48,7 @@ fn prescribed(args: &[&str]) -> Vec<String> {
         .lines()
         .map(str::trim)
         .filter(|l| l.starts_with("ms "))
-        // Drop the history-purge block: those are shell recipes, not ms calls.
+        // No line of the history block begins with `ms `, so this filter drops nothing now.
         .filter(|l| !l.contains("HISTFILE"))
         .map(|l| l.split('#').next().unwrap().trim().to_string())
         .collect()

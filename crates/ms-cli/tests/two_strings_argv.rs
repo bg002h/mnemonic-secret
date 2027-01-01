@@ -1,8 +1,10 @@
 //! `ms-two-strings-argv-unwarned`: an argument that holds one or more ms1 strings, joined by
-//! anything, gets the argv guard's ms1 treatment: the warning, the private channel and the purge
+//! anything, gets the argv guard's ms1 treatment: the warning, the private channel and the history
 //! block, as the same strings in arguments of their own do. Published test words only.
 
 use std::process::{Command, Output, Stdio};
+
+mod history_text;
 
 /// A 2-of-3 set of the published all-`abandon` entropy, and its seed card.
 const S1: &str = "ms12u5fsqxke7qh7zw008cgxpyl9ysgz0qjut9cyj6jqc92lgy";
@@ -11,8 +13,8 @@ const CARD: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
 
 const JOINERS: [&str; 8] = [" ", ",", "\n", "", ";", " and ", "|", "/"];
 
-/// The words that open the extra purge line of an argument with a line break.
-const BROKEN: &str = "A line break was typed inside that argument";
+/// The extra line of an argument with a line break.
+const BROKEN: &str = "A line break was typed inside that argument, so bash and zsh keep the command on more than one line: delete every one of them.";
 
 fn ms(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_ms"))
@@ -44,14 +46,14 @@ fn assert_no_piece(e: &str, what: &str) {
     }
 }
 
-/// `args` with `token` at `position` (counting `ms` as 0) is warned about and gets the purge block.
+/// `args` with `token` at `position` (counting `ms` as 0) is warned about and gets the history block.
 fn warned(args: &[&str], position: usize, token: &str, surface: &str, taken: bool) -> Output {
     let o = ms(args);
     let e = err(&o);
     let what = format!("{surface} {:?}", token.replace(|c: char| c != '\n', "."));
     assert!(e.contains(&warning(position, token, taken)), "{what}: {e}");
-    let purge = format!("sed -i '/\\bms {surface}\\b/d' \"$HISTFILE\"");
-    assert!(e.contains(&purge), "{what}: {e}");
+    let block = history_text::text(&format!("ms {surface}"), std::env::consts::OS).join("\n      ");
+    assert!(e.contains(&format!("      {block}\n")), "{what}: {e}");
     assert_eq!(e.contains(BROKEN), token.contains('\n'), "{what}: {e}");
     assert_no_piece(&e, &what);
     o

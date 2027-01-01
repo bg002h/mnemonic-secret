@@ -806,3 +806,20 @@ fn drain_target() -> (std::path::PathBuf, Vec<String>, Vec<(String, String)>) {
         vec![],
     )
 }
+
+#[test]
+fn the_help_says_how_to_fill_the_variable() {
+    let out = Command::cargo_bin("ms")
+        .unwrap()
+        .args(["derive", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        help.contains("Fill that with `IFS= read -rs VAR && export VAR` (bash, zsh) or `read -s -x VAR` (fish), then type the passphrase"),
+        "{help}"
+    );
+}

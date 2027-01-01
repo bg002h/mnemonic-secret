@@ -25,9 +25,9 @@ ms-codec = { path = "../ms-codec", version = "=0.12.1" }
 # writes through a temp file and a rename, so a failed write leaves the old file
 # as it was; it has `same_file`; and (0.1.6) `write_private` leaves the mode of
 # a FIFO or character device alone instead of an fchmod that macOS refuses on a
-# pipe. It must carry the four items P2 adopts: `fd::mode_of`,
-# `remedy::history_purge_block`, `remedy::history_purge_recipes`,
-# `write::write_private`; `tests/crate_items_resolve.rs` goes RED if not.
+# pipe. It must carry the items `ms` takes: `write::write_private`,
+# `write::same_file` and `write::Endpoint`, and `fd::mode_of` for its tests;
+# `tests/crate_items_resolve.rs` goes RED if not.
 mnemonic-io-lib = "0.1.7"
 bip39 = { version = "2", features = ["all-languages", "zeroize"] }
 bitcoin = "0.32"

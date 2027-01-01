@@ -1,13 +1,14 @@
 //! **P2 row 14 — the DECLINE, asserted.**
 //!
-//! `ms` takes **4 of the crate's 11** public items and declines 7. The four are
-//! checked by `tests/crate_items_resolve.rs`; this file is the other half —
+//! `ms` takes `write::write_private`, `write::same_file` and `write::Endpoint`;
+//! its tests take `fd::mode_of` too. Those are checked by
+//! `tests/crate_items_resolve.rs`; this file is the other half —
 //! **a backstop that pins what `ms` keeps**, so a later phase cannot adopt a
 //! declined item as tidying and cannot delete these as redundant.
 //!
 //! Two consumers now decline the same three modules for different reasons, and
-//! that is the finding F-276 records: `mt` took 5 of 11, `ms` takes 4, and
-//! neither took `exit`, `observation` or `records`.
+//! that is the finding F-276 records: neither `mt` nor `ms` took `exit`,
+//! `observation` or `records`.
 //!
 //! | declined | why, for `ms` |
 //! | --- | --- |
@@ -18,6 +19,7 @@
 //! | `observation::PayloadKind` | `ms` already carries a **superset**: `OutputClass` has three variants and `ms` uses two. A watch-only account xpub is not `CarriesNoSecret`, documented as *"measured to hold nothing: a 65,536-byte fill image"* |
 //! | `records::split_record_stream` | it strips nothing, and `read_shares` strips display separators per line — swapping it in loses the grouped-card re-ingest, which is the whole point of a share typed back off metal |
 //! | `records::no_records_guard` | its message advises *"pass them on argv, with --in, or on stdin"*, and after P2 `ms` REFUSES argv. It would print advice this phase exists to make unfollowable |
+//! | `remedy` (all of it) | `ms` prints its own copy of the history text (`argv_guard.rs`, held by `tests/history_purge.rs`): the text of the published 0.1.7 is an older one |
 
 use assert_cmd::Command;
 use std::io::Write;

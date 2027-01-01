@@ -15,7 +15,7 @@
 //! longer is refused: a token that holds an ms1 string or share (`holds_ms1`). It is replaced by `-` for clap, its bytes go to the
 //! admitted side channel, and once clap has said whether a verb's ms1 argument
 //! took it, [`announce`] prints one warning per token on stderr -- its position
-//! and length, never its value -- then the private channel and the history purge
+//! and length, never its value -- then the private channel and the history
 //! block (`design/FIX_ms_argv_1130.md` W1-W4). The value of `--in`/`--out` is a
 //! path and is used as given, named by position and length in every message. A
 //! phrase, hex, a passphrase or a hashlock phrase is refused unless
@@ -66,13 +66,13 @@
 //! raw argv reaches it precisely because it does not implement end-of-options.
 
 /// `ms`'s twelve command words, from `ms --help`. **An ALLOWLIST, and that is
-/// the whole safety argument for the purge pattern.**
+/// the whole safety argument for the words in the history block.**
 ///
 /// The guard runs before clap has resolved anything, so the verb is whatever
 /// token sits after the binary name — and it is interpolated straight into a
-/// `sed` command the operator is told to run. Deriving the words instead
+/// `fish` command the operator is told to type. Deriving the words instead
 /// ("leading tokens that do not look like material") would admit a TRUNCATED or
-/// otherwise unparseable secret into the pattern, since not-recognised is
+/// otherwise unparseable secret into that command, since not-recognised is
 /// exactly what a near-miss returns. An allowlist of the tool's own subcommand
 /// words cannot carry material at all.
 ///
@@ -298,21 +298,11 @@ fn is_hex_entropy_shaped(s: &str) -> bool {
     matches!(s.len(), 32 | 40 | 48 | 56 | 64) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// The invocation as a `sed`-safe pattern, plus whether the verb allowlist
-/// matched.
+/// The words the history block names, plus whether the verb allowlist matched.
 ///
-/// **The command is VERB-QUALIFIED, and that is not decoration.** The purge
-/// recipe is a word-bounded `sed` pattern, and a two-character command name is a
-/// collision generator: the crate's own doc records `\bme\b` also removing
-/// `cd /home/me` from a six-line sample. `\bms\b` is the same hazard.
-///
-/// **When the token is not in the allowlist the pattern falls back to bare
-/// `ms`, and the caller says so in the emitted text**, because the two failure
-/// directions are not symmetric: over-matching costs the operator unrelated
-/// history lines, while under-matching leaves a seed in history behind a `sed`
-/// that exited 0. A recipe built from a MISTYPED verb — `ms encoed` — gives
-/// `sed -i '/\bms encoed\b/d'`, which exits 0 and purges nothing: a remedy
-/// reporting success over a seed still on disk.
+/// **They are VERB-QUALIFIED**: a two-character command name alone also finds
+/// lines of other commands. When the token is not in the allowlist they fall
+/// back to bare `ms`, so that no token of the command line is ever printed.
 fn argv_surface(argv: &[String]) -> (String, bool) {
     match argv.get(1).map(|t| t.trim().to_ascii_lowercase()) {
         Some(word) if SUBCOMMANDS.contains(&word.as_str()) => (format!("ms {word}"), true),
@@ -652,24 +642,39 @@ fn warning_line(t: &Ms1Tok, taken: bool) -> String {
     )
 }
 
-/// Said before the purge block for an argument with a line break (bash and zsh keep the entry on
-/// several lines of `$HISTFILE`; fish's recipe clears the session and needs nothing more).
-const BROKEN_ENTRY: &str =
-    "A line break was typed inside that argument: bash and zsh keep such an \
-     entry on more than one history line, and the `sed` in the purge steps removes only the line \
-     that names the command. In those steps, in place of the `sed`, open the file \"$HISTFILE\" in an \
-     editor, delete every line of that entry, and save.";
+/// Said before the history block for an argument with a line break (bash and zsh keep the command
+/// on several lines of `$HISTFILE`).
+const BROKEN_ENTRY: &str = "A line break was typed inside that argument, so bash and zsh keep the command on more than one line: delete every one of them.";
 
-/// The bare-`ms` breadth paragraph, shared with the refusal (its text).
-fn breadth_sentence(surface: &str) -> String {
-    format!(
-        "(The first word of this invocation is not one of `ms`'s own \
-         subcommands, so the pattern above is the bare `{surface}` and matches \
-         BROADLY -- it will remove unrelated lines that merely contain it. That \
-         is the deliberate direction to err in: over-matching costs you history \
-         lines, under-matching leaves the material on disk behind a `sed` that \
-         exited 0.)"
-    )
+/// What a person is told about a secret in the shell history, as it is printed on `system` (a
+/// value of `std::env::consts::OS`). It does not promise that the secret is gone. The text is that
+/// of the history block of mnemonic-io-lib after 0.1.7, word for word; `tests/history_text` holds
+/// it.
+fn history_block(words: &str, system: &str) -> Vec<String> {
+    let mut lines = vec![
+        "YOUR SHELL MAY HAVE KEPT THIS COMMAND, WITH THE SECRET, IN ITS HISTORY. If the secret guards real money, the safe way is a new one: copies can stay behind that nobody finds.".to_string(),
+        "To take the command out, close every other terminal (tmux and screen sessions too), and in this one type:".to_string(),
+        r#"  bash or zsh:  f=$HISTFILE; unset HISTFILE; nano "$f""#.to_string(),
+        "                then delete every line of the command, and save.".to_string(),
+        "  fish:         history merge".to_string(),
+        format!(r#"                history delete --contains "{words}""#),
+        "                then answer with the number of every line that shows the command, each typed twice with two dots, as in 1..1 or 1..1 2..2".to_string(),
+    ];
+    if system == "macos" {
+        lines.extend([
+            "  macOS, also:  nano ~/.zsh_history".to_string(),
+            "                then delete every line of the command there too, and save. Then type:".to_string(),
+            "                (cd ~/.zsh_sessions && rm ./*.history*)".to_string(),
+            "                This deletes the copies that Terminal keeps for each window (if you typed it exactly so, with the parentheses, an error means that there are none). For bash, type bash in the place of zsh in both lines. In Terminal the bash or zsh line above can open an empty file: these two are needed all the same. If you typed the command in fish, leave both lines out.".to_string(),
+        ]);
+    }
+    lines.extend([
+        "Look for the command, never for the secret: typing the secret would put it there again.".to_string(),
+        "This does not prove that the secret is gone: your editor, your shell or a backup can hold a copy.".to_string(),
+        "Then delete any file you pasted the secret from.".to_string(),
+        "Last, close this terminal too: until then the up arrow can bring the command back.".to_string(),
+    ]);
+    lines
 }
 
 /// The channel lines of the warning, at eight spaces (W4).
@@ -692,7 +697,7 @@ fn warning_channel_lines(surface: &str, allowlisted: bool) -> Vec<String> {
 }
 
 /// The warning block: one line per token, then (once) the header, the channel
-/// lines, an empty line and, unless `purge` is false, the history purge block.
+/// lines, an empty line and, unless `purge` is false, the history block.
 fn render_block(
     toks: &[Ms1Tok],
     taken: &dyn Fn(&Ms1Tok) -> bool,
@@ -713,28 +718,22 @@ fn render_block(
         s.push('\n');
     }
     s.push('\n');
-    // The purge recipes drop the lines that name the command. The rest of a line-broken entry is
-    // on the lines after it, and no pattern can name them without typing the secret again.
-    if toks.iter().any(|t| t.broken) {
+    // Only in front of the steps: a call without them here has the sentence in its refusal.
+    if purge && toks.iter().any(|t| t.broken) {
         s.push_str("      ");
         s.push_str(BROKEN_ENTRY);
         s.push('\n');
     }
     if purge {
         s.push_str("      ");
-        s.push_str(&mnemonic_io_lib::remedy::history_purge_block(surface));
+        s.push_str(&history_block(surface, std::env::consts::OS).join("\n      "));
         s.push('\n');
-        if !allowlisted {
-            s.push_str("            ");
-            s.push_str(&breadth_sentence(surface));
-            s.push('\n');
-        }
     }
     s
 }
 
 /// The not-taken block for a call the guard itself ends (a refusal for another
-/// token, `purge` false: that refusal carries the call's one purge block; or the
+/// token, `purge` false: that refusal carries the call's one history block; or the
 /// flag-shaped-value usage error, `purge` true). Empty when no ms1 token.
 pub fn ended_block(argv: &[String], purge: bool) -> String {
     let toks = ms1_tokens(argv);
@@ -1113,6 +1112,34 @@ const LEFT_OUT_OPTIONS: [(&str, &str); 15] = [
     ("--json", "--json"),
 ];
 
+/// How to fill the variable of [`PASSPHRASE_CHANNEL`] on `system` (a value of
+/// `std::env::consts::OS`): a passphrase typed after `export VAR=` would be in the shell's history.
+/// `IFS=` keeps the spaces at its ends. Windows gets no line for bash: Git Bash rewrites a variable
+/// that looks like a path when it starts a Windows program.
+fn fill_the_variable(system: &str) -> String {
+    let (lines, shown, unset) = if system == "windows" {
+        (
+            "\n        PowerShell:   $env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password",
+            "there is a star for each character",
+            "Remove-Item Env:VAR",
+        )
+    } else {
+        (
+            "\n        bash or zsh:  IFS= read -rs VAR && export VAR\
+             \n        fish:         read -s -x VAR",
+            "fish shows a dot for each character",
+            "unset VAR (fish: set -e VAR)",
+        )
+    };
+    format!(
+        "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, \
+         and the passphrase does not get into the shell's history:{lines}\
+         \n      Enter that line alone, then type the passphrase and press Enter. It is not shown \
+         ({shown}), so compare the fingerprint with your record: a slip gives another wallet. \
+         When done: {unset}"
+    )
+}
+
 /// The line that names them: `ms hashlock --kind hash256 --hashlock-phrase P`, run again as the
 /// way out prints it, gives the sha256 record with exit 0. Empty when nothing is left out.
 fn left_out_line(argv: &[String]) -> String {
@@ -1128,8 +1155,13 @@ fn left_out_line(argv: &[String]) -> String {
     if names.is_empty() {
         return String::new();
     }
+    let fill = if names.contains(&PASSPHRASE_CHANNEL) {
+        fill_the_variable(std::env::consts::OS)
+    } else {
+        String::new()
+    };
     format!(
-        "\n      These lines leave out options of your command. Give them again: {}",
+        "\n      These lines leave out options of your command. Give them again: {}{fill}",
         names.join(" ")
     )
 }
@@ -1224,6 +1256,7 @@ fn refusal(argv: &[String], index: usize, class: &str) -> String {
             "argument {index} on ARGV (arguments count from 0, and 0 is `ms` itself) is {class}"
         ),
         class,
+        argv.get(index).is_some_and(|t| t.contains('\n')),
     )
 }
 
@@ -1238,6 +1271,7 @@ fn refusal_run(argv: &[String], first: usize, last: usize) -> String {
              `ms` itself) are {class}"
         ),
         class,
+        argv[first..=last].iter().any(|t| t.contains('\n')),
     )
 }
 
@@ -1253,10 +1287,16 @@ fn channels_and_left_out(argv: &[String], verb: &str, class: &str, value_is_ms1:
     channels + &left_out
 }
 
-fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> String {
-    let (surface, allowlisted) = argv_surface(argv);
+fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str, broken: bool) -> String {
+    let (surface, _) = argv_surface(argv);
     let verb = surface.strip_prefix("ms ").unwrap_or("encode").to_string();
-    let purge = mnemonic_io_lib::remedy::history_purge_block(&surface);
+    let history = history_block(&surface, std::env::consts::OS).join("\n      ");
+    // For the refused token, or for an ms1 token warned about ahead of this refusal.
+    let broken = if broken || ms1_tokens(argv).iter().any(|t| t.broken) {
+        format!("{BROKEN_ENTRY}\n      ")
+    } else {
+        String::new()
+    };
     // The refused token, with any `--flag=` prefix stripped: `flag_class` names
     // the FLAG's kind, which is not always the value's.
     let value_is_ms1 = argv
@@ -1267,11 +1307,6 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
         })
         .unwrap_or(false);
     let channels = channels_and_left_out(argv, &verb, class, value_is_ms1);
-    let breadth = if allowlisted {
-        String::new()
-    } else {
-        format!("      {}\n      ", breadth_sentence(&surface))
-    };
     format!(
         "{subject}.\n      \
          Refused BEFORE the command line was parsed; nothing was read and nothing \
@@ -1282,11 +1317,49 @@ fn refusal_with(argv: &[String], index: usize, subject: &str, class: &str) -> St
          here, treat the secret as seen.\n      \
          Use a private channel instead:\n      \
          {channels}\n\n      \
-         {purge}\n      \
-         {breadth}\
+         {broken}\
+         {history}\n      \
          If argv is safe where you are -- a single-user air-gapped box, an \
          amnesic Tails session -- `--allow-argv-secret` proceeds."
     )
+}
+
+#[cfg(test)]
+#[path = "../tests/history_text/mod.rs"]
+mod history_text;
+
+#[cfg(test)]
+mod history_text_tests {
+    use super::{fill_the_variable, history_block, history_text};
+
+    #[test]
+    fn the_history_text_is_word_for_word_on_every_system() {
+        for system in ["linux", "macos", "windows"] {
+            assert_eq!(
+                history_block("tool verb", system),
+                history_text::text("tool verb", system),
+                "{system}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_fill_lines_are_word_for_word_on_every_system() {
+        let unix = concat!(
+            "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:",
+            "\n        bash or zsh:  IFS= read -rs VAR && export VAR",
+            "\n        fish:         read -s -x VAR",
+            "\n      Enter that line alone, then type the passphrase and press Enter. It is not shown (fish shows a dot for each character), so compare the fingerprint with your record: a slip gives another wallet. When done: unset VAR (fish: set -e VAR)",
+        );
+        let windows = concat!(
+            "\n      VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:",
+            "\n        PowerShell:   $env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password",
+            "\n      Enter that line alone, then type the passphrase and press Enter. It is not shown (there is a star for each character), so compare the fingerprint with your record: a slip gives another wallet. When done: Remove-Item Env:VAR",
+        );
+        assert_eq!(fill_the_variable("linux"), unix);
+        assert_eq!(fill_the_variable("macos"), unix);
+        assert_eq!(fill_the_variable("windows"), windows);
+    }
 }
 
 #[cfg(test)]

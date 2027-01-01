@@ -127,3 +127,17 @@ fn stdout_mode_warning(mode: u32, offers_out_file: bool) -> String {
         if offers_out_file { " or use --out" } else { "" }
     )
 }
+
+/// The same for stderr, where `ms hashlock` prints its card. Called when what went to stderr
+/// carries the secret. `out_keeps_it_off`: with `--out FILE` stderr would carry no secret.
+pub fn warn_stderr_file_mode<W: Write>(stderr: &mut W, out_keeps_it_off: bool) {
+    if let Some(mode) = crate::sink::stderr_file_mode().filter(|m| m & 0o077 != 0) {
+        let _ = writeln!(
+            stderr,
+            "WARNING: stderr is a file of mode {mode:04o} \u{2014} its permissions grant access to \
+             group or others, and this output carries the secret. Take the rights away \
+             (chmod 600 FILE){}.",
+            if out_keeps_it_off { " or use --out" } else { "" }
+        );
+    }
+}
