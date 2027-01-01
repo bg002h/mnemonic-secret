@@ -25,6 +25,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 DOC=${1:-design/FIX_ms_output_sink.md}
 REPO=$(git rev-parse --show-toplevel)
 DOC=$(realpath "$DOC")
+# old on purpose: the base commit of the finished design/FIX_ms_output_sink.md; its before-and-after rows are measured there.
 BASE=${BASE:-548da55a4b709442be3391ec8d44a1b74f1aa61b}
 W=${W:-/scratch/cache/ms-output-sink-gate-wt}
 OUT=${OUT:-/scratch/cache/ms-output-sink-gate-out}
