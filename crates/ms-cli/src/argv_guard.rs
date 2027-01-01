@@ -683,7 +683,7 @@ const BROKEN_ENTRY: &str = "A line break was typed inside that argument, so bash
 
 /// What a person is told about a secret in the shell history, as it is printed on `system` (a
 /// value of `std::env::consts::OS`). It does not promise that the secret is gone. The text is that
-/// of the history block of mnemonic-io-lib after 0.1.7, word for word; `tests/history_text` holds
+/// of the history block of mnemonic-io-lib, word for word; `tests/history_text` holds
 /// it.
 fn history_block(words: &str, system: &str) -> Vec<String> {
     let mut lines = vec![

@@ -222,7 +222,7 @@ pub(crate) fn classify(path: &Path) -> Exists {
 /// The descriptor `p` names as spelled: 0, 1, 2 for `/dev/stdin|stdout|stderr`; N for `/dev/fd/N`
 /// and `/proc/W/fd/N` (W = `self`, `thread-self`, this pid, `self/task/T` or `<this pid>/task/T`).
 /// N and T are digits and the name must exist. Any other path is `None`. Copy of the matching part
-/// of mnemonic-io-lib 0.1.7 `write::alias_fd` (private there).
+/// of mnemonic-io-lib `write::alias_fd` (private there).
 #[cfg(unix)]
 fn alias_fd(p: &Path) -> Option<i32> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -258,7 +258,7 @@ fn alias_fd(p: &Path) -> Option<i32> {
 }
 
 /// The descriptor `p` names: as given, or as its canonical parent joined with its name
-/// (`/dev/./stdout`, or `d/1` with `d` -> `/dev/fd`). Copy of io-lib 0.1.7 `spelled_alias`.
+/// (`/dev/./stdout`, or `d/1` with `d` -> `/dev/fd`). Copy of io-lib `spelled_alias`.
 #[cfg(unix)]
 fn spelled_alias(p: &Path) -> Option<i32> {
     if let Some(n) = alias_fd(p) {
@@ -273,7 +273,7 @@ fn spelled_alias(p: &Path) -> Option<i32> {
 }
 
 /// The descriptor `path` reaches: itself, or a hop of its last component's symlink chain (at most
-/// 40 hops). Copy of io-lib 0.1.7 `stdio_alias_of`. The path is never opened.
+/// 40 hops). Copy of io-lib `stdio_alias_of`. The path is never opened.
 #[cfg(unix)]
 fn stdio_alias_of(path: &Path) -> Option<i32> {
     let mut p = path.to_path_buf();
