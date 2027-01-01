@@ -6,8 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### ms-cli
+## ms-cli [0.29.0] — UNRELEASED
 
+- `ms` uses mnemonic-io-lib 0.2.0. On Windows a file write warns that the program cannot enforce owner-only permissions.
 - Encode, split, repair and hashlock refuse --out naming the file read on stdin. Descriptor aliases (including /proc/thread-self/fd/N on Linux) name streams even for descriptors above 2 and need no --replace.
 
 - The text engraving card confirms a successful encode to a new regular file. Stream, --replace, --no-engraving-card and JSON output keep their existing notices.
@@ -74,7 +75,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A writer must write 0 in the left-over bits**: the 1 to 4 bits after the last whole byte of the content, in a single and in the secret of a share set. `ms` has always written 0. A reader still reads every other value, and says so. For the secret of a set they also show most mixtures of two sets with one identifier.
 - Both READMEs say that a program made for BIP-93 master seeds before August 2026 reads an ms1 plate as another wallet, without an error.
 
-### ms-codec
+## ms-codec [0.12.2] — UNRELEASED
 
 - New: `leftover_bits(&str)`, `InspectReport::leftover_bits` and `combine_shares_with_leftover_bits`. No card, share set or existing result changes.
 
