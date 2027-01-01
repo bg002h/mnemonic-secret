@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Before it ends, `ms` zeroes the stack its calls used, where copies of the entropy, a hashlock phrase or a preimage could stay.
 - **`@env:VAR` on an option that reads no variable is refused as that** (exit 64, was 8): `--phrase`, `--hex`, `--ms1` and `--hashlock-phrase`. The refusal said that a secret stood on the command line. With `--allow-argv-secret`, `ms hashlock --hashlock-phrase @env:VAR` hashed the text `@env:VAR` itself and gave a record of that; a record made so has this text as its phrase. Only `--passphrase` reads a variable.
 - **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
+- The refusal of a passphrase with a space at an end now says that `--passphrase-exact` is needed every time the passphrase is read: the programs that read it remove such a space without the flag.
 
 ### The format
 
