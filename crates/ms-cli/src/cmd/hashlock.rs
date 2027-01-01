@@ -80,7 +80,7 @@ pub struct HashlockArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write the preimage ms1 string to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64)."
+        help = "Write the preimage ms1 string to a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. With --random or --random-phrase an existing FILE is always refused, and --replace is a usage error (exit 64). The public digest stays on stdout, so a file that stdout is redirected to may not be FILE; nor may the --in file (refused, exit 8, even with --replace). `-` means no file: the preimage goes on the card (refused with --json, --random or --random-phrase, exit 64). On Unix, where stream output is allowed, name only a FIFO you own with no group or other access (mkfifo -m 600), or your own terminal."
     )]
     pub out: Option<PathBuf>,
     #[arg(
@@ -280,6 +280,22 @@ fn derive(args: &HashlockArgs, source: SourceKind) -> Result<Derived> {
                 }
             };
             validate_phrase(&bytes)?;
+            // Fold ASCII only for the warning. The hash still uses the exact input.
+            let words = std::str::from_utf8(&bytes).expect("validated printable ASCII");
+            if matches!(words.split_whitespace().count(), 12 | 15 | 18 | 21 | 24) {
+                let lower = Zeroizing::new(words.to_ascii_lowercase());
+                if bip39::Language::ALL
+                    .iter()
+                    .any(|&language| bip39::Mnemonic::parse_in_normalized(language, &lower).is_ok())
+                {
+                    let when = if lower.as_str() == words {
+                        ""
+                    } else {
+                        " when read in lowercase"
+                    };
+                    eprintln!("warning: these words also form a valid BIP-39 seed phrase{when}. If they are the seed of a wallet, do not use them here: choose another phrase for the hash lock.");
+                }
+            }
             // F-539: WARN AND REQUIRE CONFIRMATION, never a blanket refusal.
             // The message names what is about to happen rather than the rule
             // it broke -- "this is a digest, not a phrase" is a claim about
@@ -865,6 +881,20 @@ pub fn run(mut args: HashlockArgs) -> Result<u8> {
         // against.
         writeln!(stderr, "The preimage must be exactly 32 bytes (64 hex characters) for every kind: the script checks OP_SIZE 32 before {}.", kind.opcode()).ok();
         writeln!(stderr, "source:          {}", d.source).ok();
+    }
+    // The card carries the preimage in text mode without `--out FILE`; with it, a new phrase or the
+    // phrase record.
+    let card_carries_a_secret = !args.no_engraving_card
+        && if args.out.is_some() {
+            d.new_phrase.is_some() || phrase_record.is_some()
+        } else {
+            !args.json
+        };
+    if card_carries_a_secret {
+        crate::advisory::warn_stderr_file_mode(
+            &mut stderr,
+            args.out.is_none() && phrase_record.is_none(),
+        );
     }
     // ─── NOTICES THAT SURVIVE --no-engraving-card ──────────────────────────
     //

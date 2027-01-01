@@ -66,7 +66,7 @@ fn a_directory_is_refused_as_existing() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("d");
     std::fs::create_dir(&p).unwrap();
-    assert_refused(&split_to(&p, &[]), &p);
+    assert_nonfile_refused(&split_to(&p, &[]));
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn a_dangling_symlink_is_refused_and_its_target_not_created() {
     let p = dir.path().join("link");
     let target = dir.path().join("nowhere");
     std::os::unix::fs::symlink(&target, &p).unwrap();
-    assert_refused(&split_to(&p, &[]), &p);
+    assert_nonfile_refused(&split_to(&p, &[]));
     assert!(!target.exists(), "the link's target must not be created");
 }
 
@@ -86,14 +86,14 @@ fn a_symlink_to_a_file_is_refused_and_the_file_untouched() {
     std::fs::write(&target, "keep\n").unwrap();
     let p = dir.path().join("link");
     std::os::unix::fs::symlink(&target, &p).unwrap();
-    assert_refused(&split_to(&p, &[]), &p);
+    assert_nonfile_refused(&split_to(&p, &[]));
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
 }
 
 #[test]
 fn dev_null_is_refused_as_existing() {
     let p = std::path::Path::new("/dev/null");
-    assert_refused(&split_to(p, &[]), p);
+    assert_nonfile_refused(&split_to(p, &[]));
 }
 
 /// The check runs before the secret is read: a missing --in is not reached.
@@ -179,5 +179,10 @@ fn a_dangling_symlink_is_refused_before_the_secret_is_read() {
         .arg(&p)
         .output()
         .unwrap();
-    assert_refused(&out, &p);
+    assert_nonfile_refused(&out);
+}
+fn assert_nonfile_refused(out: &std::process::Output) {
+    assert_eq!(out.status.code(), Some(8));
+    assert!(out.stdout.is_empty());
+    assert_eq!(String::from_utf8_lossy(&out.stderr),"error: the --out file already exists; a new share set will not overwrite it (choose a new regular file)\n");
 }

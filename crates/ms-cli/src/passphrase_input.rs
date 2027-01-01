@@ -526,15 +526,11 @@ fn resolve_env(value: &str) -> Result<Zeroizing<String>> {
             // F-687 fold 1 (review N1): set-but-not-UTF-8 is not "not set". The
             // value is a malformed input (2); an unset variable is something the
             // environment lacks (32, the exit-code spec's `@env:NAME` row).
-            std::env::VarError::NotUnicode(_) => CliError::BadInput(format!(
-                "--passphrase: env-var {var} referenced by sentinel is set but not valid UTF-8"
-            )),
-            std::env::VarError::NotPresent => CliError::Io(format!(
-                "--passphrase: env-var {var} referenced by sentinel is not set"
-            )),
+            std::env::VarError::NotUnicode(_) => CliError::BadInput("--passphrase: the environment variable referenced by @env: is set but not valid UTF-8".into()),
+            std::env::VarError::NotPresent => CliError::Io("--passphrase: the environment variable referenced by @env: is not set".into()),
         })?;
     strip_one_newline(&mut v);
-    warn_if_empty(&format!("environment variable {var}"), &v);
+    warn_if_empty("the environment variable", &v);
     Ok(v)
 }
 
@@ -564,10 +560,9 @@ pub(crate) fn resolve_or_empty(
         PassphraseSource::Stdin => (read_stdin_passphrase()?, "stdin".to_string()),
         PassphraseSource::Env => {
             let v = value.unwrap_or("");
-            let var = v.strip_prefix(ENV_PREFIX).unwrap_or(v);
             (
                 LockedInput::new(resolve_env(v)?),
-                format!("environment variable {var}"),
+                "the environment variable".to_string(),
             )
         }
         PassphraseSource::Argv => {
@@ -620,11 +615,7 @@ pub(crate) fn refuse_edge_space(
     let from = match source(value, stdin_flag, admitted) {
         PassphraseSource::Stdin if stdin_is_terminal() => "the prompt".to_string(),
         PassphraseSource::Stdin => "stdin".to_string(),
-        PassphraseSource::Env => {
-            let v = value.unwrap_or("");
-            let var = v.strip_prefix(ENV_PREFIX).unwrap_or(v);
-            format!("environment variable {var}")
-        }
+        PassphraseSource::Env => "the environment variable".to_string(),
         _ => "the command line".to_string(),
     };
     Err(CliError::Refused(if kept.is_empty() {
@@ -757,7 +748,7 @@ mod tests {
         std::env::set_var("MS_F687_UNIT_EMPTY", "");
         assert_eq!(resolve_env("@env:MS_F687_UNIT_EMPTY").unwrap().as_str(), "");
         let e = resolve_env("@env:MS_F687_UNIT_NEVER_SET").unwrap_err();
-        assert!(format!("{e}").contains("MS_F687_UNIT_NEVER_SET"), "{e}");
+        assert!(!format!("{e}").contains("MS_F687_UNIT_NEVER_SET"), "{e}");
         for (val, want) in [
             ("TREZOR\n", "TREZOR"),
             ("TREZOR\r\n", "TREZOR"),

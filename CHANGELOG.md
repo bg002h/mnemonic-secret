@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### ms-cli
 
+- Encode, split, repair and hashlock refuse --out naming the file read on stdin. Descriptor aliases (including /proc/thread-self/fd/N on Linux) name streams even for descriptors above 2 and need no --replace.
+
+- The text engraving card confirms a successful encode to a new regular file. Stream, --replace, --no-engraving-card and JSON output keep their existing notices.
+
+- Keep environment names out of passphrase messages and invalid characters out of Debug. Identify capital letters, omitted flags and misplaced seed input. Avoid suggesting an exhausted repair or moving a device.
+
+- Use the repair explanation for one long gap in a share during combine.
+
+- Warn when a hashlock phrase read in lowercase is a valid BIP-39 wallet mnemonic. Hash the original bytes as before.
+
+- The K-of-N specification lists the wrong-prefix failure and exit 2 for a rejected inspected share.
+
+- Output help explains private named FIFOs on Unix and the existing-file restriction for split.
+
+- `ms derive` refusal instructions preserve hex input and avoid suggesting two passphrase channels together.
+
+- `ms combine` advises keeping a share with one gap of 9 to 13 unreadable characters. It does not change which shares can be repaired.
+
+- An ms1 string in the same argument as seed words no longer suppresses the ordinary phrase refusal. The explicit override still works.
+
+- `ms hashlock` warns on stderr if the supplied phrase also passes the BIP-39 word and checksum checks. The hash input is unchanged.
+
 - **An earlier statement here was wrong: other users can read a secret given on the command line.** The entry for ms-cli 0.4.1 says that another user can no longer harvest such a secret from `/proc/$PID/cmdline`, and the refusal (exit 8) said that `/proc/$PID/` is closed to other users. That is not so. While a command runs, every user of the machine can read its arguments (`ps`, `/proc/$PID/cmdline`), and `ms` cannot prevent it. What 0.4.1 added does close other files of `/proc/$PID/` (such as `environ` and `mem`) to other users and turns core dumps off on Linux. If you gave `ms` a secret on the command line of a machine where other people have accounts, treat it as seen. The refusal now says so.
 - **`ms inspect` refuses a share with another prefix** (reason `wrong-hrp`, exit 2), as `combine`, `decode` and `repair` do. It said "OK: K-of-N share (would combine: needs 2 shares)", exit 0.
 - **`ms repair` no longer calls 9 to 13 unreadable characters in a row "uncorrectable".** It says that this version does not do that repair (it fills up to 8 `?`), that the plate may still be recoverable, since the BIP-93 code corrects up to 13 in a row, and to keep it. Exit code and JSON kind are unchanged; no new repair is made.
@@ -16,13 +38,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`--passphrase @env:…` no longer prints a rejected name back** (a passphrase typed there by mistake reached the terminal or a log). The refusal states the rule for a name instead: capitals, digits and `_`, not beginning with a digit. Exit 64, as before.
 - **`ms encode` and `ms split` name a capital in a phrase word** (a phone keyboard adds one) instead of asking about `--language`: "word number 1 has a capital letter … type the words in lower case". The phrase is refused as before.
 - **Two ms1 strings in one argument or one line are refused as that** (exit 2, as before). `ms combine` used to join them and say that a share held a character outside the codex32 alphabet, or had a bad length. It now says that one argument (or one line of stdin or of the `--in` file) holds more than one ms1 string, and how to give them. `decode`, `inspect`, `verify`, `derive`, `hashlock` and `repair`, which read one string and join its lines, say so too. Nothing is taken apart, and no part of a string is shown. A damaged string with a stray `ms1` in it keeps its old message: a second string is counted only when each is at least 48 characters. Under `--json` the error kind is `BadInput`.
-- **An argument that holds ms1 strings is warned about.** Two strings in one argument (joined by a space, a comma, a line break, other text or nothing), or one string among other text, passed with no "secret on argv" warning and no history-purge block. They now get both, as a single string does, and `repair --ms1` takes such a value as it takes a single string instead of refusing it (exit 8). When the argument holds a line break, one line more says that the `sed` recipes remove only the first line of that history entry.
+- **An argument that holds ms1 strings is warned about.** Two strings in one argument (joined by a space, a comma, a line break, other text or nothing), or one string among other text, passed with no "secret on argv" warning and no word about the shell's history. They now get both, as a single string does, and `repair --ms1` takes such a value as it takes a single string instead of refusing it (exit 8). When the argument holds a line break, one line more says that bash and zsh keep the command on more than one line, and to delete every one of them.
 - **`ms decode`, `ms inspect`, `ms verify`, `ms repair`, `ms derive`, `ms hashlock` and `ms combine` say when the left-over bits of a card are not 0** (see "The format" below), on stderr. The card is read as before, and stdout and the exit code are the same. `ms inspect --json` has a new field `report.leftover_bits_zero` for a card that would decode.
 - **`ms inspect` and `ms combine` name the prefix of a card of another kind.** For an `md1` or `mk1` card they say `wrong HRP: got "md", expected "ms"`, as `ms repair` does. They said that its checksum was invalid and sent the holder to `ms repair`.
 - **`ms hashlock` names a space nobody can see.** For a typed phrase with a space at an end, or two in a row, it prints a warning (under `--json --no-engraving-card` it is a second entry of `warnings`). Every byte of the phrase still counts, and the digest is the same as before.
 - **`ms derive` says when a BIP-39 passphrase was used**, and to compare `master_fingerprint` with the recorded one, because a mistyped passphrase gives another valid wallet. `--json` has a new field `passphrase_used` (true or false; false for an empty one). No key changes.
 - **The refusal of a secret on the command line names the options that its ways out leave out** (`--kind`, `--origin-path`, `--passphrase @env:VAR` and others), so that the line it prints, run with them, gives what was asked for.
+- **For `--passphrase @env:VAR`, that refusal and `ms derive --help` say how to fill the variable**, so that the passphrase does not get into the shell's history: `IFS= read -rs VAR && export VAR` in bash and zsh, `read -s -x VAR` in fish, and on Windows a line for PowerShell (Git Bash can change a value that begins with `/`).
 - **A secret written to a file that others have rights to is warned about.** When stdout is a regular file with any permission for group or others, every verb that prints a secret there says so with the mode it finds: `WARNING: stdout is a file of mode 0644 …`. The output is written and the exit code is the same; `ms` does not change the file's mode.
+- **The same for the card of `ms hashlock`, which goes to stderr.** When stderr is a regular file with any permission for group or others and the card carries the secret, `ms` says so in that file: `WARNING: stderr is a file of mode 0644 …`. The exit code and stdout are the same.
 - **JSON: every object has `schema_version`**, now also those of `ms hashlock` and of a decoded or recombined preimage.
 - **`ms derive`** answers an unknown `--network` with the values it takes and the one that signet and regtest wallets use (`testnet`), and suggests no other network. It says when `--account` or `--network` has no effect because `--origin-path` is missing, and when a passphrase on the command line is empty.
 - **`ms split`** says how many shares there are, where they are and how many recover the secret, in place of the labels `share 1 of 3:` after the shares.
@@ -42,6 +66,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`@env:VAR` on an option that reads no variable is refused as that** (exit 64, was 8): `--phrase`, `--hex`, `--ms1` and `--hashlock-phrase`. The refusal said that a secret stood on the command line. With `--allow-argv-secret`, `ms hashlock --hashlock-phrase @env:VAR` hashed the text `@env:VAR` itself and gave a record of that; a record made so has this text as its phrase. Only `--passphrase` reads a variable.
 - **BIP-93 shares of a master seed** of another wallet program are named as that by `ms combine`; it spoke of "ms1 version 26". `ms inspect` names a BIP-93 seed card beside its report.
 - The refusal of a passphrase with a space at an end now says that `--passphrase-exact` is needed every time the passphrase is read: the programs that read it remove such a space without the flag.
+- **What `ms` prints about a secret typed on the command line**: how to take the command out of the shell's history by hand. The old steps left a copy behind on some systems, and the text no longer claims that the secret is gone. On macOS the new steps also reach the main history file and the copies that Terminal keeps for each window.
 
 ### The format
 
@@ -76,7 +101,7 @@ Corpus `crates/ms-codec/tests/vectors/v0.1.json` is unchanged, SHA-256 `6348e00e
 - **`ms inspect` does not print a payload this release does not read** (unknown tag or kind): it gives the length in bytes. In `--json` such an object has `payload_length` and no `payload_bytes_hex`.
 - **`ms verify` of an entropy card with `--phrase` and `--language` other than english** says that only the entropy was compared, since the card records no language. The exit code is unchanged.
 - A usage error on a numeric option no longer offers the `--flag=VALUE` tip; a leading-dash value that clap reports as missing now gets it; a lone `-` in the verb position gets no tip.
-- A second byte-order mark in an input is named in a note; `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
+- The ms1 and hex reader names a second leading byte-order mark in a note (the phrase reader does not); `ms combine` says when a share holds a character outside the codex32 alphabet, and says nothing about the checksum of a share whose only fault is its length; the `hashlock --json` phrase-record notice names the JSON field.
 - The `--replace` help says the old contents stay under any other name (hard link) the file has; the exit-status help lines name `--out` naming the `--in` file.
 
 ### Fixed

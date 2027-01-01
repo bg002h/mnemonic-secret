@@ -81,14 +81,14 @@ pub(crate) struct Cli {
 /// names the bits). Shown by both `-h` and `--help`.
 const EXIT_SEED_READER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
 /// The same, for the verbs that also write an `--out` file.
-const EXIT_SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line.";
-const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
+const EXIT_SEED_WRITER: &str = "Exit status: 0 done; 2 invalid input (bad checksum, length, phrase or hex; empty input); 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure (added to the code); 64 a bad command line.";
+const EXIT_HASHLOCK: &str = "Exit status: 0 done; 2 invalid input (bad hex, phrase or ms1; empty input); 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin, or a digest-shaped phrase); 32 an I/O failure (added to the code); 64 a bad command line (sources, flag gates).";
 const EXIT_INSPECT: &str = "Exit status: 0 the string would decode (or the share would combine); 2 would not decode, or would not combine (the report is printed); 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
 const EXIT_VERIFY: &str = "Exit status: 0 valid (and the phrase matches); 1 the phrase does not match; 2 invalid input; 8 refused (prohibited argument); 32 an I/O failure (added to the code); 64 a bad command line.";
 const EXIT_PRINTER: &str =
     "Exit status: 0 done; 32 an I/O failure (stdout or --out); 64 a bad command line.";
-const EXIT_REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
-const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
+const EXIT_REPAIR: &str = "Exit status: 0 already valid; 20 corrected (16 repaired + 4 verify before use); 22 corrected, but not a card or share (--out not written); 2 uncorrectable, mixed case, or not a card or share; 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure, added to the code, e.g. 52 for a lost corrected report; 64 a bad command line.";
+const EXIT_SPLIT: &str = "Exit status: 0 done; 2 invalid input; 8 refused (unsafe argument or output, including --out naming the --in file or a file read on stdin); 32 an I/O failure (added to the code); 64 a bad command line (K or N out of range).";
 const EXIT_COMBINE: &str = "Exit status: 0 recovered; 2 invalid shares (bad checksum, the secret share, an inconsistent set, too few); 8 refused (unsafe argument or output); 32 an I/O failure (added to the code); 64 a bad command line.";
 
 #[derive(Subcommand, Debug)]
@@ -250,7 +250,7 @@ fn main() -> ExitCode {
     let parse_argv: Vec<String> = match argv_guard::decide(&argv) {
         argv_guard::Decision::Refuse(msg) => {
             // An ms1 token in a call refused for another token: warned as not
-            // taken, ahead of that refusal, which carries the one purge block.
+            // taken, ahead of that refusal, which carries the one history block.
             eprint!("{}", argv_guard::ended_block(&argv, false));
             eprintln!("ms: {msg}");
             return ExitCode::from(exit_code::REFUSED);
@@ -384,15 +384,6 @@ fn emit_error(e: &CliError, json_mode: bool) {
     }
 }
 
-/// The binary's allocator row (architect T2): this test binary is built from
-/// this file, so a plain `Vec` goes through the installed global allocator.
-/// The freed block is read back through `/proc/self/mem` (a file read, not a
-/// Rust read of freed memory), with a live guard block after it so it stays a
-/// heap chunk; bytes `[32, N)` are checked, clear of glibc's free-list words.
-/// Linux only (`/proc`). Runs on glibc only, because musl's allocator may
-/// return the freed page to the system (reading it then fails) and the byte
-/// offsets are glibc's; `ZeroFree` itself is covered on every target by
-/// `zero_free.rs`'s tests.
 /// Row ms-zf-musl-install-unchecked: the read-back row below runs on glibc only, so the
 /// declaration itself is pinned on every target.
 #[cfg(test)]
@@ -408,6 +399,15 @@ mod zero_free_declared_tests {
     }
 }
 
+/// The binary's allocator row (architect T2): this test binary is built from
+/// this file, so a plain `Vec` goes through the installed global allocator.
+/// The freed block is read back through `/proc/self/mem` (a file read, not a
+/// Rust read of freed memory), with a live guard block after it so it stays a
+/// heap chunk; bytes `[32, N)` are checked, clear of glibc's free-list words.
+/// Linux only (`/proc`). Runs on glibc only, because musl's allocator may
+/// return the freed page to the system (reading it then fails) and the byte
+/// offsets are glibc's; `ZeroFree` itself is covered on every target by
+/// `zero_free.rs`'s tests.
 #[cfg(all(test, target_os = "linux", target_env = "gnu"))]
 mod zero_free_main_tests {
     use std::fs::File;

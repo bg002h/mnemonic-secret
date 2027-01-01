@@ -76,7 +76,7 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "FILE",
-        help = "Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file, or the file stdout is redirected to."
+        help = "Write a new owner-only file (0600). On Windows the file gets the rights of its folder instead. An existing FILE or symlink is refused (exit 8) unless --replace is given. `-` means stdout and cannot be used with --json. FILE cannot be the --in file or a file read on stdin, or the file stdout is redirected to. On Unix, where stream output is allowed, name only a FIFO you own with no group or other access (mkfifo -m 600), or your own terminal."
     )]
     pub out: Option<std::path::PathBuf>,
 
@@ -355,11 +355,19 @@ pub fn run(mut args: RepairArgs) -> Result<u8> {
 /// The length of the run when the `?` of `s` are one unbroken run of 9 to 13: more than this
 /// version fills (8), within what BIP-93 says the short codex32 code corrects when consecutive
 /// (13; every ms1 card length is short).
-fn long_erasure_run(s: &str) -> Option<usize> {
+pub(super) fn long_erasure_run(s: &str) -> Option<usize> {
     let first = s.find('?')?;
     let last = s.rfind('?')?;
     let run = &s.as_bytes()[first..=last];
     (run.iter().all(|&c| c == b'?') && (9..=13).contains(&run.len())).then_some(run.len())
+}
+
+pub(super) fn gap_message(n: usize) -> String {
+    format!(
+        "{n} unreadable characters in a row: this version of ms does not do this repair \
+         (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 \
+         codex32 can correct up to 13 unreadable characters in a row: keep it."
+    )
 }
 
 /// The error for a string that was not corrected. A long run of `?` is not called
@@ -373,11 +381,7 @@ fn uncorrected_error(original: &str, e: ms_codec::Error) -> CliError {
             ..
         } = &mut out
         {
-            *message = format!(
-                "{n} unreadable characters in a row: this version of ms does not do this repair \
-                 (it fills up to 8 '?'). The plate may still be recoverable, because BIP-93 \
-                 codex32 can correct up to 13 unreadable characters in a row: keep it."
-            );
+            *message = gap_message(n);
         }
     }
     out

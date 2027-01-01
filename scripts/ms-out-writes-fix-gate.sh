@@ -24,6 +24,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_BUILD_JOBS=6
 REPO=$(git rev-parse --show-toplevel)
 cd "$REPO"
+# old on purpose: the base commit of the finished FIX_bughunt1119_ms_out_writes; its RED set is measured there.
 BASE=${BASE:-08ea22cd4000843974112eaf10d71eb373e50c55}
 W=${W:-/scratch/cache/ms-out-writes-gate-base-wt}
 BASE_TARGET=${BASE_TARGET:-/scratch/cache/ms-out-writes-gate-base-target}

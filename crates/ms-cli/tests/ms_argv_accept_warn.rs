@@ -12,6 +12,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+mod history_text;
+
 const S: &str = "ms10entrsqqqqqqqqqqqqqqqqqqqqqqqqqqqqcj9sxraq34v7f";
 const ZERO_HEX: &str = "00000000000000000000000000000000";
 const PHRASE12: &str =
@@ -69,10 +71,8 @@ fn wn(n: usize, l: usize) -> String {
     )
 }
 
-const BROAD: &str = "            (The first word of this invocation is not one of `ms`'s own subcommands, so the pattern above is the bare `ms` and matches BROADLY -- it will remove unrelated lines that merely contain it. That is the deliberate direction to err in: over-matching costs you history lines, under-matching leaves the material on disk behind a `sed` that exited 0.)\n";
-
-/// `CH(..)`: the header, the channel lines, an empty line, the purge block.
-fn ch(surface: &str, lines: &[String], broad: bool) -> String {
+/// `CH(..)`: the header, the channel lines, an empty line, the history block.
+fn ch(surface: &str, lines: &[String]) -> String {
     let mut s = String::from("  Use a private channel next time:\n");
     for l in lines {
         s.push_str(l);
@@ -80,11 +80,8 @@ fn ch(surface: &str, lines: &[String], broad: bool) -> String {
     }
     s.push('\n');
     s.push_str("      ");
-    s.push_str(&mnemonic_io_lib::remedy::history_purge_block(surface));
+    s.push_str(&history_text::text(surface, std::env::consts::OS).join("\n      "));
     s.push('\n');
-    if broad {
-        s.push_str(BROAD);
-    }
     s
 }
 
@@ -96,7 +93,7 @@ fn reader_lines(verb: &str) -> Vec<String> {
 }
 
 fn ch_reader(verb: &str) -> String {
-    ch(&format!("ms {verb}"), &reader_lines(verb), false)
+    ch(&format!("ms {verb}"), &reader_lines(verb))
 }
 
 fn ch_repair() -> String {
@@ -106,7 +103,6 @@ fn ch_repair() -> String {
             "        ms repair --in FILE      # read the ms1 from a file".to_string(),
             "        ms repair --ms1 -        # or pipe it on stdin".to_string(),
         ],
-        false,
     )
 }
 
@@ -116,7 +112,6 @@ fn ch_none(verb: &str) -> String {
         &[format!(
             "        none on `ms {verb}`, which takes no ms1 card; `ms inspect -` and `ms decode -` read one from stdin"
         )],
-        false,
     )
 }
 
@@ -124,7 +119,6 @@ fn ch_no_verb() -> String {
     ch(
         "ms",
         &["        `ms inspect -` or `ms decode -` (stdin)".to_string()],
-        true,
     )
 }
 
@@ -251,7 +245,7 @@ fn argv_ms1_combine_one_warning_per_share() {
     assert!(tail.starts_with("note: "), "{tail}");
     assert!(tail.ends_with(PRIVATE_WARN), "{tail}");
     assert_eq!(r.err.matches("warning: argument").count(), 2);
-    assert_eq!(r.err.matches("TO PURGE WHAT ALREADY LEAKED").count(), 1);
+    assert_eq!(r.err.matches("IN ITS HISTORY").count(), 1);
     assert_no_value(&r, &[&a, &b]);
 }
 
@@ -527,7 +521,7 @@ fn argv_ms1_with_refused_phrase() {
     );
     assert!(r.err.starts_with(&head), "{}", r.err);
     assert_eq!(r.err.matches("warning: argument").count(), 1);
-    assert_eq!(r.err.matches("TO PURGE WHAT ALREADY LEAKED").count(), 1);
+    assert_eq!(r.err.matches("IN ITS HISTORY").count(), 1);
     assert_no_value(&r, &[S]);
 }
 

@@ -793,6 +793,7 @@ can never be mistaken for BIP-48.
   that ms-cli is not published (releases ship as GitHub assets).
 - **Severity:** Minor (records). The publish itself is irreversible; the step
   belongs in the checklist so it is never again a decision taken at the end.
+- **Status:** RESOLVED 2026-12-29. `design/RELEASE_PROCESS.md` has the publish steps, the signature check after a tag, and the rule for old versions on crates.io.
 
 ### `ms-has-no-windows-binary-because-mlock-is-posix-only`
 
@@ -1809,3 +1810,4 @@ deferred-minor. From the toolkit-side review report `agent-reports/whole-diff-ar
 - [ms-vendor-freshness-git-branches-idle] status=wontfix@obsolete-note-only grade=M kind=test owner=none filed=2026-11-24 src=coordinator/agent-reports/whole-diff-ms42-s2.md#m4 repo=mnemonic-secret :: vendor-freshness.test.sh now reports 13 passed, 11 skipped (vendor-git-sources.txt is comment-only), so the git-source branches of vendor-freshness.sh are no longer exercised in ms CI. Note only. (2026-12-31: obsolete: a note only; no git source is pinned, so those branches have nothing to check)
 - [ms-md-printed-comment-zsh] status=open grade=M kind=ux owner=none filed=2026-12-31 src=review-c16-md-mk-ms-1231 repo=mnemonic-secret :: ms prints remedy lines of the form `command   # comment`; pasted whole into an interactive zsh (macOS default) the comment is passed as arguments and the command fails. Put the comment on its own line.
 - [ms-decode-question-mark-no-pointer] status=open grade=N kind=ux owner=none filed=2026-12-31 src=review-final-heir-1231 repo=mnemonic-secret :: `ms decode` of a plate with `?` says "invalid character '?'" and does not name `ms repair --ms1 -`, which fills up to eight such places.
+- [ms-argv-linebreak-refusal-purge] status=closed@b1c049ef grade=M kind=secret owner=none filed=2026-12-25 repo=mnemonic-secret :: a refused phrase typed with a line break: the refusal says that bash and zsh keep the command on more than one line, and to delete every one of them. (2026-12-28: done.)

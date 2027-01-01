@@ -48,7 +48,7 @@ fn prescribed(args: &[&str]) -> Vec<String> {
         .lines()
         .map(str::trim)
         .filter(|l| l.starts_with("ms "))
-        // Drop the history-purge block: those are shell recipes, not ms calls.
+        // No line of the history block begins with `ms `, so this filter drops nothing now.
         .filter(|l| !l.contains("HISTFILE"))
         .map(|l| l.split('#').next().unwrap().trim().to_string())
         .collect()
@@ -415,6 +415,14 @@ fn e_repair_hex() {
 #[test]
 fn e_encode_ms1() {
     row(M::Card, &["encode", "--phrase", "@"], &[]);
+}
+#[test]
+fn e_derive_ms1_behind_phrase() {
+    row(M::Card, &["derive", "--phrase", "@"], &[]);
+}
+#[test]
+fn e_verify_ms1_behind_phrase() {
+    row(M::Card, &["verify", "--phrase", "@"], &[]);
 }
 #[test]
 fn e_split_ms1() {

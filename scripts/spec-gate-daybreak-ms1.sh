@@ -33,6 +33,7 @@
 #        GATE_STATIC_ONLY=1         skip `run` rows (the self-test uses it)
 set -uo pipefail
 
+# old on purpose: the base commit of the finished spec design/SPEC_daybreak_ms1.md (landed in ms-cli 0.25.0); its cites are read there.
 BASE=976f54b73d96b176d3bb40a17f38129275bb8a43
 PATCH_SHA=fa9fde018fcbd4ed275597a6edb6577988ad099132a336401d9ef2f412030137
 REPO=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)

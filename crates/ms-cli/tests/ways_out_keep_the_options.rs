@@ -225,8 +225,8 @@ fn every_printed_way_out_gives_what_was_asked_for() {
             ran += 1;
         }
     }
-    // derive 15 (12 for a phrase, 3 for hex), encode 7, split 5, verify 2, hashlock 4.
-    assert_eq!(ran, 15 + 7 + 5 + 2 + 4);
+    // derive 13 (10 for a phrase, 3 for hex), encode 7, split 5, verify 2, hashlock 4.
+    assert_eq!(ran, 13 + 7 + 5 + 2 + 4);
 }
 
 /// A refusal that names no command that works says nothing about options.
@@ -258,5 +258,127 @@ fn a_passphrase_option_is_named_without_its_value() {
         let named = err.lines().find_map(|l| l.trim().strip_prefix(LEAD));
         assert_eq!(named, Some("--passphrase @env:VAR"), "{more:?}: {err}");
         assert!(!err.contains("zqhunter") && !err.contains("MS_PW"), "{err}");
+    }
+}
+
+/// Under the line that names `--passphrase @env:VAR`, and only there, stands how to fill VAR.
+#[test]
+fn the_refusal_says_how_to_fill_the_variable() {
+    const FILL: &str = "VAR is an environment variable. Fill it like this, in the terminal where you run `ms`, and the passphrase does not get into the shell's history:";
+    let dir = tempfile::tempdir().unwrap();
+    for more in [
+        &["--passphrase", "zqhunter"][..],
+        &["--passphrase=zqhunter"],
+        &["--passphrase", "@env:MS_PW"],
+        &["--passphrase-stdin"],
+        &["--passphrase", "-"],
+    ] {
+        let mut args = vec!["derive", "--hex", HEX];
+        args.extend_from_slice(more);
+        let err = err_s(&run(dir.path(), &strings(&args), ""));
+        let lines: Vec<&str> = err.lines().map(str::trim).collect();
+        assert_eq!(
+            lines.iter().filter(|l| **l == FILL).count(),
+            1,
+            "{more:?}: {err}"
+        );
+        let lead = lines.iter().position(|l| l.starts_with(LEAD));
+        assert_eq!(
+            lead.and_then(|i| lines.get(i + 1)),
+            Some(&FILL),
+            "{more:?}: {err}"
+        );
+    }
+    let args = strings(&["derive", "--hex", HEX, "--json"]);
+    let err = err_s(&run(dir.path(), &args, ""));
+    assert!(err.contains(LEAD), "{err}");
+    assert!(!err.contains("environment variable"), "{err}");
+}
+
+/// The line for bash, run as printed, keeps spaces, quotes, `$` and backslash.
+#[test]
+#[cfg(unix)]
+fn the_printed_bash_line_keeps_the_passphrase_as_typed() {
+    const TYPED: &str = r#"  Tr'e\z "$x"  "#;
+    let dir = tempfile::tempdir().unwrap();
+    let args = strings(&["derive", "--hex", HEX, "--passphrase", "x"]);
+    let err = err_s(&run(dir.path(), &args, ""));
+    let line = err
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("bash or zsh:  "))
+        .find(|l| l.contains("read"))
+        .unwrap_or_else(|| panic!("no line for bash: {err}"));
+    let o = Command::new("bash")
+        .arg("-c")
+        .arg(format!("{line}; printenv VAR"))
+        .env_remove("VAR")
+        .write_stdin(format!("{TYPED}\n"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{line}: {}", err_s(&o));
+    assert_eq!(out_s(&o), format!("{TYPED}\n"), "{line}");
+}
+
+#[test]
+fn card_in_the_same_argument_does_not_hide_a_phrase() {
+    let dir = tempfile::tempdir().unwrap();
+    let (start, end) = SEED.split_once(' ').unwrap();
+    for value in [
+        format!("{SEED} {CARD}"),
+        format!("{CARD} {SEED}"),
+        format!("{start} {CARD} {end}"),
+    ] {
+        let o = run(dir.path(), &strings(&["inspect", &value]), "");
+        let e = err_s(&o);
+        assert_eq!(o.status.code(), Some(8));
+        assert!(e.contains("a BIP-39 mnemonic") && e.contains("history"));
+        assert!(!e.contains(start) && !e.contains(CARD));
+        let allowed = run(
+            dir.path(),
+            &strings(&["inspect", "--allow-argv-secret", &value]),
+            "",
+        );
+        assert!(!err_s(&allowed).contains("Refused BEFORE"));
+    }
+    let grouped = CARD
+        .as_bytes()
+        .chunks(5)
+        .map(|s| std::str::from_utf8(s).unwrap())
+        .collect::<Vec<_>>()
+        .join(" ");
+    for value in [
+        CARD.to_string(),
+        grouped,
+        CARD.to_uppercase(),
+        format!("{CARD} {CARD}"),
+        format!("label {CARD}"),
+        "ms1-2026-08-23-backup.txt".into(),
+        format!("{CARD} {}", "abandon ".repeat(11)),
+        format!("{CARD} {}", "abandon ".repeat(13)),
+    ] {
+        let o = run(dir.path(), &strings(&["inspect", &value]), "");
+        assert!(!err_s(&o).contains("Refused BEFORE"));
+    }
+}
+
+#[test]
+fn refused_passphrase_preserves_seed_channel_and_names_one_passphrase_source() {
+    let dir = tempfile::tempdir().unwrap();
+    for (flag, input) in [("--hex", "entropy.hex"), ("--phrase", "seed.txt")] {
+        for inline in [true, false] {
+            let option = format!("{flag}=-");
+            let mut args = vec!["derive"];
+            if inline {
+                args.push(&option);
+            } else {
+                args.extend([flag, "-"]);
+            }
+            args.extend(["--passphrase", PASSPHRASE]);
+            let e = err_s(&run(dir.path(), &strings(&args), ""));
+            assert!(e.contains(&format!("ms derive {flag} - < {input}")), "{e}");
+            assert!(e.contains("--passphrase @env:VAR"), "{e}");
+            assert!(!e.contains("--passphrase-stdin"), "{e}");
+            assert!(!e.contains(PASSPHRASE));
+        }
     }
 }

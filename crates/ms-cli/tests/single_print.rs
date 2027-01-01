@@ -74,7 +74,7 @@ fn encode_out_writes_the_stdout_bytes() {
     assert_eq!(std::fs::read_to_string(&f).unwrap(), format!("{CANON5}\n"));
     assert_eq!(
         text(&o.stderr),
-        PANEL,
+        format!("wrote the ms1 card to the --out file\n{PANEL}"),
         "no warning: stdout is empty (F-589)"
     );
 }

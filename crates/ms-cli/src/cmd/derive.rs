@@ -65,6 +65,11 @@ pub struct DeriveArgs {
 
     /// BIP-39 passphrase. `-` reads it from stdin (same as
     /// `--passphrase-stdin`); `@env:VAR` reads it from an environment variable.
+    /// Fill that with `IFS= read -rs VAR && export VAR` (bash, zsh) or
+    /// `read -s -x VAR` (fish), then type the passphrase: typed after
+    /// `export VAR=` it would be in the shell's history. On Windows fill it in
+    /// PowerShell, with `$env:VAR = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString)).Password`:
+    /// Git Bash can change a value that begins with `/`.
     #[arg(long)]
     pub passphrase: Option<String>,
 
@@ -485,7 +490,10 @@ pub fn run(mut args: DeriveArgs) -> Result<u8> {
                     .on("--phrase")
                     .verb("derive"),
             )?;
-            let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(CliError::Bip39)?;
+            let m = Mnemonic::parse_in(lang, phrase.as_str()).map_err(|e| {
+                super::encode::capital_word(&e, lang, phrase.as_str())
+                    .map_or(CliError::Bip39(e), CliError::Bip39Capital)
+            })?;
             (m, cli_lang, defaulted)
         } else {
             let ms1 = read_input(ms1_src)?;
